@@ -1,132 +1,271 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" class="dark" data-theme="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Auto Fail Delivery | Shopee Return Automation</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/static/hub-nav.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        border: 'hsl(var(--border))',
+                        input: 'hsl(var(--input))',
+                        ring: 'hsl(var(--ring))',
+                        background: 'hsl(var(--background))',
+                        foreground: 'hsl(var(--foreground))',
+                        primary: {
+                            DEFAULT: 'hsl(var(--primary))',
+                            foreground: 'hsl(var(--primary-foreground))',
+                        },
+                        secondary: {
+                            DEFAULT: 'hsl(var(--secondary))',
+                            foreground: 'hsl(var(--secondary-foreground))',
+                        },
+                        muted: {
+                            DEFAULT: 'hsl(var(--muted))',
+                            foreground: 'hsl(var(--muted-foreground))',
+                        },
+                        accent: {
+                            DEFAULT: 'hsl(var(--accent))',
+                            foreground: 'hsl(var(--accent-foreground))',
+                        },
+                        card: {
+                            DEFAULT: 'hsl(var(--card))',
+                            foreground: 'hsl(var(--card-foreground))',
+                        },
+                    },
+                    borderRadius: {
+                        lg: '0.625rem',
+                        md: '0.5rem',
+                        sm: '0.375rem',
+                    }
+                }
+            }
+        }
+    </script>
     <style>
         :root {
-            --bg-base: #090d16;
-            --bg-card: rgba(15, 23, 42, 0.75);
-            --bg-card-hover: rgba(30, 41, 59, 0.85);
-            --border-card: rgba(51, 65, 85, 0.6);
-            --primary: #ea580c;
-            --primary-gradient: linear-gradient(135deg, #ea580c, #c2410c);
-            --text-main: #f8fafc;
-            --text-sub: #94a3b8;
-            --text-dim: #64748b;
+            --background: 0 0% 100%;
+            --foreground: 240 10% 3.9%;
+            --card: 0 0% 100%;
+            --card-foreground: 240 10% 3.9%;
+            --primary: 20.5 90.2% 48.2%;
+            --primary-foreground: 60 9.1% 97.8%;
+            --secondary: 240 4.8% 95.9%;
+            --secondary-foreground: 240 5.9% 10%;
+            --muted: 240 4.8% 95.9%;
+            --muted-foreground: 240 3.8% 46.1%;
+            --accent: 240 4.8% 95.9%;
+            --accent-foreground: 240 5.9% 10%;
+            --border: 240 5.9% 90%;
+            --input: 240 5.9% 90%;
+            --ring: 20.5 90.2% 48.2%;
         }
-        [data-theme="light"], body.theme-light {
-            --bg-base: #f8fafc;
-            --bg-card: rgba(255, 255, 255, 0.95);
-            --bg-card-hover: #f1f5f9;
-            --border-card: #cbd5e1;
-            --text-main: #0f172a;
-            --text-sub: #475569;
-            --text-dim: #64748b;
+        .dark, [data-theme="dark"] {
+            --background: 240 10% 3.9%;
+            --foreground: 0 0% 98%;
+            --card: 240 10% 5.5%;
+            --card-foreground: 0 0% 98%;
+            --primary: 20.5 90.2% 48.2%;
+            --primary-foreground: 60 9.1% 97.8%;
+            --secondary: 240 3.7% 15.9%;
+            --secondary-foreground: 0 0% 98%;
+            --muted: 240 3.7% 15.9%;
+            --muted-foreground: 240 5% 64.9%;
+            --accent: 240 3.7% 15.9%;
+            --accent-foreground: 0 0% 98%;
+            --border: 240 3.7% 15.9%;
+            --input: 240 3.7% 15.9%;
+            --ring: 20.5 90.2% 48.2%;
         }
-        [data-theme="light"] .header { background: rgba(255, 255, 255, 0.95) !important; border-bottom-color: #cbd5e1 !important; }
-        [data-theme="light"] .logo-title { color: #0f172a !important; }
-        [data-theme="light"] .nav-link { color: #475569 !important; }
-        [data-theme="light"] .nav-link:hover { color: #0f172a !important; background: rgba(0,0,0,.05) !important; }
-        [data-theme="light"] .hero h1 { background: linear-gradient(180deg, #0f172a, #334155) !important; -webkit-background-clip: text !important; -webkit-text-fill-color: transparent !important; }
-        [data-theme="light"] .step-card { background: #ffffff !important; border-color: #e2e8f0 !important; }
-        [data-theme="light"] .step-card:hover { background: #f8fafc !important; border-color: #ea580c !important; }
-        [data-theme="light"] .step-title { color: #0f172a !important; }
-        [data-theme="light"] .step-kbd { background: #f1f5f9 !important; border-color: #cbd5e1 !important; color: #ea580c !important; }
-        [data-theme="light"] .feat-card { background: #ffffff !important; border-color: #e2e8f0 !important; }
-        [data-theme="light"] .feat-text h4 { color: #0f172a !important; }
-        [data-theme="light"] .btn-secondary { background: #ffffff !important; border-color: #cbd5e1 !important; color: #1e293b !important; }
-        [data-theme="light"] .btn-secondary:hover { background: #f1f5f9 !important; border-color: #94a3b8 !important; }
-        [data-theme="light"] .bookmarklet-box { background: linear-gradient(135deg, rgba(234,88,12,.08), rgba(249,115,22,.04)) !important; border-color: rgba(234,88,12,.4) !important; }
-        [data-theme="light"] .drag-hint { color: #c2410c !important; }
-
-        * { box-sizing: border-box; margin: 0; padding: 0; }
         body {
-            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-            background-color: var(--bg-base);
-            background-image:
-                radial-gradient(at 0% 0%, rgba(234, 88, 12, 0.12) 0px, transparent 50%),
-                radial-gradient(at 100% 100%, rgba(249, 115, 22, 0.08) 0px, transparent 50%);
-            color: var(--text-main);
-            min-height: 100vh;
-            line-height: 1.6;
+            background-color: hsl(var(--background));
+            color: hsl(var(--foreground));
+            font-feature-settings: "rlig" 1, "calt" 1;
         }
-        .header { border-bottom: 1px solid var(--border-card); background: rgba(9, 13, 22, 0.85); backdrop-filter: blur(12px); position: sticky; top: 0; z-index: 50; }
-        .header-inner { max-width: 1200px; margin: 0 auto; padding: 16px 24px; display: flex; align-items: center; justify-content: space-between; }
-        .logo-group { display: flex; align-items: center; gap: 12px; text-decoration: none; }
-        .logo-icon { width: 42px; height: 42px; background: var(--primary-gradient); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 22px; box-shadow: 0 4px 12px rgba(234, 88, 12, 0.35); }
-        .logo-title { font-size: 18px; font-weight: 700; color: #fff; letter-spacing: -0.3px; }
-        .logo-subtitle { font-size: 11px; color: var(--text-sub); font-weight: 500; }
-        .nav-link { color: var(--text-sub); text-decoration: none; font-size: 13px; font-weight: 600; padding: 8px 14px; border-radius: 6px; transition: all .2s; display: flex; align-items: center; gap: 6px; }
-        .nav-link:hover { color: #fff; background: rgba(255,255,255,.08); }
-        .container { max-width: 1100px; margin: 0 auto; padding: 40px 24px 80px; }
-        .hero { text-align: center; margin-bottom: 48px; }
-        .hero-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; background: rgba(234,88,12,.15); border: 1px solid rgba(234,88,12,.32); border-radius: 999px; font-size: 12px; font-weight: 600; color: #fdba74; margin-bottom: 16px; }
-        .hero h1 { font-size: 38px; font-weight: 800; letter-spacing: -1px; line-height: 1.25; margin-bottom: 16px; background: linear-gradient(180deg, #fff, #cbd5e1); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
-        .hero p { font-size: 16px; color: var(--text-sub); max-width: 720px; margin: 0 auto 32px; }
-        .bookmarklet-box { background: linear-gradient(135deg, rgba(234,88,12,.12), rgba(249,115,22,.07)); border: 2px dashed rgba(234,88,12,.45); border-radius: 16px; padding: 36px 24px; text-align: center; margin-bottom: 48px; box-shadow: 0 16px 32px rgba(0,0,0,.3); }
-        .bookmarklet-btn { display: inline-flex; align-items: center; gap: 12px; background: var(--primary-gradient); color: #fff; font-size: 18px; font-weight: 700; padding: 16px 36px; border-radius: 12px; text-decoration: none; box-shadow: 0 10px 25px rgba(234,88,12,.45); cursor: grab; transition: all .25s; border: 1px solid rgba(255,255,255,.2); user-select: none; }
-        .bookmarklet-btn:hover { transform: translateY(-3px) scale(1.02); box-shadow: 0 15px 35px rgba(234,88,12,.6); }
-        .drag-hint { margin-top: 16px; font-size: 13.5px; color: #fed7aa; font-weight: 500; }
-        .copy-actions { margin-top: 20px; display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; }
-        .btn-secondary { background: rgba(30,41,59,.8); border: 1px solid var(--border-card); color: var(--text-main); padding: 8px 16px; border-radius: 8px; font-size: 12.5px; font-weight: 600; cursor: pointer; text-decoration: none; transition: all .2s; display: inline-flex; align-items: center; gap: 6px; }
-        .btn-secondary:hover { background: rgba(51,65,85,.9); border-color: #64748b; }
-        .section-title { font-size: 22px; font-weight: 700; margin-bottom: 24px; display: flex; align-items: center; gap: 10px; }
-        .steps-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px; margin-bottom: 48px; }
-        .step-card { background: var(--bg-card); border: 1px solid var(--border-card); border-radius: 14px; padding: 24px; transition: all .25s; }
-        .step-card:hover { border-color: rgba(234,88,12,.5); background: var(--bg-card-hover); transform: translateY(-2px); }
-        .step-num { width: 32px; height: 32px; border-radius: 8px; background: rgba(234,88,12,.2); color: #fdba74; font-weight: 800; display: flex; align-items: center; justify-content: center; font-size: 14px; margin-bottom: 16px; }
-        .step-title { font-size: 16px; font-weight: 700; margin-bottom: 8px; color: #fff; }
-        .step-desc { font-size: 13px; color: var(--text-sub); line-height: 1.5; }
-        .step-kbd { background: #1e293b; border: 1px solid #475569; padding: 2px 6px; border-radius: 4px; font-family: monospace; font-size: 11px; color: #ea580c; }
-        .features-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; margin-bottom: 48px; }
-        .feat-card { background: var(--bg-card); border: 1px solid var(--border-card); border-radius: 12px; padding: 20px; display: flex; gap: 16px; }
-        .feat-icon { font-size: 24px; flex-shrink: 0; }
-        .feat-text h4 { font-size: 15px; font-weight: 700; color: #fff; margin-bottom: 4px; }
-        .feat-text p { font-size: 13px; color: var(--text-sub); }
-        .footer { text-align: center; font-size: 12px; color: var(--text-dim); border-top: 1px solid var(--border-card); padding-top: 24px; }
-        .toast { position: fixed; bottom: 30px; right: 30px; background: #ea580c; color: #fff; padding: 12px 20px; border-radius: 8px; font-size: 13.5px; font-weight: 600; box-shadow: 0 10px 20px rgba(0,0,0,.4); display: none; z-index: 9999; }
+        .bg-grid-pattern {
+            background-size: 32px 32px;
+            background-image: 
+                linear-gradient(to right, rgba(128, 128, 128, 0.05) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(128, 128, 128, 0.05) 1px, transparent 1px);
+        }
+        @keyframes toastSlideIn {
+            from { opacity: 0; transform: translateY(-12px) scale(0.96); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        @keyframes toastProgress {
+            from { width: 100%; }
+            to { width: 0%; }
+        }
+        .shadcn-toast-enter {
+            animation: toastSlideIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        /* Central Hub User Avatar & shadcn/ui Dropdown Menu */
+        .hub-user-nav {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+        }
+        .hub-user-avatar {
+            width: 32px;
+            height: 32px;
+            border-radius: 9999px;
+            background: linear-gradient(135deg, #f97316, #ea580c);
+            color: #ffffff;
+            font-size: 12px;
+            font-weight: 700;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            user-select: none;
+            box-shadow: 0 2px 6px rgba(234, 88, 12, 0.3);
+            border: 1.5px solid rgba(255, 255, 255, 0.2);
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+        .hub-user-avatar:hover {
+            transform: scale(1.05);
+            box-shadow: 0 4px 12px rgba(234, 88, 12, 0.45);
+        }
+        .hub-user-dropdown {
+            display: none;
+            position: absolute;
+            right: 0;
+            top: calc(100% + 8px);
+            min-width: 215px;
+            background-color: hsl(var(--card));
+            color: hsl(var(--card-foreground));
+            border: 1px solid hsl(var(--border));
+            border-radius: 0.75rem;
+            padding: 0.375rem;
+            box-shadow: 0 18px 38px -10px rgba(0, 0, 0, 0.55);
+            z-index: 100;
+            animation: toastSlideIn 0.16s ease forwards;
+        }
+        .hub-user-nav.open .hub-user-dropdown,
+        .hub-user-dropdown.show,
+        .hub-user-dropdown.active {
+            display: block;
+        }
+        .hub-user-dropdown-header {
+            padding: 0.5rem 0.625rem;
+            border-bottom: 1px solid hsl(var(--border));
+            margin-bottom: 0.25rem;
+            font-size: 11.5px;
+            font-weight: 600;
+            color: hsl(var(--muted-foreground));
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .hub-user-dropdown-item {
+            display: flex !important;
+            flex-direction: row !important;
+            align-items: center !important;
+            gap: 0.625rem !important;
+            padding: 0.5rem 0.625rem;
+            border-radius: 0.5rem;
+            font-size: 12.5px;
+            font-weight: 500;
+            color: hsl(var(--foreground));
+            text-decoration: none;
+            transition: background-color 0.15s ease, color 0.15s ease;
+            white-space: nowrap;
+        }
+        .hub-user-dropdown-item svg {
+            display: inline-block !important;
+            flex-shrink: 0;
+        }
+        .hub-user-dropdown-item:hover {
+            background-color: hsl(var(--accent));
+        }
+        .hub-user-dropdown-item.hub-item-danger {
+            color: #f43f5e;
+        }
+        .hub-user-dropdown-item.hub-item-danger:hover {
+            background-color: rgba(244, 63, 94, 0.12);
+            color: #fb7185;
+        }
     </style>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
-<body>
+<body class="min-h-screen bg-grid-pattern antialiased selection:bg-orange-500/20 selection:text-orange-500 relative overflow-x-hidden">
 
-    <header class="header">
-        <div class="header-inner">
-            <a href="/" class="logo-group">
-                <div class="logo-icon">📦</div>
-                <div>
-                    <div class="logo-title">Auto Fail Delivery</div>
-                    <div class="logo-subtitle">WMS Return Automation Assistant • Ops Hub</div>
+    <!-- Ambient Glow -->
+    <div class="pointer-events-none fixed inset-0 overflow-hidden -z-10">
+        <div class="absolute -top-40 left-1/2 -translate-x-1/2 w-[720px] h-[340px] bg-orange-500/10 dark:bg-orange-500/12 blur-[120px] rounded-full"></div>
+        <div class="absolute bottom-0 right-10 w-[460px] h-[280px] bg-sky-500/5 dark:bg-sky-500/10 blur-[110px] rounded-full"></div>
+    </div>
+
+    <!-- Top Notification Bar / Toast Stack (shadcn/ui Sonner Style) -->
+    <div id="shadcn-toast-viewport" class="fixed top-4 right-4 z-[9999] flex flex-col gap-2.5 w-full max-w-sm pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- Header (shadcn/ui Navbar) -->
+    <header class="sticky top-0 z-50 w-full border-b border-border/80 bg-background/85 backdrop-blur-xl supports-[backdrop-filter]:bg-background/70">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+            <a href="/" class="flex items-center gap-3 group focus:outline-none">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-orange-500 to-orange-700 flex items-center justify-center text-lg shadow-lg shadow-orange-500/25 ring-1 ring-white/15 group-hover:scale-105 transition-transform">
+                    📦
+                </div>
+                <div class="flex flex-col">
+                    <div class="flex items-center gap-2">
+                        <span class="text-base font-bold tracking-tight text-foreground">Auto Fail Delivery</span>
+                        <span class="inline-flex items-center rounded-md bg-orange-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-orange-600 dark:text-orange-400 ring-1 ring-inset ring-orange-500/25">
+                            FDv2 Engine
+                        </span>
+                    </div>
+                    <span class="text-xs text-muted-foreground font-medium">WMS Return Automation • Shopee Ops Hub</span>
                 </div>
             </a>
-            <div style="display: flex; gap: 8px; align-items: center;">
-                <a href="/scanning/" class="nav-link">🎯 Auto Scanning</a>
-                <a href="/autobatch/" class="nav-link">📦 Auto Batch Transfer</a>
-                <a href="/autocc/" class="nav-link">⚡ Auto Cycle Count</a>
-                <a href="/" class="hub-link" title="Về Central Hub" style="text-decoration: none; color: #475569; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 6px 12px; font-weight: 600; font-size: 12.5px; display: inline-flex; align-items: center; gap: 6px; height: 32px; box-sizing: border-box;">
-                    <svg width="13" height="13" viewBox="0 0 576 512" fill="currentColor" style="display:inline-block; vertical-align:-1px; flex-shrink:0;"><path d="M575.8 255.5c0 18-15 32.1-32 32.1h-32l.7 160.2c0 2.7-.2 5.4-.5 8.1V472c0 22.1-17.9 40-40 40H456c-1.1 0-2.2 0-3.3-.1c-1.4 .1-2.8 .1-4.2 .1H416 392c-22.1 0-40-17.9-40-40V448 384c0-17.7-14.3-32-32-32H256c-17.7 0-32 14.3-32 32v64 24c0 22.1-17.9 40-40 40H160 128.5c-1.5 0-3-.1-4.5-.2c-1.2 .1-2.4 .2-3.6 .2H104c-22.1 0-40-17.9-40-40V360c0-.9 0-1.9 .1-2.8V287.6H32c-18 0-32-14-32-32.1c0-9 3-17 10-24L266.4 8c7-7 15-8 22-8s15 2 21 7L564.8 231.5c8 7 12 15 11 24z"/></svg>Central Hub
+
+            <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                <a href="/scanning/" class="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-accent transition-colors">
+                    <span>🎯</span> Auto Scanning
                 </a>
-                <div class="hub-user-nav">
-                    <div class="hub-user-avatar" title="Tài khoản">U</div>
-                    <div class="hub-user-dropdown">
-                        <div class="hub-user-dropdown-header"><span class="hub-user-email-text">user@shopee.com</span></div>
-                        <a href="javascript:void(0)" onclick="hubOpenChangePwModal()" class="hub-user-dropdown-item">
+                <a href="/autobatch/" class="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-accent transition-colors">
+                    <span>📦</span> Auto Batch Transfer
+                </a>
+                <a href="/autocc/" class="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-accent transition-colors">
+                    <span>⚡</span> Auto Cycle Count
+                </a>
+
+                <div class="h-4 w-[1px] bg-border mx-1 hidden md:block"></div>
+
+                <a href="/" title="Về Central Hub" class="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-md text-xs font-semibold border border-input bg-background hover:bg-accent hover:text-accent-foreground shadow-sm transition-colors">
+                    <svg width="13" height="13" viewBox="0 0 576 512" fill="currentColor" class="text-orange-500"><path d="M575.8 255.5c0 18-15 32.1-32 32.1h-32l.7 160.2c0 2.7-.2 5.4-.5 8.1V472c0 22.1-17.9 40-40 40H456c-1.1 0-2.2 0-3.3-.1c-1.4 .1-2.8 .1-4.2 .1H416 392c-22.1 0-40-17.9-40-40V448 384c0-17.7-14.3-32-32-32H256c-17.7 0-32 14.3-32 32v64 24c0 22.1-17.9 40-40 40H160 128.5c-1.5 0-3-.1-4.5-.2c-1.2 .1-2.4 .2-3.6 .2H104c-22.1 0-40-17.9-40-40V360c0-.9 0-1.9 .1-2.8V287.6H32c-18 0-32-14-32-32.1c0-9 3-17 10-24L266.4 8c7-7 15-8 22-8s15 2 21 7L564.8 231.5c8 7 12 15 11 24z"/></svg>
+                    <span>Central Hub</span>
+                </a>
+
+                <div class="hub-user-nav" id="hubUserNav">
+                    <div class="hub-user-avatar" id="hubUserAvatarBtn" title="Tài khoản Central Hub">U</div>
+                    <div class="hub-user-dropdown" id="hubUserDropdown">
+                        <div class="hub-user-dropdown-header">
+                            <div class="text-[10px] uppercase tracking-wider text-muted-foreground/70 font-bold mb-0.5">Tài khoản Ops Hub</div>
+                            <span class="hub-user-email-text text-foreground font-semibold">user@shopee.com</span>
+                        </div>
+                        <a href="javascript:void(0)" onclick="if(typeof hubOpenChangePwModal==='function'){hubOpenChangePwModal();}else{showShadcnToast('Tính năng đổi mật khẩu được quản lý tại trang chủ Central Hub.','info','Central Hub');}" class="hub-user-dropdown-item">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
                             <span>Đổi mật khẩu</span>
                         </a>
-                        <a href="javascript:void(0)" onclick="hubLogout()" class="hub-user-dropdown-item hub-item-danger">
+                        <a href="javascript:void(0)" onclick="if(typeof hubLogout==='function'){hubLogout();}else{showShadcnToast('Đã đăng xuất phiên Local Test.','info','Đăng xuất');}" class="hub-user-dropdown-item hub-item-danger">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
                             <span>Đăng xuất</span>
                         </a>
                     </div>
                 </div>
-                <button type="button" class="btn-secondary" id="btnThemeToggle" onclick="toggleLocalTheme()" style="padding: 6px 12px; margin-left: 4px;" title="Đổi giao diện Sáng / Tối">
+
+                <button type="button" id="btnThemeToggle" onclick="toggleLocalTheme()" class="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-md text-xs font-medium border border-input bg-background hover:bg-accent hover:text-accent-foreground shadow-sm transition-colors" title="Đổi giao diện Sáng / Tối">
                     <span id="themeIcon">🌙</span>
                     <span id="themeText">Tối</span>
                 </button>
@@ -134,107 +273,336 @@
         </div>
     </header>
 
-    <div class="container">
-        <div class="hero">
-            <div class="hero-badge"><span>🚀 Trực tiếp trên WMS • Live API Tốc Độ Cao • 100% Không Lỗi Login</span></div>
-            <h1>Trợ Lý Tự Động Hóa Return Inbound &amp; QC Receive</h1>
-            <p>
-                Tự động hóa hoàn toàn quy trình xử lý hàng trả về Shopee WMS: từ quét nhận diện đơn Arrive (SPX, GHN, WH), kiểm tra chất lượng SKU, xét duyệt Judge cho đến nhận hàng Mass Receive vào Box thiết bị.
+    <!-- Main Container -->
+    <main class="max-w-5xl mx-auto px-4 sm:px-6 pt-10 pb-20">
+
+        <!-- Hero Section -->
+        <div class="text-center max-w-3xl mx-auto mb-10">
+            <div class="inline-flex items-center gap-2 rounded-full border border-orange-500/30 bg-orange-500/10 px-3.5 py-1 text-xs font-semibold text-orange-600 dark:text-orange-300 mb-5 shadow-sm">
+                <span class="relative flex h-2 w-2">
+                    <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-orange-400 opacity-75"></span>
+                    <span class="relative inline-flex rounded-full h-2 w-2 bg-orange-500"></span>
+                </span>
+                <span>Trực tiếp trên Shopee WMS • Live API Tốc Độ Cao • 100% Không Lỗi Login</span>
+            </div>
+
+            <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight text-foreground leading-[1.15] mb-4">
+                Trợ Lý Tự Động Hóa <br class="hidden sm:inline" />
+                <span class="bg-gradient-to-r from-orange-500 via-amber-500 to-orange-600 bg-clip-text text-transparent">Return Inbound &amp; QC Receive</span>
+            </h1>
+
+            <p class="text-sm sm:text-base text-muted-foreground leading-relaxed">
+                Tự động hóa trọn vẹn quy trình xử lý hàng trả về Shopee WMS: từ quét nhận diện đơn Arrive (SPX, GHN, WH), đối chiếu số lượng SKU thực tế chuẩn FDv2, xét duyệt Judge cho đến Mass Receive vào Box thiết bị.
             </p>
         </div>
 
-        <div class="bookmarklet-box">
-            <a class="bookmarklet-btn" id="autofd-bookmarklet-link" href="javascript:(function(){var s=document.createElement('script');s.src='https://ops-nhanpt.site/autofd/static/autofd_bookmarklet.js?t='+Date.now();document.body.appendChild(s);})();" title="Kéo nút này vào thanh Bookmark (Dấu trang) của trình duyệt Chrome">
-                <span>📦 Auto Fail Delivery</span>
-            </a>
-            <div class="drag-hint">👈 <strong>Kéo &amp; thả nút cam ở trên</strong> lên thanh Bookmark (Dấu trang) của trình duyệt</div>
-            <div class="copy-actions">
-                <button class="btn-secondary" onclick="copyBookmarkletCode()">📋 Sao chép mã JavaScript</button>
-                <a href="/autofd/api/template" class="btn-secondary" style="color:#fdba74;border-color:rgba(234,88,12,.4);">📥 Tải File Mẫu In-Transit (.xlsx)</a>
-                <button class="btn-secondary" onclick="toggleHowTo()">❓ Không thấy thanh Bookmark?</button>
-                <a href="https://wms.ssc.shopee.vn/v2/returninbound/arrving" target="_blank" class="btn-secondary" style="color:#38bdf8;border-color:rgba(56,189,248,.4);">🌐 Mở WMS Return Inbound ↗</a>
+        <!-- Bookmarklet Card (shadcn/ui Card) -->
+        <div class="relative rounded-2xl border border-orange-500/30 bg-card/90 backdrop-blur-md p-6 sm:p-9 text-center shadow-xl shadow-black/5 dark:shadow-black/40 mb-12 overflow-hidden">
+            <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-transparent via-orange-500 to-transparent opacity-75"></div>
+
+            <div class="flex flex-col items-center justify-center">
+                <a id="autofd-bookmarklet-link"
+                   href="javascript:(function(){var s=document.createElement('script');s.src='https://ops-nhanpt.site/autofd/static/autofd_bookmarklet.js?t='+Date.now();document.body.appendChild(s);})();"
+                   title="Kéo nút này vào thanh Bookmark (Dấu trang) của trình duyệt Chrome"
+                   onclick="event.preventDefault(); showShadcnToast('Hãy giữ chuột và KÉO nút này thả lên thanh Bookmark (Dấu trang) của trình duyệt!', 'warning', 'Kéo & Thả vào Bookmark');"
+                   class="group relative inline-flex items-center gap-3 rounded-xl bg-gradient-to-r from-orange-600 to-orange-500 px-8 py-4 text-base sm:text-lg font-bold text-white shadow-lg shadow-orange-500/30 ring-1 ring-white/20 hover:shadow-orange-500/50 hover:-translate-y-0.5 active:translate-y-0 transition-all cursor-grab select-none">
+                    <span class="text-xl group-hover:rotate-12 transition-transform">📦</span>
+                    <span>Auto Fail Delivery</span>
+                    <span class="ml-1 rounded-md bg-black/20 px-2 py-0.5 text-[11px] font-mono font-semibold text-orange-100">HUD v2.5</span>
+                </a>
+
+                <p class="mt-4 text-xs sm:text-sm font-medium text-orange-600 dark:text-orange-300/90 flex items-center gap-1.5">
+                    <span>👆</span>
+                    <span><strong>Kéo &amp; thả nút cam ở trên</strong> lên thanh Bookmark (Dấu trang) của trình duyệt Chrome</span>
+                </p>
+
+                <!-- Action Toolbar (shadcn/ui Button group) -->
+                <div class="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+                    <button type="button" onclick="launchLocalHudPreview()" class="inline-flex items-center gap-2 h-9 px-4 rounded-md text-xs font-bold border border-emerald-500/40 bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 hover:bg-emerald-500/25 shadow-sm transition-colors">
+                        <i class="fa-solid fa-desktop"></i>
+                        <span>Mở thử Cửa Sổ HUD ngay trên trang này</span>
+                    </button>
+
+                    <button type="button" onclick="copyBookmarkletCode()" class="inline-flex items-center gap-2 h-9 px-4 rounded-md text-xs font-semibold border border-input bg-background hover:bg-accent hover:text-accent-foreground shadow-sm transition-colors">
+                        <i class="fa-regular fa-copy text-orange-500"></i>
+                        <span>Sao chép mã JavaScript</span>
+                    </button>
+
+                    <a href="/autofd/api/template" onclick="showShadcnToast('Đang tải xuống file mẫu In-Transit (.xlsx)...', 'success', 'Tải File Mẫu')" class="inline-flex items-center gap-2 h-9 px-4 rounded-md text-xs font-semibold border border-orange-500/30 bg-orange-500/10 text-orange-600 dark:text-orange-300 hover:bg-orange-500/20 shadow-sm transition-colors">
+                        <i class="fa-solid fa-file-excel"></i>
+                        <span>Tải File Mẫu In-Transit (.xlsx)</span>
+                    </a>
+
+                    <button type="button" onclick="toggleHowTo()" class="inline-flex items-center gap-2 h-9 px-4 rounded-md text-xs font-semibold border border-input bg-background hover:bg-accent hover:text-accent-foreground shadow-sm transition-colors">
+                        <i class="fa-regular fa-circle-question text-amber-500"></i>
+                        <span>Không thấy thanh Bookmark?</span>
+                    </button>
+
+                    <a href="https://wms.ssc.shopee.vn/v2/returninbound/arrving" target="_blank" class="inline-flex items-center gap-2 h-9 px-4 rounded-md text-xs font-semibold border border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-300 hover:bg-sky-500/20 shadow-sm transition-colors">
+                        <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                        <span>Mở WMS Return Inbound</span>
+                    </a>
+                </div>
+            </div>
+
+            <!-- Inline Collapsible shadcn/ui Alert Banner for Bookmark Help -->
+            <div id="howto-alert-banner" class="hidden mt-6 text-left max-w-2xl mx-auto rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs sm:text-sm text-foreground shadow-sm">
+                <div class="flex items-start justify-between gap-3">
+                    <div class="flex items-start gap-3">
+                        <div class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-500/20 text-amber-500 font-bold">
+                            💡
+                        </div>
+                        <div>
+                            <h4 class="font-bold text-amber-600 dark:text-amber-300 mb-1">Cách hiển thị thanh Bookmark (Dấu trang) trên Google Chrome</h4>
+                            <ol class="list-decimal list-inside space-y-1 text-muted-foreground text-xs leading-relaxed">
+                                <li>Nhấn tổ hợp phím tắt <kbd class="px-1.5 py-0.5 rounded bg-background border border-border font-mono text-[11px] font-semibold text-orange-500">Ctrl + Shift + B</kbd> (hoặc <kbd class="px-1.5 py-0.5 rounded bg-background border border-border font-mono text-[11px] font-semibold text-orange-500">Cmd + Shift + B</kbd> trên Mac).</li>
+                                <li>Hoặc bấm biểu tượng <strong>3 chấm dọc (⋮)</strong> ở góc trên bên phải Chrome ➔ <strong>Dấu trang và danh sách (Bookmarks)</strong> ➔ <strong>Hiển thị thanh dấu trang</strong>.</li>
+                                <li>Giữ chuột trái vào nút cam <strong>📦 Auto Fail Delivery</strong> và kéo thả lên thanh vừa hiện ra.</li>
+                            </ol>
+                        </div>
+                    </div>
+                    <button type="button" onclick="toggleHowTo()" class="rounded-md p-1 text-muted-foreground hover:text-foreground hover:bg-accent transition-colors" title="Đóng hướng dẫn">
+                        ✕
+                    </button>
+                </div>
             </div>
         </div>
 
-        <h3 class="section-title">📖 Hướng Dẫn Sử Dụng Trong 4 Bước</h3>
-        <div class="steps-grid">
-            <div class="step-card">
-                <div class="step-num">1</div>
-                <div class="step-title">Kéo Nút Vào Bookmark</div>
-                <div class="step-desc">Bấm phím <span class="step-kbd">Ctrl + Shift + B</span> để hiển thị thanh Bookmark của Chrome, sau đó kéo nút cam <strong style="color:#fdba74;">📦 Auto Fail Delivery</strong> lên thanh đó.</div>
+        <!-- 4 Steps Section -->
+        <div class="mb-12">
+            <div class="flex items-center justify-between mb-5">
+                <h2 class="text-lg sm:text-xl font-bold tracking-tight flex items-center gap-2.5">
+                    <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-orange-500/15 text-orange-500 text-sm">📖</span>
+                    <span>Hướng Dẫn Sử Dụng Nhanh Trong 4 Bước</span>
+                </h2>
+                <span class="text-xs text-muted-foreground hidden sm:inline">Tương thích 100% Kho VNDL &amp; VNDB</span>
             </div>
-            <div class="step-card">
-                <div class="step-num">2</div>
-                <div class="step-title">Đăng Nhập Shopee WMS</div>
-                <div class="step-desc">Đăng nhập tài khoản WMS kho (<strong>VNDB hoặc VNDL</strong>). Vào trang <em>Return Inbound (Arriving / QC)</em> rồi bấm nút Bookmark vừa tạo để mở bảng điều khiển nổi.</div>
-            </div>
-            <div class="step-card">
-                <div class="step-num">3</div>
-                <div class="step-title">Phân Hệ 1: Arriving Auto</div>
-                <div class="step-desc">Chọn chất lượng <strong>Good / Damage</strong>, cầm máy quét bắn mã đơn. Bot tự nhận diện nhà vận chuyển <strong>SPX / GHN / WH</strong>, phát giọng nói <em>"Có"</em> và submit Arrive tự động.</div>
-            </div>
-            <div class="step-card">
-                <div class="step-num">4</div>
-                <div class="step-title">Phân Hệ 2: QC → Receive</div>
-                <div class="step-desc">Nhập <strong>Mã Box</strong>, bấm <strong>📂 Nạp File In-Transit</strong> (hoặc quét barcode SKU/Order kiểm tra khớp), rồi bấm <strong>🚀 Bắt Đầu Xử Lý WMS</strong> để bot tự hoàn tất!</div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="group rounded-xl border border-border bg-card p-5 shadow-sm hover:border-orange-500/40 transition-all">
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-orange-500/15 font-mono text-xs font-bold text-orange-500 ring-1 ring-orange-500/25">01</span>
+                        <span class="text-[11px] font-medium text-muted-foreground">Cài đặt 1 lần</span>
+                    </div>
+                    <h3 class="text-sm font-bold text-foreground mb-1.5">Kéo Nút Vào Bookmark</h3>
+                    <p class="text-xs text-muted-foreground leading-relaxed">
+                        Bấm <kbd class="px-1.5 py-0.5 rounded bg-muted border border-border font-mono text-[10.5px] font-semibold text-orange-500">Ctrl + Shift + B</kbd> để hiện thanh Bookmark, sau đó kéo nút <strong class="text-foreground">Auto Fail Delivery</strong> thả lên thanh.
+                    </p>
+                </div>
+
+                <div class="group rounded-xl border border-border bg-card p-5 shadow-sm hover:border-orange-500/40 transition-all">
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-orange-500/15 font-mono text-xs font-bold text-orange-500 ring-1 ring-orange-500/25">02</span>
+                        <span class="text-[11px] font-medium text-muted-foreground">Mở HUD trên WMS</span>
+                    </div>
+                    <h3 class="text-sm font-bold text-foreground mb-1.5">Đăng Nhập Shopee WMS</h3>
+                    <p class="text-xs text-muted-foreground leading-relaxed">
+                        Truy cập trang <em>Return Inbound</em> trên WMS (<strong>VNDL / VNDB</strong>), bấm vào Bookmark vừa tạo để bật bảng điều khiển nổi.
+                    </p>
+                </div>
+
+                <div class="group rounded-xl border border-border bg-card p-5 shadow-sm hover:border-orange-500/40 transition-all">
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/15 font-mono text-xs font-bold text-emerald-500 ring-1 ring-emerald-500/25">03</span>
+                        <span class="text-[11px] font-medium text-emerald-500">Tab 1 • Arriving</span>
+                    </div>
+                    <h3 class="text-sm font-bold text-foreground mb-1.5">Phân Hệ 1: Arriving Auto</h3>
+                    <p class="text-xs text-muted-foreground leading-relaxed">
+                        Chọn <strong>Good / Damage</strong>, bắn mã đơn. Bot tự động dò kho, nhận diện <strong>SPX / GHN / WH</strong>, submit Arrive và in phiếu A4.
+                    </p>
+                </div>
+
+                <div class="group rounded-xl border border-border bg-card p-5 shadow-sm hover:border-orange-500/40 transition-all">
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-sky-500/15 font-mono text-xs font-bold text-sky-500 ring-1 ring-sky-500/25">04</span>
+                        <span class="text-[11px] font-medium text-sky-500">Tab 2 • QC &amp; Box</span>
+                    </div>
+                    <h3 class="text-sm font-bold text-foreground mb-1.5">Phân Hệ 2: QC → Receive</h3>
+                    <p class="text-xs text-muted-foreground leading-relaxed">
+                        Nhập <strong>Mã Box</strong>, bắn mã vận đơn để bot tự tải SKU/số lượng từ WMS, quét kiểm đếm hoặc bật <strong>Auto nhận đủ SL</strong> rồi bấm <strong>Run</strong>!
+                    </p>
+                </div>
             </div>
         </div>
 
-        <h3 class="section-title">✨ Ưu Điểm Nổi Bật Của Cửa Sổ WMS HUD</h3>
-        <div class="features-grid">
-            <div class="feat-card">
-                <div class="feat-icon">👤</div>
-                <div class="feat-text">
-                    <h4>100% Không Lo Lỗi "Not Login"</h4>
-                    <p>Script chạy trực tiếp bên trong tab trình duyệt WMS bạn đang đăng nhập, tự động thừa hưởng toàn bộ Cookie sống và CSRF Token mà không cần mở F12 dán cookie thủ công.</p>
+        <!-- Features Grid -->
+        <div class="mb-12">
+            <h2 class="text-lg sm:text-xl font-bold tracking-tight flex items-center gap-2.5 mb-5">
+                <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-orange-500/15 text-orange-500 text-sm">✨</span>
+                <span>Ưu Điểm Nổi Bật Của Cửa Sổ WMS HUD (FDv2 Engine)</span>
+            </h2>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div class="rounded-xl border border-border bg-card p-5 shadow-sm flex gap-4">
+                    <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-orange-500/10 border border-orange-500/20 text-lg">
+                        🔐
+                    </div>
+                    <div>
+                        <h4 class="text-sm font-bold text-foreground mb-1">100% Không Lo Lỗi "Not Login"</h4>
+                        <p class="text-xs text-muted-foreground leading-relaxed">
+                            Chạy trực tiếp trong phiên trình duyệt WMS đang mở, tự động thừa hưởng Cookie &amp; CSRF Token sống mà không cần mở F12 copy thủ công.
+                        </p>
+                    </div>
                 </div>
-            </div>
-            <div class="feat-card">
-                <div class="feat-icon">⚡</div>
-                <div class="feat-text">
-                    <h4>Tự Động Hóa Trọn Vẹn 4 Công Đoạn</h4>
-                    <p>Thực hiện chuỗi API liên hoàn tốc độ cao: Tra cứu ASN ➔ QC Scan SKU ➔ Complete QC Task ➔ Next Item Judge &amp; Confirm ➔ Mass Receive vào Box thiết bị.</p>
+
+                <div class="rounded-xl border border-border bg-card p-5 shadow-sm flex gap-4">
+                    <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-lg">
+                        🎯
+                    </div>
+                    <div>
+                        <h4 class="text-sm font-bold text-foreground mb-1">Chuẩn Xác 100% Số Lượng &amp; Đơn Combo</h4>
+                        <p class="text-xs text-muted-foreground leading-relaxed">
+                            Tích hợp thuật toán trích xuất đa tầng chuẩn FDv2: tự động bung <code class="font-mono text-[11px] text-orange-500">parent_sku_list</code> theo <code class="font-mono text-[11px] text-orange-500">combine_qty</code>, giải mã Barcode/UPC và chống lệch kho.
+                        </p>
+                    </div>
                 </div>
-            </div>
-            <div class="feat-card">
-                <div class="feat-icon">⛔</div>
-                <div class="feat-text">
-                    <h4>Kiểm Soát SKU Block &amp; Đa Batch Song Song</h4>
-                    <p>Tích hợp danh sách SKU bị chặn (Blocklist) cảnh báo đỏ tức thì và hỗ trợ tạo nhiều Batch riêng biệt khi xử lý số lượng lớn đơn hàng cùng lúc.</p>
+
+                <div class="rounded-xl border border-border bg-card p-5 shadow-sm flex gap-4">
+                    <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-rose-500/10 border border-rose-500/20 text-lg">
+                        ⛔
+                    </div>
+                    <div>
+                        <h4 class="text-sm font-bold text-foreground mb-1">Kiểm Soát SKU Block &amp; Đa Lô (Batch)</h4>
+                        <p class="text-xs text-muted-foreground leading-relaxed">
+                            Cảnh báo thanh thông báo đỏ tức thì khi phát hiện SKU nằm trong Blocklist, hỗ trợ sửa số lượng thực nhận, menu chuột phải và quản lý nhiều Lô song song.
+                        </p>
+                    </div>
                 </div>
             </div>
         </div>
 
-        <div class="footer">Return Operations Automation Suite • Shopee Supply Chain • Central Hub Platform</div>
-    </div>
-
-    <div id="toast" class="toast">Đã sao chép mã Bookmarklet vào bộ nhớ tạm!</div>
+        <!-- Footer -->
+        <footer class="border-t border-border pt-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-muted-foreground">
+            <div>Return Operations Automation Suite • Shopee Supply Chain</div>
+            <div class="font-mono text-[11px]">UI Powered by Tailwind CSS &amp; shadcn/ui</div>
+        </footer>
+    </main>
 
     <script>
+        // shadcn/ui Toast Notification Bar Helper
+        function showShadcnToast(message, type = 'info', title = '', duration = 4200) {
+            const viewport = document.getElementById('shadcn-toast-viewport');
+            if (!viewport) return;
+
+            const themes = {
+                success: {
+                    border: 'border-emerald-500/40',
+                    bg: 'bg-zinc-950/95 dark:bg-zinc-900/95',
+                    iconBg: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
+                    bar: 'bg-emerald-500',
+                    icon: '✓',
+                    defaultTitle: 'Thành công'
+                },
+                warning: {
+                    border: 'border-amber-500/40',
+                    bg: 'bg-zinc-950/95 dark:bg-zinc-900/95',
+                    iconBg: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
+                    bar: 'bg-amber-500',
+                    icon: '!',
+                    defaultTitle: 'Chú ý'
+                },
+                error: {
+                    border: 'border-rose-500/40',
+                    bg: 'bg-zinc-950/95 dark:bg-zinc-900/95',
+                    iconBg: 'bg-rose-500/15 text-rose-400 border-rose-500/30',
+                    bar: 'bg-rose-500',
+                    icon: '✕',
+                    defaultTitle: 'Lỗi'
+                },
+                info: {
+                    border: 'border-orange-500/40',
+                    bg: 'bg-zinc-950/95 dark:bg-zinc-900/95',
+                    iconBg: 'bg-orange-500/15 text-orange-400 border-orange-500/30',
+                    bar: 'bg-orange-500',
+                    icon: 'i',
+                    defaultTitle: 'Thông báo'
+                }
+            };
+
+            const t = themes[type] || themes.info;
+            const toast = document.createElement('div');
+            toast.className = `shadcn-toast-enter pointer-events-auto relative overflow-hidden rounded-xl border ${t.border} ${t.bg} text-zinc-100 p-3.5 shadow-2xl backdrop-blur-md flex items-start gap-3`;
+            toast.innerHTML = `
+                <div class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border ${t.iconBg} text-xs font-bold mt-0.5">
+                    ${t.icon}
+                </div>
+                <div class="flex-1 min-w-0 pr-2">
+                    <div class="text-xs font-bold tracking-tight text-white">${title || t.defaultTitle}</div>
+                    <div class="text-xs text-zinc-300 mt-0.5 leading-relaxed break-words">${message}</div>
+                </div>
+                <button type="button" class="shrink-0 rounded-md p-1 text-zinc-400 hover:text-white hover:bg-white/10 transition-colors text-xs leading-none" onclick="this.parentElement.remove()">
+                    ✕
+                </button>
+                <div class="absolute bottom-0 left-0 right-0 h-[2.5px] bg-white/5">
+                    <div class="h-full ${t.bar}" style="animation: toastProgress ${duration}ms linear forwards;"></div>
+                </div>
+            `;
+
+            viewport.appendChild(toast);
+            setTimeout(() => {
+                if (toast && toast.parentElement) {
+                    toast.style.opacity = '0';
+                    toast.style.transform = 'translateX(16px)';
+                    toast.style.transition = 'all 0.2s ease';
+                    setTimeout(() => toast.remove(), 200);
+                }
+            }, duration);
+        }
+
+        function launchLocalHudPreview() {
+            const s = document.createElement('script');
+            s.src = '/static/autofd_bookmarklet.js?t=' + Date.now();
+            s.onload = () => {
+                showShadcnToast('Đã khởi chạy cửa sổ nổi Auto Fail Delivery HUD!', 'success', 'Mở HUD thành công');
+            };
+            s.onerror = () => {
+                showShadcnToast('Không thể tải file autofd_bookmarklet.js!', 'error', 'Lỗi tải HUD');
+            };
+            document.body.appendChild(s);
+        }
+
         function copyBookmarkletCode() {
             const link = document.getElementById('autofd-bookmarklet-link').getAttribute('href');
             navigator.clipboard.writeText(link).then(() => {
-                showToast("Đã sao chép mã Bookmarklet! Bạn có thể dán vào Bookmark URL.");
+                showShadcnToast(
+                    'Đã sao chép mã Bookmarklet vào bộ nhớ tạm! Bạn có thể tạo Bookmark mới và dán vào ô URL.',
+                    'success',
+                    'Đã sao chép mã JavaScript'
+                );
             }).catch(() => {
-                showToast("Không thể sao chép tự động, vui lòng kéo trực tiếp nút vào Bookmark.");
+                showShadcnToast(
+                    'Không thể sao chép tự động, vui lòng kéo trực tiếp nút cam lên thanh Bookmark.',
+                    'warning',
+                    'Thao tác thủ công'
+                );
             });
         }
+
         function toggleHowTo() {
-            alert("Cách hiện thanh Bookmark trên Chrome:\n1. Bấm tổ hợp phím: Ctrl + Shift + B\n2. Hoặc bấm dấu 3 chấm góc phải Chrome -> Dấu trang (Bookmarks) -> Hiển thị thanh dấu trang.\n3. Sau đó kéo thả nút '📦 Auto Fail Delivery' lên thanh dấu trang đó!");
-        }
-        function showToast(msg) {
-            const toast = document.getElementById('toast');
-            toast.textContent = msg;
-            toast.style.display = 'block';
-            setTimeout(() => { toast.style.display = 'none'; }, 3500);
+            const banner = document.getElementById('howto-alert-banner');
+            if (!banner) return;
+            const isHidden = banner.classList.contains('hidden');
+            if (isHidden) {
+                banner.classList.remove('hidden');
+                showShadcnToast(
+                    'Nhấn Ctrl + Shift + B trên bàn phím để bật thanh Bookmark của Chrome ngay lập tức.',
+                    'info',
+                    'Hướng dẫn hiện thanh Bookmark'
+                );
+            } else {
+                banner.classList.add('hidden');
+            }
         }
 
         // Theme Switcher synced with Central Hub
         function applyLocalTheme(theme) {
-            document.documentElement.setAttribute('data-theme', theme);
+            const root = document.documentElement;
+            root.setAttribute('data-theme', theme);
             if (theme === 'light') {
+                root.classList.remove('dark');
                 document.body.classList.add('theme-light');
             } else {
+                root.classList.add('dark');
                 document.body.classList.remove('theme-light');
             }
             try { localStorage.setItem('hub_theme', theme); } catch (e) {}
@@ -251,12 +619,32 @@
             try { current = localStorage.getItem('hub_theme') || 'dark'; } catch (e) {}
             const target = current === 'dark' ? 'light' : 'dark';
             applyLocalTheme(target);
+            showShadcnToast(
+                `Đã chuyển sang chế độ giao diện ${target === 'light' ? 'Sáng (Light Mode)' : 'Tối (Dark Mode)'}.`,
+                'info',
+                'Đổi giao diện'
+            );
         }
 
         document.addEventListener('DOMContentLoaded', () => {
             let saved = 'dark';
             try { saved = localStorage.getItem('hub_theme') || 'dark'; } catch (e) {}
             applyLocalTheme(saved);
+
+            // Toggle dropdown menu cho Avatar Central Hub
+            const nav = document.getElementById('hubUserNav');
+            const avatarBtn = document.getElementById('hubUserAvatarBtn');
+            if (nav && avatarBtn) {
+                avatarBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    nav.classList.toggle('open');
+                });
+                document.addEventListener('click', (e) => {
+                    if (!nav.contains(e.target)) {
+                        nav.classList.remove('open');
+                    }
+                });
+            }
         });
     </script>
     <script src="/static/hub-nav.js"></script>

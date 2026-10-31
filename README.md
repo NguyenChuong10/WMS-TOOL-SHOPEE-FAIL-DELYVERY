@@ -8,11 +8,23 @@ Công cụ tự động hóa quy trình xử lý hàng hoàn (**Return Inbound �
 
 ```text
 auto-fail-delivery/
-├── autofd.py                     # FastAPI Backend (phục vụ trang hướng dẫn, API xác thực, xuất Excel, SKU Blocklist)
+├── autofd.py                     # FastAPI Router chính (Entrypoint gọn nhẹ, kết nối các module)
+├── config_utils.py               # Cấu hình hệ thống, hằng số WMS, nhận diện 3PL & tự động ghép bundle JS
+├── wms_api_client.py             # WMSApiClient: Xử lý Arriving, QC, Judging, Mass Receive, giải mã Barcode/Combo
+├── auth_service.py               # Xác thực tài khoản & phân quyền Central Hub (@shopee.com)
+├── report_service.py             # Đọc file In-Transit thông minh (ffill, chống cột giá), truy vấn DB & xuất Excel
 ├── index.html                    # Giao diện trang cài đặt Bookmarklet (/autofd/)
 ├── sku_block.json                # Danh sách mã SKU bị chặn (Blocklist)
 ├── static/
-│   └── autofd_bookmarklet.js     # Mã nguồn chính của Floating HUD Bookmarklet chạy trực tiếp trên Shopee WMS
+│   ├── modules/                  # Các module JS nhỏ tách biệt theo từng chức năng:
+│   │   ├── 01_core_helpers.js        # API Sniffer, đổi kho (VNDL/VNDB), nhận diện Tracking/3PL, âm thanh TTS
+│   │   ├── 02_hud_styles_and_html.js # CSS giao diện & HTML khung HUD + các Modal
+│   │   ├── 03_hud_window.js          # Kéo thả 4 cạnh, phóng to/thu nhỏ, chỉnh Log Console, Dark/Light mode
+│   │   ├── 04_tab_arriving.js        # Logic Tab 1: Arriving Auto, in phiếu A4, Upload Data
+│   │   ├── 05_tab_qc.js              # Logic Tab 2: Quản lý Lô, đọc In-Transit, Auto QC, Context Menu, quét đơn/SKU
+│   │   ├── 06_wms_pipeline.js        # Chuỗi gọi API WMS trực tiếp (fetchWmsOrderSkus & auto_process_order)
+│   │   └── 07_central_auth.js        # Xác thực đăng nhập Central Hub trên giao diện HUD
+│   └── autofd_bookmarklet.js     # File bundle tự động được ghép từ static/modules/*.js để trình duyệt tải 1 lần
 └── README.md                     # Tài liệu hướng dẫn bảo trì
 ```
 
