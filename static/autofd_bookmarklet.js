@@ -428,46 +428,47 @@
 
     let skuBlockSet = new Set(loadSavedSkuBlock());
 
-    // ── 6. TẠO GIAO DIỆN FLOATING HUD PANEL (TAILWIND CSS + SHADCN/UI DESIGN SYSTEM) ──
+    // ── 6. TẠO GIAO DIỆN FLOATING HUD PANEL (SHOPEE WMS SMART RPA v4 - DESKTOP 2026 EDITION) ──
     const hud = document.createElement('div');
     hud.id = 'autofd-hud-panel';
+    hud.className = 'afd-theme-light';
     hud.innerHTML = `
         <style>
-            @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+            @import url('https://fonts.googleapis.com/css2?family=Segoe+UI:wght@400;600;700;800&family=Consolas&family=JetBrains+Mono:wght@500;600;700&display=swap');
 
             #autofd-hud-panel {
-                --sh-bg: #09090b;
-                --sh-card: #121215;
-                --sh-popover: #141418;
-                --sh-muted: #18181b;
-                --sh-accent: #27272a;
-                --sh-border: #27272a;
-                --sh-border-subtle: #1f1f23;
-                --sh-input: #27272a;
-                --sh-fg: #fafafa;
-                --sh-muted-fg: #a1a1aa;
-                --sh-primary: #ea580c;
-                --sh-primary-hover: #f97316;
-                --sh-ring: rgba(249, 115, 22, 0.35);
+                --sh-bg: #f8fafc;
+                --sh-card: #ffffff;
+                --sh-popover: #ffffff;
+                --sh-muted: #f1f5f9;
+                --sh-accent: #e2e8f0;
+                --sh-border: #e2e8f0;
+                --sh-border-subtle: #cbd5e1;
+                --sh-input: #ffffff;
+                --sh-fg: #0f172a;
+                --sh-muted-fg: #64748b;
+                --sh-primary: #2563eb;
+                --sh-primary-hover: #1d4ed8;
+                --sh-ring: rgba(37, 99, 235, 0.25);
 
                 position: fixed;
-                top: 20px;
-                right: 20px;
-                width: 830px;
-                min-width: 600px;
+                top: 15px;
+                right: 15px;
+                width: 1080px;
+                min-width: 800px;
                 max-width: 98vw;
-                height: 660px;
-                min-height: 440px;
-                max-height: 96vh;
+                height: 740px;
+                min-height: 520px;
+                max-height: 98vh;
                 resize: both;
                 overflow: hidden;
                 background: var(--sh-bg);
                 color: var(--sh-fg);
-                border: 1px solid var(--sh-border);
+                border: 1px solid #cbd5e1;
                 border-radius: 12px;
-                box-shadow: 0 25px 60px -12px rgba(0, 0, 0, 0.82), 0 0 0 1px rgba(255, 255, 255, 0.05);
-                font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-                font-size: 12.5px;
+                box-shadow: 0 20px 50px -10px rgba(0, 0, 0, 0.25), 0 0 0 1px rgba(0, 0, 0, 0.05);
+                font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+                font-size: 12px;
                 z-index: 99999999;
                 display: flex;
                 flex-direction: column;
@@ -497,12 +498,12 @@
 
             /* Maximize Mode */
             #autofd-hud-panel.afd-maximized {
-                top: 8px !important;
-                left: 8px !important;
-                right: 8px !important;
-                bottom: 8px !important;
-                width: calc(100vw - 16px) !important;
-                height: calc(100vh - 16px) !important;
+                top: 6px !important;
+                left: 6px !important;
+                right: 6px !important;
+                bottom: 6px !important;
+                width: calc(100vw - 12px) !important;
+                height: calc(100vh - 12px) !important;
                 max-width: 100vw !important;
                 max-height: 100vh !important;
                 resize: none !important;
@@ -524,7 +525,7 @@
                 min-height: 0 !important;
                 max-height: none !important;
                 resize: none !important;
-                box-shadow: 0 12px 30px rgba(0, 0, 0, 0.75);
+                box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4);
                 border-radius: 10px !important;
             }
             #autofd-hud-panel.afd-minimized .afd-header {
@@ -532,43 +533,43 @@
                 border-radius: 9px !important;
             }
             #autofd-hud-panel.afd-minimized .afd-tabs,
+            #autofd-hud-panel.afd-minimized #afd-topbar-card,
             #autofd-hud-panel.afd-minimized #afd-hud-notif-bar,
             #autofd-hud-panel.afd-minimized #afd-body-content,
-            #autofd-hud-panel.afd-minimized .afd-log-section,
             #autofd-hud-panel.afd-minimized .afd-modal-overlay {
                 display: none !important;
             }
 
-            /* Header (shadcn/ui Top App Bar) */
+            /* Header (Window Title Bar) */
             #autofd-hud-panel .afd-header {
-                background: linear-gradient(180deg, #141418 0%, #0d0d10 100%);
-                padding: 9px 14px;
+                background: #ffffff;
+                padding: 8px 14px;
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
                 cursor: move;
                 font-weight: 700;
                 font-size: 13px;
-                color: #fafafa;
-                border-bottom: 1px solid var(--sh-border);
+                color: #0f172a;
+                border-bottom: 1px solid #e2e8f0;
                 flex-shrink: 0;
             }
             #autofd-hud-panel .afd-header-title {
                 display: flex;
                 align-items: center;
-                gap: 9px;
+                gap: 8px;
             }
             #autofd-hud-panel .afd-brand-icon {
-                width: 26px;
-                height: 26px;
-                border-radius: 7px;
-                background: linear-gradient(135deg, #ea580c, #c2410c);
+                width: 24px;
+                height: 24px;
+                border-radius: 6px;
+                background: linear-gradient(135deg, #2563eb, #1d4ed8);
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
-                font-size: 14px;
-                box-shadow: 0 2px 8px rgba(234, 88, 12, 0.4);
-                border: 1px solid rgba(255, 255, 255, 0.18);
+                font-size: 13px;
+                color: #ffffff;
+                box-shadow: 0 2px 6px rgba(37, 99, 235, 0.35);
             }
             #autofd-hud-panel .afd-header-actions {
                 display: flex;
@@ -578,9 +579,9 @@
             #autofd-hud-panel .afd-header-actions button {
                 background: transparent;
                 border: 1px solid transparent;
-                color: #a1a1aa;
+                color: #64748b;
                 cursor: pointer;
-                font-size: 13.5px;
+                font-size: 13px;
                 width: 26px;
                 height: 26px;
                 display: inline-flex;
@@ -590,71 +591,99 @@
                 transition: all 0.15s ease;
             }
             #autofd-hud-panel .afd-header-actions button:hover {
-                background: var(--sh-accent);
-                color: #fafafa;
-                border-color: #3f3f46;
+                background: #f1f5f9;
+                color: #0f172a;
+                border-color: #cbd5e1;
             }
             #autofd-hud-panel #afd-btn-close:hover {
-                background: rgba(239, 68, 68, 0.2);
-                color: #fca5a5;
-                border-color: rgba(239, 68, 68, 0.4);
+                background: #fee2e2;
+                color: #ef4444;
+                border-color: #fca5a5;
             }
 
-            /* shadcn/ui Status Badge */
-            #autofd-hud-panel .afd-badge {
-                padding: 2px 8px;
-                border-radius: 9999px;
-                font-size: 10.5px;
-                font-weight: 600;
-                letter-spacing: 0.02em;
-                display: inline-flex;
+            /* Card Containers */
+            #autofd-hud-panel .afd-card {
+                background: #ffffff;
+                border: 1px solid #e2e8f0;
+                border-radius: 10px;
+                box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+            }
+
+            /* Shared Top Bar Card */
+            #autofd-hud-panel #afd-topbar-card {
+                margin: 8px 14px 2px 14px;
+                padding: 8px 12px;
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+                flex-shrink: 0;
+            }
+            #autofd-hud-panel .afd-topbar-row {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                flex-wrap: wrap;
+            }
+            #autofd-hud-panel .afd-topbar-item {
+                display: flex;
                 align-items: center;
                 gap: 5px;
-                border: 1px solid transparent;
             }
-            #autofd-hud-panel .afd-badge::before {
-                content: '';
-                width: 6px;
-                height: 6px;
-                border-radius: 9999px;
-                background: currentColor;
+            #autofd-hud-panel .afd-topbar-label {
+                font-size: 11px;
+                font-weight: 700;
+                color: #1e293b;
+                white-space: nowrap;
             }
-            #autofd-hud-panel .afd-badge-idle {
-                background: rgba(39, 39, 42, 0.8);
-                color: #d4d4d8;
-                border-color: #3f3f46;
+            #autofd-hud-panel .afd-topbar-select {
+                height: 30px;
+                background: #f1f5f9;
+                border: 1px solid #cbd5e1;
+                border-radius: 6px;
+                font-weight: 700;
+                font-size: 11px;
+                color: #0f172a;
+                padding: 0 8px;
+                cursor: pointer;
             }
-            #autofd-hud-panel .afd-badge-running {
-                background: rgba(16, 185, 129, 0.15);
-                color: #34d399;
-                border-color: rgba(16, 185, 129, 0.35);
+            #autofd-hud-panel .afd-patterns-bar {
+                display: flex;
+                align-items: center;
+                gap: 12px;
+                padding: 4px 10px;
+                background: #f8fafc;
+                border: 1px solid #e2e8f0;
+                border-radius: 6px;
+                font-size: 10.5px;
+                color: #64748b;
+                overflow-x: auto;
             }
-            #autofd-hud-panel .afd-badge-paused {
-                background: rgba(245, 158, 11, 0.15);
-                color: #fbbf24;
-                border-color: rgba(245, 158, 11, 0.35);
+            #autofd-hud-panel .afd-pat-tag {
+                font-family: Consolas, monospace;
+                color: #059669;
+                font-weight: 700;
             }
 
-            /* Top Navigation Tabs (shadcn/ui Segmented TabsList) */
+            /* Tabs Segmented Control */
             #autofd-hud-panel .afd-tabs {
                 display: flex;
                 gap: 4px;
-                background: #121215;
-                padding: 4px;
-                margin: 8px 14px 2px 14px;
+                background: #f1f5f9;
+                padding: 3px;
+                margin: 4px 14px 2px 14px;
                 border-radius: 8px;
-                border: 1px solid var(--sh-border);
+                border: 1px solid #e2e8f0;
                 flex-shrink: 0;
             }
             #autofd-hud-panel .afd-tab-btn {
                 flex: 1;
-                padding: 6.5px 12px;
+                padding: 6px 12px;
                 background: transparent;
                 border: 1px solid transparent;
                 border-radius: 6px;
-                color: var(--sh-muted-fg);
-                font-size: 12px;
-                font-weight: 600;
+                color: #64748b;
+                font-size: 11.5px;
+                font-weight: 700;
                 cursor: pointer;
                 display: flex;
                 align-items: center;
@@ -663,106 +692,19 @@
                 transition: all 0.15s ease;
             }
             #autofd-hud-panel .afd-tab-btn:hover {
-                color: var(--sh-fg);
-                background: rgba(255, 255, 255, 0.03);
+                color: #0f172a;
+                background: rgba(255, 255, 255, 0.6);
             }
             #autofd-hud-panel .afd-tab-btn.active {
-                color: #fafafa;
-                background: #27272a;
-                border-color: #3f3f46;
-                box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
-            }
-            #autofd-hud-panel .afd-tab-btn.active span:first-child {
-                transform: scale(1.08);
+                color: #ffffff;
+                background: #2563eb;
+                border-color: #1d4ed8;
+                box-shadow: 0 1px 2px rgba(37, 99, 235, 0.3);
             }
 
-            /* ── SHADCN/UI GLOBAL NOTIFICATION BAR & TOAST STACK ── */
-            @keyframes afdSlideDown {
-                from { opacity: 0; transform: translateY(-6px); }
-                to { opacity: 1; transform: translateY(0); }
-            }
-            @keyframes afdToastIn {
-                from { opacity: 0; transform: translateX(18px) scale(0.96); }
-                to { opacity: 1; transform: translateX(0) scale(1); }
-            }
-            @keyframes afdToastProgress {
-                from { width: 100%; }
-                to { width: 0%; }
-            }
-            #autofd-hud-panel #afd-hud-notif-bar {
-                display: none;
-                margin: 4px 14px 0 14px;
-                padding: 7px 11px;
-                border-radius: 8px;
-                font-size: 11.5px;
-                font-weight: 500;
-                line-height: 1.4;
-                align-items: center;
-                justify-content: space-between;
-                gap: 8px;
-                border: 1px solid var(--sh-border);
-                background: var(--sh-card);
-                animation: afdSlideDown 0.18s ease forwards;
-                flex-shrink: 0;
-            }
-            #autofd-hud-panel #afd-toast-viewport {
-                position: absolute;
-                top: 48px;
-                right: 14px;
-                z-index: 10005;
-                display: flex;
-                flex-direction: column;
-                gap: 6px;
-                width: 340px;
-                max-width: calc(100% - 28px);
-                pointer-events: none;
-            }
-            #autofd-hud-panel .afd-shadcn-toast {
-                pointer-events: auto;
-                position: relative;
-                overflow: hidden;
-                background: rgba(20, 20, 24, 0.96);
-                backdrop-filter: blur(12px);
-                border: 1px solid #3f3f46;
-                border-radius: 9px;
-                padding: 9px 11px;
-                box-shadow: 0 14px 30px -6px rgba(0, 0, 0, 0.7);
-                display: flex;
-                align-items: flex-start;
-                gap: 9px;
-                color: #fafafa;
-                animation: afdToastIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-            }
-            #autofd-hud-panel .afd-shadcn-toast-icon {
-                width: 20px;
-                height: 20px;
-                border-radius: 6px;
-                display: inline-flex;
-                align-items: center;
-                justify-content: center;
-                font-size: 11px;
-                font-weight: 800;
-                flex-shrink: 0;
-                margin-top: 1px;
-            }
-            #autofd-hud-panel .afd-shadcn-toast-close {
-                background: transparent;
-                border: none;
-                color: #71717a;
-                cursor: pointer;
-                font-size: 12px;
-                padding: 2px 4px;
-                border-radius: 4px;
-                line-height: 1;
-            }
-            #autofd-hud-panel .afd-shadcn-toast-close:hover {
-                color: #fafafa;
-                background: rgba(255, 255, 255, 0.08);
-            }
-
-            /* Body & Panels */
+            /* Body */
             #autofd-hud-panel .afd-body {
-                padding: 8px 14px 10px 14px;
+                padding: 6px 14px 10px 14px;
                 display: flex;
                 flex-direction: column;
                 gap: 8px;
@@ -779,44 +721,27 @@
             }
             #autofd-hud-panel .afd-panel-tab.active { display: flex; }
 
-            /* Control Bars & Inputs (shadcn/ui Input & Select) */
-            #autofd-hud-panel .afd-row {
-                display: flex;
-                gap: 8px;
-                align-items: center;
-                flex-shrink: 0;
-            }
+            /* Inputs & Buttons */
             #autofd-hud-panel .afd-input {
-                background: #121215;
-                border: 1px solid var(--sh-input);
-                color: var(--sh-fg);
+                background: #ffffff;
+                border: 1px solid #cbd5e1;
+                color: #0f172a;
                 border-radius: 6px;
                 padding: 6px 10px;
                 font-size: 12px;
                 outline: none;
-                flex: 1;
                 font-family: inherit;
-                box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
                 transition: border-color 0.15s ease, box-shadow 0.15s ease;
             }
-            #autofd-hud-panel .afd-input::placeholder {
-                color: #71717a;
-            }
             #autofd-hud-panel .afd-input:focus {
-                border-color: var(--sh-primary-hover);
-                box-shadow: 0 0 0 2px var(--sh-ring);
+                border-color: #3b82f6;
+                box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
             }
-            #autofd-hud-panel select.afd-input { cursor: pointer; }
-
-            /* shadcn/ui Button Variants */
             #autofd-hud-panel .afd-btn {
-                background: #18181b;
-                color: #f4f4f5;
-                border: 1px solid #27272a;
-                padding: 6px 11px;
+                padding: 6px 12px;
                 border-radius: 6px;
-                font-size: 11.5px;
-                font-weight: 600;
+                font-size: 11px;
+                font-weight: 700;
                 cursor: pointer;
                 display: inline-flex;
                 align-items: center;
@@ -824,546 +749,123 @@
                 gap: 5px;
                 transition: all 0.15s ease;
                 white-space: nowrap;
-                box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
-            }
-            #autofd-hud-panel .afd-btn:hover:not(:disabled) {
-                background: #27272a;
-                border-color: #3f3f46;
+                border: 1px solid transparent;
             }
             #autofd-hud-panel .afd-btn:active:not(:disabled) {
                 transform: translateY(0.5px);
             }
-            #autofd-hud-panel .afd-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+            #autofd-hud-panel .afd-btn:disabled { opacity: 0.5; cursor: not-allowed; }
             #autofd-hud-panel .afd-btn-primary {
-                background: linear-gradient(180deg, #f97316 0%, #ea580c 100%);
-                border-color: #c2410c;
+                background: #2563eb;
+                border-color: #1d4ed8;
                 color: #ffffff;
-                box-shadow: 0 1px 3px rgba(234, 88, 12, 0.35);
             }
-            #autofd-hud-panel .afd-btn-primary:hover:not(:disabled) {
-                background: linear-gradient(180deg, #fb923c 0%, #f97316 100%);
-                border-color: #ea580c;
-            }
+            #autofd-hud-panel .afd-btn-primary:hover:not(:disabled) { background: #1d4ed8; }
             #autofd-hud-panel .afd-btn-success {
-                background: linear-gradient(180deg, #10b981 0%, #059669 100%);
-                border-color: #047857;
+                background: #10b981;
+                border-color: #059669;
                 color: #ffffff;
-                box-shadow: 0 1px 3px rgba(16, 185, 129, 0.3);
             }
-            #autofd-hud-panel .afd-btn-success:hover:not(:disabled) {
-                background: linear-gradient(180deg, #34d399 0%, #10b981 100%);
-            }
+            #autofd-hud-panel .afd-btn-success:hover:not(:disabled) { background: #059669; }
             #autofd-hud-panel .afd-btn-danger {
-                background: rgba(239, 68, 68, 0.14);
-                border-color: rgba(239, 68, 68, 0.35);
-                color: #fca5a5;
-            }
-            #autofd-hud-panel .afd-btn-danger:hover:not(:disabled) {
-                background: #dc2626;
-                border-color: #b91c1c;
+                background: #ef4444;
+                border-color: #dc2626;
                 color: #ffffff;
             }
+            #autofd-hud-panel .afd-btn-danger:hover:not(:disabled) { background: #dc2626; }
 
-            /* Stats Counter (shadcn/ui Metric Cards) */
-            #autofd-hud-panel .afd-stat-bar {
-                display: flex;
-                gap: 6px;
-                background: #121215;
-                padding: 7px 10px;
-                border-radius: 8px;
-                border: 1px solid var(--sh-border);
-                flex-shrink: 0;
-            }
-            #autofd-hud-panel .afd-stat-item {
-                flex: 1;
-                display: flex;
-                flex-direction: column;
-                align-items: center;
-                padding: 2px 4px;
-                border-radius: 6px;
-                transition: background 0.15s ease;
-            }
-            #autofd-hud-panel .afd-stat-item:hover {
-                background: rgba(255, 255, 255, 0.03);
-            }
-            #autofd-hud-panel .afd-stat-val {
-                font-size: 16.5px;
-                font-weight: 800;
-                font-family: 'JetBrains Mono', monospace;
-                color: #fb923c;
-                line-height: 1.2;
-            }
-            #autofd-hud-panel .afd-stat-lbl {
-                font-size: 10.5px;
-                color: var(--sh-muted-fg);
-                text-transform: uppercase;
-                font-weight: 700;
-                letter-spacing: 0.03em;
-                margin-top: 2px;
-            }
-
-            /* Batch Sub-tabs (shadcn/ui Pills) */
-            #autofd-hud-panel .afd-batch-nav {
-                display: flex;
-                gap: 4px;
-                align-items: center;
-                background: #121215;
-                padding: 3.5px 6px;
-                border-radius: 7px;
-                border: 1px solid var(--sh-border);
-                overflow-x: auto;
-                flex-shrink: 0;
-            }
-            #autofd-hud-panel .afd-batch-pill {
-                padding: 3px 9px;
-                font-size: 11px;
-                font-weight: 600;
-                border-radius: 5px;
-                background: transparent;
-                border: 1px solid transparent;
-                color: var(--sh-muted-fg);
-                cursor: pointer;
-                transition: all 0.15s ease;
-            }
-            #autofd-hud-panel .afd-batch-pill:hover {
-                color: var(--sh-fg);
-                background: rgba(255, 255, 255, 0.04);
-            }
-            #autofd-hud-panel .afd-batch-pill.active {
-                background: var(--sh-primary);
-                color: #ffffff;
-                border-color: #c2410c;
-                box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
-            }
-            #autofd-hud-panel .afd-batch-pill-add {
-                padding: 2.5px 8px;
-                font-size: 11px;
-                font-weight: 600;
-                border-radius: 5px;
-                background: #18181b;
-                border: 1px dashed #3f3f46;
-                color: #d4d4d8;
-                cursor: pointer;
-                transition: all 0.15s ease;
-            }
-            #autofd-hud-panel .afd-batch-pill-add:hover { background: #27272a; color: #fff; border-color: #52525b; }
-
-            /* Table Wrap (shadcn/ui Data Table) */
-            #autofd-hud-panel .afd-table-wrap {
-                flex: 1 1 180px;
-                min-height: 140px;
-                overflow-y: auto;
-                border: 1px solid var(--sh-border);
-                border-radius: 8px;
-                background: #09090b;
-            }
+            /* Table Styles (Clean Flat Treeview) */
             #autofd-hud-panel table {
                 width: 100%;
                 border-collapse: collapse;
-                font-size: 12px;
+                font-size: 11.5px;
             }
             #autofd-hud-panel th {
-                background: #141418;
-                color: #a1a1aa;
-                padding: 7px 8px;
-                text-align: left;
+                background: #f1f5f9;
+                color: #1e293b;
+                font-weight: 700;
+                padding: 8px 10px;
+                border-bottom: 1px solid #e2e8f0;
                 position: sticky;
                 top: 0;
-                font-weight: 600;
-                font-size: 11px;
-                text-transform: uppercase;
-                letter-spacing: 0.03em;
-                border-bottom: 1px solid var(--sh-border);
                 z-index: 2;
-                user-select: text !important;
             }
             #autofd-hud-panel td {
-                padding: 5.5px 8px;
-                border-bottom: 1px solid #18181b;
-                color: #e4e4e7;
-                font-family: 'JetBrains Mono', monospace;
-                user-select: text !important;
+                padding: 6px 10px;
+                border-bottom: 1px solid #f1f5f9;
+                color: #0f172a;
             }
-            #autofd-hud-panel tr:hover td { background: rgba(255, 255, 255, 0.035); }
-            #autofd-hud-panel .row-blocked td { background: rgba(239, 68, 68, 0.16) !important; color: #fca5a5 !important; }
-            #autofd-hud-panel .row-ok td { background: rgba(16, 185, 129, 0.08) !important; }
-            #autofd-hud-panel .row-err td { background: rgba(239, 68, 68, 0.12) !important; }
+            #autofd-hud-panel tr:hover td {
+                background: #f8fafc;
+            }
             #autofd-hud-panel .btn-del-row {
                 background: transparent;
                 border: none;
-                color: #71717a;
-                cursor: pointer;
-                font-size: 12px;
-                padding: 2px 5px;
-                border-radius: 4px;
-                user-select: none;
-                transition: all 0.15s ease;
-            }
-            #autofd-hud-panel .btn-del-row:hover { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
-
-            /* Progress Bar */
-            #autofd-hud-panel .afd-progress-box {
-                display: flex;
-                flex-direction: column;
-                gap: 4px;
-                flex-shrink: 0;
-            }
-            #autofd-hud-panel .afd-progress-bar {
-                height: 6px;
-                background: #18181b;
-                border-radius: 9999px;
-                overflow: hidden;
-                border: 1px solid #27272a;
-            }
-            #autofd-hud-panel .afd-progress-fill {
-                height: 100%;
-                width: 0%;
-                background: linear-gradient(90deg, #f97316, #10b981);
-                transition: width 0.22s ease;
-            }
-
-            /* Log Console Section */
-            #autofd-hud-panel .afd-log-section {
-                display: flex;
-                flex-direction: column;
-                gap: 4px;
-                flex-shrink: 0;
-            }
-            #autofd-hud-panel .afd-log-resizer {
-                height: 8px;
-                cursor: ns-resize;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                margin: 1px 0;
-                user-select: none;
-                -webkit-user-select: none;
-            }
-            #autofd-hud-panel .afd-resizer-handle {
-                width: 44px;
-                height: 3px;
-                background: #27272a;
-                border-radius: 9999px;
-                transition: background 0.15s, width 0.15s;
-            }
-            #autofd-hud-panel .afd-log-resizer:hover .afd-resizer-handle {
-                background: #f97316;
-                width: 68px;
-            }
-            #autofd-hud-panel .afd-log-box {
-                background: #050507;
-                border: 1px solid var(--sh-border);
-                border-radius: 7px;
-                padding: 6px 10px;
-                height: 92px;
-                min-height: 45px;
-                max-height: 480px;
-                overflow-y: auto;
-                resize: vertical;
-                font-family: "JetBrains Mono", Consolas, monospace;
-                font-size: 11.5px;
-                color: #a1a1aa;
-                line-height: 1.48;
-                user-select: text !important;
-            }
-            #autofd-hud-panel .afd-log-line { word-break: break-all; }
-            #autofd-hud-panel .afd-log-line.ok { color: #34d399; }
-            #autofd-hud-panel .afd-log-line.warn { color: #fbbf24; }
-            #autofd-hud-panel .afd-log-line.err { color: #f87171; }
-            #autofd-hud-panel .afd-log-line.info { color: #38bdf8; }
-
-            /* Modal Overlay & shadcn/ui Dialogs */
-            #autofd-hud-panel .afd-modal-overlay {
-                position: absolute;
-                top: 0;
-                left: 0;
-                right: 0;
-                bottom: 0;
-                background: rgba(9, 9, 11, 0.80);
-                backdrop-filter: blur(6px);
-                z-index: 10000;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                padding: 16px;
-            }
-            #autofd-hud-panel .afd-modal-dialog {
-                background: #09090b;
-                border: 1px solid #27272a;
-                border-radius: 12px;
-                width: 100%;
-                max-width: 520px;
-                box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.9);
-                display: flex;
-                flex-direction: column;
-                overflow: hidden;
-            }
-            #autofd-hud-panel .afd-modal-header {
-                padding: 12px 16px;
-                background: #121215;
-                border-bottom: 1px solid #27272a;
-                display: flex;
-                align-items: center;
-                justify-content: space-between;
+                color: #ef4444;
                 font-weight: 700;
-                font-size: 13px;
-                color: #fafafa;
-                user-select: none;
-            }
-            #autofd-hud-panel .afd-btn-icon {
-                background: transparent;
-                border: none;
-                color: #a1a1aa;
-                font-size: 16px;
                 cursor: pointer;
-                width: 26px;
-                height: 26px;
-                border-radius: 6px;
-                display: inline-flex;
-                align-items: center;
-                justify-content: center;
-            }
-            #autofd-hud-panel .afd-btn-icon:hover {
-                background: #27272a;
-                color: #fafafa;
-            }
-            #autofd-hud-panel .afd-modal-body {
-                padding: 16px;
-                display: flex;
-                flex-direction: column;
-            }
-            #autofd-hud-panel .afd-modal-footer {
-                padding: 10px 16px;
-                background: #121215;
-                border-top: 1px solid #27272a;
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-                user-select: none;
-            }
-            #autofd-hud-panel .afd-textarea {
-                width: 100%;
-                height: 180px;
-                background: #050507;
-                border: 1px solid #27272a;
-                border-radius: 8px;
-                color: #fafafa;
-                padding: 10px;
-                font-family: "JetBrains Mono", Consolas, monospace;
                 font-size: 12px;
-                line-height: 1.5;
-                resize: vertical;
-                outline: none;
-                user-select: text !important;
-                -webkit-user-select: text !important;
-            }
-            #autofd-hud-panel .afd-textarea:focus {
-                border-color: #f97316;
-                box-shadow: 0 0 0 2px rgba(249, 115, 22, 0.25);
-            }
-
-            /* Draggable Border Strips */
-            #autofd-hud-panel .afd-drag-edge {
-                position: absolute;
-                z-index: 1000;
-                cursor: move;
-                transition: background 0.15s ease;
-            }
-            #autofd-hud-panel .afd-drag-edge-top { top: 0; left: 0; right: 0; height: 6px; }
-            #autofd-hud-panel .afd-drag-edge-left { top: 0; left: 0; bottom: 0; width: 6px; }
-            #autofd-hud-panel .afd-drag-edge-right { top: 0; right: 0; bottom: 25px; width: 6px; }
-            #autofd-hud-panel .afd-drag-edge-bottom { bottom: 0; left: 0; right: 25px; height: 6px; }
-            #autofd-hud-panel .afd-drag-edge:hover { background: rgba(249, 115, 22, 0.4); }
-
-            /* Blocklist Chip */
-            .afd-block-chip {
-                display: inline-flex;
-                align-items: center;
-                gap: 4px;
-                background: rgba(239, 68, 68, 0.15);
-                border: 1px solid rgba(239, 68, 68, 0.4);
-                color: #fca5a5;
-                font-size: 10.5px;
-                font-family: 'JetBrains Mono', monospace;
-                font-weight: 600;
                 padding: 2px 6px;
-                border-radius: 5px;
-                white-space: nowrap;
-                max-width: 100%;
+                border-radius: 4px;
             }
-            .afd-block-chip span {
-                overflow: hidden;
-                text-overflow: ellipsis;
-                white-space: nowrap;
+            #autofd-hud-panel .btn-del-row:hover {
+                background: #fee2e2;
             }
-            .afd-block-chip-del {
-                background: none;
-                border: none;
-                color: #f87171;
-                cursor: pointer;
-                font-size: 11px;
-                font-weight: bold;
-                padding: 0 2px;
-                line-height: 1;
-            }
-            .afd-block-chip-del:hover { color: #ffffff; }
 
-            /* ── LIGHT THEME STYLES (shadcn/ui Zinc Light) ── */
-            #autofd-hud-panel.afd-theme-light {
-                --sh-bg: #ffffff;
-                --sh-card: #f8fafc;
-                --sh-popover: #ffffff;
-                --sh-muted: #f4f4f5;
-                --sh-accent: #e4e4e7;
-                --sh-border: #e4e4e7;
-                --sh-input: #cbd5e1;
-                --sh-fg: #09090b;
-                --sh-muted-fg: #52525b;
-                background: #ffffff !important;
-                color: #09090b !important;
-                border: 1.5px solid #cbd5e1 !important;
-                box-shadow: 0 25px 60px rgba(15, 23, 42, 0.22) !important;
+            /* Log Box */
+            #autofd-hud-panel .afd-log-box {
+                background: #0f172a;
+                color: #34d399;
+                font-family: Consolas, monospace;
+                font-size: 11px;
+                padding: 6px 10px;
+                border-radius: 6px;
+                overflow-y: auto;
+                line-height: 1.4;
             }
-            #autofd-hud-panel.afd-theme-light .afd-header {
-                background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%) !important;
-                color: #09090b !important;
-                border-bottom: 1px solid #e2e8f0 !important;
+
+            /* Notification Bar */
+            #autofd-hud-panel #afd-hud-notif-bar {
+                display: none;
+                margin: 4px 14px 0 14px;
+                padding: 7px 11px;
+                border-radius: 8px;
+                font-size: 11.5px;
+                font-weight: 600;
+                line-height: 1.4;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                border: 1px solid #e2e8f0;
+                background: #ffffff;
+                flex-shrink: 0;
             }
-            #autofd-hud-panel.afd-theme-light .afd-header-actions button {
-                color: #52525b !important;
+
+            /* Batch Pills */
+            #autofd-hud-panel .afd-batch-pill {
+                padding: 4px 14px;
+                border-radius: 6px;
+                font-size: 11px;
+                font-weight: 700;
+                background: #f1f5f9;
+                color: #475569;
+                border: 1px solid #cbd5e1;
+                cursor: pointer;
             }
-            #autofd-hud-panel.afd-theme-light .afd-header-actions button:hover {
-                background: #f1f5f9 !important;
-                color: #09090b !important;
-                border-color: #cbd5e1 !important;
+            #autofd-hud-panel .afd-batch-pill.active {
+                background: #2563eb;
+                color: #ffffff;
+                border-color: #1d4ed8;
             }
-            #autofd-hud-panel.afd-theme-light .afd-badge-idle {
-                background: #f1f5f9 !important;
-                color: #334155 !important;
-                border-color: #cbd5e1 !important;
-            }
-            #autofd-hud-panel.afd-theme-light .afd-tabs {
-                background: #f1f5f9 !important;
-                border-color: #e2e8f0 !important;
-            }
-            #autofd-hud-panel.afd-theme-light .afd-tab-btn {
-                color: #475569 !important;
-            }
-            #autofd-hud-panel.afd-theme-light .afd-tab-btn:hover {
-                color: #09090b !important;
-            }
-            #autofd-hud-panel.afd-theme-light .afd-tab-btn.active {
-                color: #ea580c !important;
-                background: #ffffff !important;
-                border-color: #cbd5e1 !important;
-                box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08) !important;
-            }
-            #autofd-hud-panel.afd-theme-light .afd-shadcn-toast {
-                background: rgba(255, 255, 255, 0.98) !important;
-                border-color: #cbd5e1 !important;
-                color: #09090b !important;
-                box-shadow: 0 15px 30px rgba(15, 23, 42, 0.15) !important;
-            }
-            #autofd-hud-panel.afd-theme-light .afd-stat-bar {
-                background: #f8fafc !important;
-                border-color: #e2e8f0 !important;
-            }
-            #autofd-hud-panel.afd-theme-light .afd-stat-lbl {
-                color: #475569 !important;
-            }
-            #autofd-hud-panel.afd-theme-light #afd-arr-stat-total { color: #09090b !important; }
-            #autofd-hud-panel.afd-theme-light #afd-arr-stat-spx { color: #047857 !important; }
-            #autofd-hud-panel.afd-theme-light #afd-arr-stat-ghn { color: #0369a1 !important; }
-            #autofd-hud-panel.afd-theme-light #afd-arr-stat-wh { color: #b45309 !important; }
-            #autofd-hud-panel.afd-theme-light #afd-qc-stat-orders { color: #0369a1 !important; }
-            #autofd-hud-panel.afd-theme-light #afd-qc-stat-expected { color: #6d28d9 !important; }
-            #autofd-hud-panel.afd-theme-light #afd-qc-stat-skus { color: #c2410c !important; }
-            #autofd-hud-panel.afd-theme-light #afd-qc-stat-ok { color: #047857 !important; }
-            #autofd-hud-panel.afd-theme-light #afd-qc-stat-err { color: #b91c1c !important; }
-            #autofd-hud-panel.afd-theme-light .afd-input,
-            #autofd-hud-panel.afd-theme-light select.afd-input {
-                background: #ffffff !important;
-                border: 1px solid #cbd5e1 !important;
-                color: #09090b !important;
-                font-weight: 600 !important;
-            }
-            #autofd-hud-panel.afd-theme-light .afd-btn {
-                background: #ffffff !important;
-                border: 1px solid #cbd5e1 !important;
-                color: #0f172a !important;
-            }
-            #autofd-hud-panel.afd-theme-light .afd-btn:hover:not(:disabled) {
-                background: #f1f5f9 !important;
-            }
-            #autofd-hud-panel.afd-theme-light .afd-btn-primary {
-                background: linear-gradient(180deg, #f97316 0%, #ea580c 100%) !important;
-                color: #ffffff !important;
-                border-color: #c2410c !important;
-            }
-            #autofd-hud-panel.afd-theme-light .afd-btn-success {
-                background: linear-gradient(180deg, #10b981 0%, #059669 100%) !important;
-                color: #ffffff !important;
-                border-color: #047857 !important;
-            }
-            #autofd-hud-panel.afd-theme-light .afd-btn-danger {
-                background: #fee2e2 !important;
-                border-color: #fca5a5 !important;
-                color: #991b1b !important;
-            }
-            #autofd-hud-panel.afd-theme-light .afd-table-wrap {
-                background: #ffffff !important;
-                border-color: #cbd5e1 !important;
-            }
-            #autofd-hud-panel.afd-theme-light th {
-                background: #f1f5f9 !important;
-                color: #334155 !important;
-                border-bottom: 1px solid #cbd5e1 !important;
-            }
-            #autofd-hud-panel.afd-theme-light td {
-                color: #0f172a !important;
-                border-bottom: 1px solid #e2e8f0 !important;
-            }
-            #autofd-hud-panel.afd-theme-light tr:hover td {
-                background: #f8fafc !important;
-            }
-            #autofd-hud-panel.afd-theme-light .afd-log-box {
-                background: #f8fafc !important;
-                border-color: #cbd5e1 !important;
-                color: #0f172a !important;
-            }
-            #autofd-hud-panel.afd-theme-light .afd-log-line { color: #334155 !important; }
-            #autofd-hud-panel.afd-theme-light .afd-log-line.ok { color: #047857 !important; font-weight: 600 !important; }
-            #autofd-hud-panel.afd-theme-light .afd-log-line.warn { color: #b45309 !important; font-weight: 600 !important; }
-            #autofd-hud-panel.afd-theme-light .afd-log-line.err { color: #b91c1c !important; font-weight: 600 !important; }
-            #autofd-hud-panel.afd-theme-light .afd-modal-dialog {
-                background: #ffffff !important;
-                border-color: #cbd5e1 !important;
-                color: #09090b !important;
-            }
-            #autofd-hud-panel.afd-theme-light .afd-modal-header,
-            #autofd-hud-panel.afd-theme-light .afd-modal-footer {
-                background: #f8fafc !important;
-                border-color: #e2e8f0 !important;
-                color: #09090b !important;
-            }
-            #autofd-hud-panel.afd-theme-light .afd-textarea {
-                background: #ffffff !important;
-                border-color: #cbd5e1 !important;
-                color: #09090b !important;
-            }
-            #autofd-hud-panel.afd-theme-light .afd-batch-nav {
-                background: #f8fafc !important;
-                border-color: #e2e8f0 !important;
-            }
-            #autofd-hud-panel.afd-theme-light .afd-blocklist-inline-box {
-                background: #fff1f2 !important;
-                border-color: #fecdd3 !important;
-            }
-            #autofd-hud-panel.afd-theme-light #afd-qc-ctx-menu {
-                background: #ffffff !important;
-                border-color: #cbd5e1 !important;
-                color: #09090b !important;
-                box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18) !important;
+            #autofd-hud-panel .afd-batch-pill-add {
+                padding: 4px 10px;
+                border-radius: 6px;
+                font-size: 11px;
+                font-weight: 700;
+                background: #f1f5f9;
+                color: #475569;
+                border: 1px dashed #cbd5e1;
+                cursor: pointer;
             }
         </style>
 
@@ -1373,24 +875,20 @@
         <div class="afd-drag-edge afd-drag-edge-right" title="Kéo để di chuyển cửa sổ"></div>
         <div class="afd-drag-edge afd-drag-edge-bottom" title="Kéo để di chuyển cửa sổ"></div>
 
-        <!-- shadcn/ui Floating Toast Viewport -->
         <div id="afd-toast-viewport"></div>
 
-        <!-- Header (shadcn/ui App Bar) -->
+        <!-- Header (Window Title Bar) -->
         <div class="afd-header" id="afd-header-drag" title="Giữ và kéo để di chuyển cửa sổ">
             <div class="afd-header-title">
                 <span class="afd-brand-icon">📦</span>
-                <div style="display:flex; flex-direction:column; line-height:1.15;">
-                    <span style="font-weight:700; font-size:13px; letter-spacing:-0.01em;">Auto Fail Delivery</span>
-                    <span style="font-size:10px; color:#a1a1aa; font-weight:500;">Shopee WMS Return Hub • FDv2</span>
-                </div>
-                <span class="afd-badge afd-badge-idle" id="afd-status-badge">Sẵn sàng</span>
+                <span style="font-weight:700; font-size:13px; color:#0f172a;">Shopee WMS Smart RPA  –  v4 (CustomTkinter 2026 Edition)</span>
+                <span class="afd-badge afd-badge-idle" id="afd-status-badge" style="background:#f1f5f9; color:#475569; font-size:10px; padding:2px 8px; border-radius:9999px; border:1px solid #cbd5e1; font-weight:700;">Sẵn sàng</span>
             </div>
             <div class="afd-header-actions">
-                <div id="afd-auth-badge" style="display:none; align-items:center; gap:5px; font-size:11px; padding:2px 8px; border-radius:9999px; background:rgba(39,39,42,0.8); border:1px solid #3f3f46; color:#e4e4e7; margin-right:4px;">
-                    <span style="color:#38bdf8;">👤</span>
+                <div id="afd-auth-badge" style="display:none; align-items:center; gap:5px; font-size:11px; padding:2px 8px; border-radius:9999px; background:#f1f5f9; border:1px solid #cbd5e1; color:#0f172a; margin-right:4px;">
+                    <span style="color:#2563eb;">👤</span>
                     <span id="afd-auth-user-email" style="font-weight:600; max-width:130px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">User</span>
-                    <button id="afd-auth-btn-logout" onclick="if(window.__afdLogout)window.__afdLogout();" title="Đăng xuất tài khoản Central Hub" style="background:none; border:none; color:#f87171; cursor:pointer; font-size:10.5px; width:auto; height:auto; padding:0 3px; font-weight:700;">Thoát</button>
+                    <button id="afd-auth-btn-logout" onclick="if(window.__afdLogout)window.__afdLogout();" title="Đăng xuất tài khoản Central Hub" style="background:none; border:none; color:#ef4444; cursor:pointer; font-size:10.5px; width:auto; height:auto; padding:0 3px; font-weight:700;">Thoát</button>
                 </div>
                 <button id="afd-btn-reset-pos" title="Đặt lại vị trí góc phải trên (Alt+R)">📍</button>
                 <button id="afd-btn-theme" title="Đổi giao diện Sáng / Tối">🌙</button>
@@ -1400,17 +898,95 @@
             </div>
         </div>
 
-        <!-- Top Navigation Tabs (shadcn/ui Segmented Control) -->
+        <!-- ── 1. Shared Top Bar Card (Desktop app_ui.py match) ── -->
+        <div class="afd-card" id="afd-topbar-card">
+            <div class="afd-topbar-row">
+                <!-- Task Dropdown -->
+                <div class="afd-topbar-item">
+                    <span class="afd-topbar-label">Task:</span>
+                    <select id="afd-top-task" class="afd-topbar-select" style="width:160px;" onchange="window.__afdSwitchTab(this.value === 'Arriving' ? 'arr' : 'qc')">
+                        <option value="QC-Judge-Receive">QC-Judge-Receive</option>
+                        <option value="Arriving">Arriving</option>
+                    </select>
+                </div>
+
+                <!-- Kho WH Dropdown -->
+                <div class="afd-topbar-item">
+                    <span class="afd-topbar-label">Kho (WH):</span>
+                    <select id="afd-qc-wh-code" class="afd-topbar-select" style="width:85px; color:#2563eb;">
+                        <option value="VNDL" ${getWarehouseCode() === 'VNDL' ? 'selected' : ''}>VNDL</option>
+                        <option value="VNDB" ${getWarehouseCode() === 'VNDB' ? 'selected' : ''}>VNDB</option>
+                    </select>
+                </div>
+
+                <!-- 3PL Dropdown -->
+                <div class="afd-topbar-item">
+                    <span class="afd-topbar-label">3PL:</span>
+                    <select id="afd-top-3pl" class="afd-topbar-select" style="width:105px;">
+                        <option value="ALL">Chọn 3PL</option>
+                        <option value="SPX">SPX</option>
+                        <option value="GHN">GHN</option>
+                        <option value="WH">WH</option>
+                    </select>
+                </div>
+
+                <!-- Status Dropdown -->
+                <div class="afd-topbar-item">
+                    <span class="afd-topbar-label">Status:</span>
+                    <select id="afd-top-status" class="afd-topbar-select" style="width:95px;">
+                        <option value="Good">Good</option>
+                        <option value="Damage">Damage</option>
+                    </select>
+                </div>
+
+                <!-- Fake API Switch -->
+                <label style="display:inline-flex; align-items:center; gap:6px; font-size:11px; font-weight:700; color:#1e293b; cursor:pointer; user-select:none;">
+                    <input type="checkbox" id="afd-top-fake-api" style="accent-color:#2563eb; cursor:pointer;">
+                    <span>Fake API (Demo)</span>
+                </label>
+
+                <!-- Session status badge -->
+                <span id="afd-top-session-badge" style="font-size:11px; font-weight:700; color:${getCsrfToken() ? '#059669' : '#d97706'}; background:${getCsrfToken() ? '#ecfdf5' : '#fffbeb'}; border:1px solid ${getCsrfToken() ? '#a7f3d0' : '#fde68a'}; padding:3px 8px; border-radius:6px;">
+                    ${getCsrfToken() ? '[✓] Session hợp lệ' : '[!] Chưa có session'}
+                </span>
+
+                <!-- Action buttons -->
+                <button class="afd-btn" id="afd-qc-btn-get-api" style="background:#4f46e5; border-color:#4338ca; color:#ffffff;" title="Kết nối trực tiếp và học mẫu WMS">
+                    ⚡  KẾT NỐI & HỌC API
+                </button>
+                <button class="afd-btn" style="background:#059669; border-color:#047857; color:#ffffff;" title="Đã hoàn tất session">
+                    ✓  HOÀN TẤT
+                </button>
+
+                <!-- Mode text -->
+                <span style="font-size:10.5px; font-weight:700; color:#64748b; margin-left:auto;">
+                    Chế độ: ⚡ API (Tốc độ cao)
+                </span>
+            </div>
+
+            <!-- API Patterns Row -->
+            <div class="afd-patterns-bar">
+                <span style="font-weight:700; color:#1e293b;">API Patterns:</span>
+                <span class="afd-pat-tag">[✓] arriving</span>
+                <span class="afd-pat-tag">[✓] qc_scan</span>
+                <span class="afd-pat-tag">[✓] qc_complete</span>
+                <span class="afd-pat-tag">[✓] judging_submit</span>
+                <span class="afd-pat-tag">[✓] judging_confirm</span>
+                <span class="afd-pat-tag">[✓] receive</span>
+            </div>
+        </div>
+
+        <!-- Segmented Tab Navigation -->
         <div class="afd-tabs">
-            <button class="afd-tab-btn active" id="afd-tabbtn-arr" onclick="window.__afdSwitchTab('arr')">
+            <button class="afd-tab-btn" id="afd-tabbtn-arr" onclick="window.__afdSwitchTab('arr')">
                 <span>🚚</span> <span>1. Arriving Auto</span>
             </button>
-            <button class="afd-tab-btn" id="afd-tabbtn-qc" onclick="window.__afdSwitchTab('qc')">
-                <span>📋</span> <span>2. QC → Judge → Mass Receive</span>
+            <button class="afd-tab-btn active" id="afd-tabbtn-qc" onclick="window.__afdSwitchTab('qc')">
+                <span>📋</span> <span>2. QC → JUDGE → RECEIVE</span>
             </button>
         </div>
 
-        <!-- Global Tailwind / shadcn-ui Notification Bar -->
+        <!-- Global Notification Bar -->
         <div id="afd-hud-notif-bar">
             <div style="display:flex; align-items:center; gap:8px; min-width:0; flex:1;">
                 <span id="afd-hud-notif-icon" style="font-size:13px; flex-shrink:0;">ℹ️</span>
@@ -1423,26 +999,26 @@
         <div class="afd-body" id="afd-body-content">
             
             <!-- ══════════════ TAB 1: ARRIVING AUTO ══════════════ -->
-            <div class="afd-panel-tab active" id="afd-panel-arr">
+            <div class="afd-panel-tab" id="afd-panel-arr">
                 <!-- Bar 1: WHS & ORDER STATUS & RETURN 3PL & ARRIVE MODE & Sound -->
-                <div class="afd-row">
+                <div class="afd-card" style="padding:10px 12px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
                     <div style="flex: 0.9; display:flex; flex-direction:column; gap:3px;">
-                        <span style="font-size:10px;color:#a1a1aa;font-weight:700;letter-spacing:0.03em;">WHS</span>
-                        <select id="afd-arr-whs" class="afd-input" style="font-weight:700;color:#f97316;">
+                        <span style="font-size:10px;color:#64748b;font-weight:700;">WHS</span>
+                        <select id="afd-arr-whs" class="afd-input" style="font-weight:700;color:#2563eb;height:32px;">
                             <option value="VNDL">Kho VNDL</option>
                             <option value="VNDB">Kho VNDB</option>
                         </select>
                     </div>
                     <div style="flex: 1; display:flex; flex-direction:column; gap:3px;">
-                        <span style="font-size:10px;color:#a1a1aa;font-weight:700;letter-spacing:0.03em;">ORDER STATUS</span>
-                        <select id="afd-arr-quality" class="afd-input">
+                        <span style="font-size:10px;color:#64748b;font-weight:700;">ORDER STATUS</span>
+                        <select id="afd-arr-quality" class="afd-input" style="height:32px;">
                             <option value="Good">Good (Bình thường)</option>
                             <option value="Damage">Damage (Hư hỏng)</option>
                         </select>
                     </div>
                     <div style="flex: 1.1; display:flex; flex-direction:column; gap:3px;">
-                        <span style="font-size:10px;color:#a1a1aa;font-weight:700;letter-spacing:0.03em;">RETURN 3PL</span>
-                        <select id="afd-arr-filter-carrier" class="afd-input" style="font-weight:700;color:#34d399;">
+                        <span style="font-size:10px;color:#64748b;font-weight:700;">RETURN 3PL</span>
+                        <select id="afd-arr-filter-carrier" class="afd-input" style="font-weight:700;color:#059669;height:32px;">
                             <option value="ALL">🌐 Tất cả 3PL</option>
                             <option value="SPX">🚚 SPX (Shopee Xpress)</option>
                             <option value="GHN">🚛 GHN (Giao Hàng Nhanh)</option>
@@ -1450,267 +1026,193 @@
                         </select>
                     </div>
                     <div style="flex: 1.1; display:flex; flex-direction:column; gap:3px;">
-                        <span style="font-size:10px;color:#a1a1aa;font-weight:700;letter-spacing:0.03em;">ARRIVE MODE</span>
-                        <select id="afd-arr-mode" class="afd-input" style="font-weight:600;color:#38bdf8;">
+                        <span style="font-size:10px;color:#64748b;font-weight:700;">ARRIVE MODE</span>
+                        <select id="afd-arr-mode" class="afd-input" style="font-weight:600;color:#0284c7;height:32px;">
                             <option value="auto">⚡ Arrive tức thì</option>
                             <option value="batch">📦 Gom đợt (Run)</option>
                         </select>
                     </div>
                     <div style="display:flex; flex-direction:column; gap:3px; justify-content:flex-end;">
-                        <span style="font-size:10px;color:#a1a1aa;font-weight:700;letter-spacing:0.03em;">ÂM THANH</span>
-                        <button class="afd-btn" id="afd-arr-btn-sound" style="height:31px;font-weight:700;color:#34d399;">🔊 Bật (Ting)</button>
+                        <span style="font-size:10px;color:#64748b;font-weight:700;">ÂM THANH</span>
+                        <button class="afd-btn" id="afd-arr-btn-sound" style="height:32px;font-weight:700;background:#ecfdf5;border-color:#a7f3d0;color:#065f46;">🔊 Bật (Ting)</button>
                     </div>
                 </div>
 
                 <!-- Bar 2: Scan Input -->
-                <div class="afd-row">
-                    <input type="text" id="afd-arr-input" class="afd-input" placeholder="🔍 Bắn barcode mã vận đơn / tracking (Enter)..." autocomplete="off" autofocus style="height:34px;">
-                    <button class="afd-btn afd-btn-primary" id="afd-arr-btn-scan" style="height:34px; padding:0 16px;">Quét đơn</button>
+                <div style="display:flex; gap:8px;">
+                    <input type="text" id="afd-arr-input" class="afd-input" placeholder="🔍 Bắn barcode mã vận đơn / tracking (Enter)..." autocomplete="off" autofocus style="height:36px; font-weight:700; font-size:13px; border:1.5px solid #3b82f6;">
+                    <button class="afd-btn afd-btn-primary" id="afd-arr-btn-scan" style="height:36px; padding:0 18px;">Quét đơn</button>
                 </div>
 
-                <!-- Bar 3: Stats -->
-                <div class="afd-stat-bar">
-                    <div class="afd-stat-item" id="afd-stat-box-total" style="cursor:pointer;" title="Bấm để lọc tất cả ĐVVC">
-                        <span class="afd-stat-val" id="afd-arr-stat-total">0</span>
-                        <span class="afd-stat-lbl">Tổng scan</span>
-                        <span id="afd-arr-stat-total-sub" style="font-size:10px; font-weight:600; color:#a1a1aa; white-space:nowrap; margin-top:1px;">(0 good / 0 damage)</span>
-                    </div>
-                    <div class="afd-stat-item" id="afd-stat-box-spx" style="cursor:pointer;" title="Bấm để lọc chỉ đơn SPX">
-                        <span class="afd-stat-val" style="color:#34d399;" id="afd-arr-stat-spx">0</span>
-                        <span class="afd-stat-lbl">SPX</span>
-                        <span id="afd-arr-stat-spx-sub" style="font-size:10px; font-weight:600; color:#a1a1aa; white-space:nowrap; margin-top:1px;">(0 good / 0 damage)</span>
-                    </div>
-                    <div class="afd-stat-item" id="afd-stat-box-ghn" style="cursor:pointer;" title="Bấm để lọc chỉ đơn GHN">
-                        <span class="afd-stat-val" style="color:#38bdf8;" id="afd-arr-stat-ghn">0</span>
-                        <span class="afd-stat-lbl">GHN</span>
-                        <span id="afd-arr-stat-ghn-sub" style="font-size:10px; font-weight:600; color:#a1a1aa; white-space:nowrap; margin-top:1px;">(0 good / 0 damage)</span>
-                    </div>
-                    <div class="afd-stat-item" id="afd-stat-box-wh" style="cursor:pointer;" title="Bấm để lọc chỉ đơn WH (Khác)">
-                        <span class="afd-stat-val" style="color:#f59e0b;" id="afd-arr-stat-wh">0</span>
-                        <span class="afd-stat-lbl">WH (Khác)</span>
-                        <span id="afd-arr-stat-wh-sub" style="font-size:10px; font-weight:600; color:#a1a1aa; white-space:nowrap; margin-top:1px;">(0 good / 0 damage)</span>
-                    </div>
-                </div>
-
-                <!-- Table 1: Arrive Data -->
-                <div class="afd-table-wrap">
+                <!-- Table 1: Arriving Grid -->
+                <div class="afd-card" style="flex:1; min-height:180px; overflow-y:auto; padding:0;">
                     <table id="afd-arr-table">
                         <thead>
                             <tr>
-                                <th style="width: 28px;">#</th>
+                                <th style="width: 32px; text-align:center;">#</th>
                                 <th>Mã Vận Đơn</th>
-                                <th style="width: 56px; text-align:center;">WHS</th>
-                                <th style="width: 56px; text-align:center;">3PL</th>
-                                <th style="width: 68px; text-align:center;">Status</th>
-                                <th style="width: 64px; text-align:center;">Giờ</th>
+                                <th style="width: 60px; text-align:center;">WHS</th>
+                                <th style="width: 60px; text-align:center;">3PL</th>
+                                <th style="width: 75px; text-align:center;">Status</th>
+                                <th style="width: 70px; text-align:center;">Giờ</th>
                                 <th>Kết Quả WMS</th>
-                                <th style="width: 32px; text-align:center;">Xóa</th>
+                                <th style="width: 40px; text-align:center;">Xóa</th>
                             </tr>
                         </thead>
                         <tbody id="afd-arr-tbody">
-                            <tr><td colspan="8" style="text-align:center;color:#71717a;padding:18px;">Chưa có đơn hàng nào được quét</td></tr>
+                            <tr><td colspan="8" style="text-align:center;color:#64748b;padding:24px;">Chưa có đơn hàng nào được quét</td></tr>
                         </tbody>
                     </table>
                 </div>
 
                 <!-- Bar 4: Action Controls -->
-                <div class="afd-row">
-                    <button class="afd-btn afd-btn-success" id="afd-arr-btn-run" style="flex: 1.8; height:34px;">🚀 Run Arriving WMS</button>
-                    <button class="afd-btn afd-btn-danger" id="afd-arr-btn-stop" style="flex: 0.9; height:34px;" disabled>⏹ Stop</button>
-                    <button class="afd-btn afd-btn-primary" id="afd-arr-btn-print" style="flex: 1.8; height:34px;" title="Xem trước và in phiếu giao nhận hàng trả / Xuất Excel">🖨️ Export &amp; Print</button>
-                    <button class="afd-btn" id="afd-arr-btn-upload" style="flex: 1.5; height:34px; border-color:rgba(56,189,248,0.35); color:#38bdf8;" title="Nạp danh sách đơn từ Excel/Clipboard để Run WMS không cần scan">📂 Upload Data</button>
-                    <button class="afd-btn" id="afd-arr-btn-clear" style="flex: 0.8; height:34px;">🗑️ Xóa</button>
+                <div style="display:flex; gap:8px;">
+                    <button class="afd-btn afd-btn-success" id="afd-arr-btn-run" style="flex: 1.8; height:36px;">🚀 Run Arriving WMS</button>
+                    <button class="afd-btn afd-btn-danger" id="afd-arr-btn-stop" style="flex: 0.9; height:36px;" disabled>⏹ Stop</button>
+                    <button class="afd-btn afd-btn-primary" id="afd-arr-btn-print" style="flex: 1.8; height:36px;" title="Xem trước và in phiếu giao nhận hàng trả / Xuất Excel">🖨️ Export &amp; Print</button>
+                    <button class="afd-btn" id="afd-arr-btn-upload" style="flex: 1.5; height:36px; background:#f0f9ff; border-color:#bae6fd; color:#0284c7;" title="Nạp danh sách đơn từ Excel/Clipboard để Run WMS không cần scan">📂 Upload Data</button>
+                    <button class="afd-btn" id="afd-arr-btn-clear" style="flex: 0.8; height:36px; background:#fee2e2; border-color:#fca5a5; color:#ef4444;">🗑️ Xóa</button>
                 </div>
             </div>
 
-            <!-- ══════════════ TAB 2: QC → JUDGE → MASS RECEIVE ══════════════ -->
-            <div class="afd-panel-tab" id="afd-panel-qc">
-                <!-- Top Control Section: Left 3-Row Controls + Right 3-Row SKU Blocklist -->
-                <div style="display:flex; gap:10px; align-items:stretch; margin-bottom:4px;">
-                    <!-- LEFT COLUMN (flex: 1) -->
-                    <div style="flex:1; min-width:0; display:flex; flex-direction:column; gap:6px;">
-                        <!-- ROW 1: Box ID, Kho (VNDL/VNDB), Get API, Nạp File, WMS Real-time Badge, Xóa Bảng -->
-                        <div class="afd-row" style="margin-bottom:0; align-items:flex-end; gap:5px; flex-wrap:nowrap;">
-                            <div style="width:96px; display:flex; flex-direction:column; gap:2px; flex-shrink:0;">
-                                <span style="font-size:10px;color:#a1a1aa;font-weight:700;text-transform:uppercase;">📦 MÃ BOX</span>
-                                <input type="text" id="afd-qc-box-id" class="afd-input" value="" placeholder="VD: RIB03306" style="height:31px; font-weight:700; padding:4px 8px;">
+            <!-- ══════════════ TAB 2: QC → JUDGE → RECEIVE (DESKTOP 1:1 MATCH) ══════════════ -->
+            <div class="afd-panel-tab active" id="afd-panel-qc">
+                <!-- Top Control Section: Left Card (Config & Actions) + Middle Card (Image Preview) + Right Card (SKU Block) -->
+                <div style="display:flex; gap:10px; align-items:stretch; margin-bottom:2px;">
+                    
+                    <!-- LEFT CARD: Config & Actions -->
+                    <div class="afd-card" style="flex:1; min-width:0; padding:10px 14px; display:flex; flex-direction:column; gap:8px;">
+                        
+                        <!-- Row 0: Box ID & Bắn mã QC -->
+                        <div style="display:flex; gap:12px; align-items:center;">
+                            <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+                                <span style="font-size:11px; color:#1e293b; font-weight:700; white-space:nowrap;">Mã Box ID:</span>
+                                <input type="text" id="afd-qc-box-id" class="afd-input" value="rib00123" placeholder="rib00123" style="width:115px; height:34px; font-weight:700;">
                             </div>
-                            <div style="width:74px; display:flex; flex-direction:column; gap:2px; flex-shrink:0;">
-                                <span style="font-size:10px;color:#a1a1aa;font-weight:700;text-transform:uppercase;">🏢 KHO</span>
-                                <select id="afd-qc-wh-code" class="afd-input" style="height:31px; font-weight:700; color:#38bdf8; text-align:center; padding:2px 4px;">
-                                    <option value="VNDL" ${getWarehouseCode() === 'VNDL' ? 'selected' : ''}>VNDL</option>
-                                    <option value="VNDB" ${getWarehouseCode() === 'VNDB' ? 'selected' : ''}>VNDB</option>
-                                </select>
+                            <div style="display:flex; align-items:center; gap:6px; flex:1; min-width:0;">
+                                <span style="font-size:11px; color:#1e293b; font-weight:700; white-space:nowrap;">⌕  BẮN MÃ QC TẠI ĐÂY:</span>
+                                <input type="text" id="afd-qc-scan-input" class="afd-input" placeholder="Bắn mã vận đơn (Tracking) hoặc mã SKU..." autocomplete="off" style="height:34px; flex:1; font-weight:700; font-size:13px; border:1.5px solid #3b82f6;">
+                                <button class="afd-btn afd-btn-primary" id="afd-qc-btn-manual-scan" style="height:34px; padding:0 14px; font-weight:700;">Scan</button>
                             </div>
-                            <div style="display:flex; flex-direction:column; gap:2px; flex-shrink:0;">
-                                <span style="font-size:10px;color:#38bdf8;font-weight:700;text-transform:uppercase;">⚡ IN-TRANSIT</span>
-                                <div style="display:flex; gap:4px;">
-                                    <button class="afd-btn" id="afd-qc-btn-get-api" style="height:31px; border-color:rgba(56,189,248,0.35); color:#38bdf8; font-weight:700; font-size:11px; padding:0 8px;" title="Tự động gọi WMS Report Center xuất báo cáo In-Transit">
-                                        <span>⚡</span> Get API
-                                    </button>
-                                    <label class="afd-btn" id="afd-qc-btn-upload-file" style="height:31px; font-weight:600; font-size:11px; padding:0 8px; cursor:pointer; margin:0;" title="Nạp file Excel/CSV In-Transit từ máy tính (giống FDv2)">
-                                        <span>📁</span> Nạp File
-                                        <input type="file" id="afd-qc-file-input" accept=".xlsx,.xls,.csv" style="display:none;">
-                                    </label>
-                                </div>
-                            </div>
-                            <div id="afd-qc-ref-badge" style="background:#121215;border:1px solid #27272a;padding:0 8px;height:31px;border-radius:6px;font-size:11px;color:#38bdf8;white-space:nowrap;font-weight:600;display:flex;align-items:center;gap:4px;flex-shrink:0;" title="WMS Real-time: Tự động đọc mã ASN và số lượng SKU từ Shopee WMS">
-                                🌐 WMS Real-time
-                            </div>
-                            <button class="afd-btn afd-btn-danger" id="afd-qc-btn-clear" style="height:31px; padding:0 8px; font-size:11px; font-weight:700; flex-shrink:0;" title="Xóa danh sách đơn trong Batch hiện tại">
-                                🗑️ Xóa Bảng
-                            </button>
                         </div>
 
-                        <!-- ROW 2: Batch Selector + Auto QC Toggle -->
-                        <div class="afd-row" style="margin-bottom:0; align-items:center; justify-content:space-between; gap:6px;">
-                            <div class="afd-batch-nav" id="afd-batch-nav-container" style="flex:1; min-width:0;">
-                                <span style="font-size:10.5px;font-weight:700;color:#a1a1aa;margin-right:4px;">LÔ:</span>
-                                <button class="afd-batch-pill active" data-batch="1">Lô 1 (0)</button>
-                                <button class="afd-batch-pill-add" id="afd-batch-btn-add" title="Mở thêm Lô (Batch) mới">+ Thêm Lô</button>
-                                <button class="afd-btn" id="afd-batch-btn-del" style="height:23px; padding:0 6px; font-size:10.5px; color:#f87171; border:1px solid rgba(239,68,68,0.3); background:rgba(239,68,68,0.08);" title="Xóa / Đóng Lô hiện tại">✕ Xóa Lô</button>
+                        <!-- Row 1: Action Buttons & Auto Qty Switch -->
+                        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; justify-content:space-between;">
+                            <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                                <button class="afd-btn" style="height:32px; background:#8b5cf6; border-color:#7c3aed; color:#ffffff; font-weight:700; font-size:11px; padding:0 10px;" title="Đồng bộ web trực tiếp">
+                                    ●  Đang Sync Web (Live)
+                                </button>
+                                <label class="afd-btn" id="afd-qc-btn-upload-file" style="height:32px; background:#0284c7; border-color:#0369a1; color:#ffffff; font-weight:700; font-size:11px; padding:0 12px; cursor:pointer; margin:0;" title="Tải file In-Transit tùy chọn">
+                                    ↑  TẢI FILE IN-TRANSIT (TÙY CHỌN)
+                                    <input type="file" id="afd-qc-file-input" accept=".xlsx,.xls,.csv" style="display:none;">
+                                </label>
+                                <button class="afd-btn" id="afd-qc-btn-clear" style="height:32px; background:#ef4444; border-color:#dc2626; color:#ffffff; font-weight:700; font-size:11px; padding:0 12px;" title="Xóa toàn bộ data đang nạp">
+                                    ✕  XÓA DATA
+                                </button>
+                                <span style="font-size:10.5px; color:#059669; font-weight:600; margin-left:4px;">Chế độ: Quét Vận Đơn → Quét kiểm từng SKU</span>
                             </div>
-                            <label style="display:inline-flex; align-items:center; gap:5px; font-size:11px; font-weight:600; color:#fbbf24; cursor:pointer; user-select:none; white-space:nowrap; background:rgba(245,158,11,0.08); border:1px solid rgba(245,158,11,0.28); padding:4px 8px; border-radius:6px;" title="Khi BẬT: Quét mã vận đơn sẽ tự động điền Số lượng nhận = Số lượng trả. Mặc định TẮT để kiểm đếm từng món.">
-                                <input type="checkbox" id="afd-qc-auto-qty" style="margin:0; cursor:pointer; accent-color:#f97316;">
-                                <span>⚡ Auto nhận đủ SL</span>
+                            <label style="display:inline-flex; align-items:center; gap:6px; font-size:11px; font-weight:700; color:#475569; cursor:pointer; user-select:none; white-space:nowrap; margin-left:auto;">
+                                <input type="checkbox" id="afd-qc-auto-qty" style="margin:0; cursor:pointer; accent-color:#10b981;">
+                                <span>⚡ Tự động nhận đủ SL khi quét hộp (Bỏ qua quét SKU)</span>
                             </label>
                         </div>
 
-                        <!-- ROW 3: Scan Input + Scan Button + Nhận đủ đơn này -->
-                        <div class="afd-row" style="margin-bottom:0; gap:6px;">
-                            <input type="text" id="afd-qc-scan-input" class="afd-input" placeholder="🔍 Bắn mã vận đơn (Tracking) hoặc mã SKU / Barcode (Enter)..." autocomplete="off" style="height:33px; flex:1;">
-                            <button class="afd-btn afd-btn-primary" id="afd-qc-btn-manual-scan" style="height:33px; padding:0 14px; font-weight:700;">Scan</button>
-                            <button class="afd-btn" id="afd-qc-btn-fill-order" style="height:33px; padding:0 10px; font-size:11px; font-weight:700; color:#34d399; border:1px solid rgba(16,185,129,0.35); background:rgba(16,185,129,0.1); white-space:nowrap;" title="Điền đủ số lượng cho tất cả các món trong đơn đang chọn">✓ Nhận đủ đơn này</button>
+                        <!-- Row 2: Run Controls -->
+                        <div style="display:flex; gap:8px; align-items:center; justify-content:flex-end;">
+                            <button class="afd-btn" id="afd-qc-btn-fill-order" style="height:34px; background:#10b981; border-color:#059669; color:#ffffff; font-weight:700; font-size:11px; padding:0 14px;" title="Nhận đủ số lượng cho đơn đang chọn">
+                                ✓  NHẬN ĐỦ ĐƠN NÀY
+                            </button>
+                            <button class="afd-btn" id="afd-qc-btn-stop" style="height:34px; background:#94a3b8; border-color:#64748b; color:#ffffff; font-weight:700; font-size:11px; padding:0 14px;" disabled title="Dừng xử lý">
+                                ■  DỪNG
+                            </button>
+                            <button class="afd-btn" id="afd-qc-btn-start" style="height:34px; background:#2563eb; border-color:#1d4ed8; color:#ffffff; font-weight:700; font-size:11.5px; padding:0 18px;" title="Chạy tự động QC -> Judge -> Receive">
+                                ▶  RUN WMS (QC→RECEIVE)
+                            </button>
+                        </div>
+
+                        <!-- Row 3: Nhật Ký WMS Console -->
+                        <div style="display:flex; flex-direction:column; gap:3px;">
+                            <span style="font-size:10px; font-weight:700; color:#64748b; text-transform:uppercase;">NHẬT KÝ WMS</span>
+                            <div class="afd-log-box" id="afd-log-console" style="height:65px;">
+                                <div class="afd-log-line ok">[SYS] Khởi tạo Auto Fail Delivery Assistant (Desktop 2026 Edition) thành công.</div>
+                                <div class="afd-log-line">[WMS] Kho: ${getWarehouseCode()} | CSRF: ${getCsrfToken() ? 'Đã xác thực' : 'Chưa có session'}</div>
+                            </div>
                         </div>
                     </div>
 
-                    <!-- RIGHT COLUMN: SKU BLOCKLIST Container -->
-                    <div style="width:230px; flex-shrink:0; display:flex; flex-direction:column; gap:3px;">
-                        <div style="display:flex; justify-content:space-between; align-items:center;">
-                            <span style="font-size:10px;color:#fca5a5;font-weight:700;text-transform:uppercase;letter-spacing:0.03em;">⛔ SKU BLOCKLIST (<span id="afd-block-count">0</span>)</span>
-                            <button id="afd-btn-open-block-modal" style="background:none; border:none; color:#38bdf8; font-size:10.5px; cursor:pointer; padding:0; text-decoration:underline; font-weight:600;">Quản lý</button>
+                    <!-- MIDDLE CARD: ẢNH SẢN PHẨM -->
+                    <div class="afd-card" style="width:160px; flex-shrink:0; padding:10px; display:flex; flex-direction:column; align-items:center; justify-content:space-between; box-sizing:border-box;">
+                        <span style="font-size:11px; font-weight:700; color:#1e293b; align-self:flex-start;">🖼 ẢNH SẢN PHẨM</span>
+                        <div id="afd-qc-img-card" style="width:130px; height:120px; border-radius:6px; border:1px solid #e2e8f0; background:#f8fafc; overflow:hidden; display:flex; align-items:center; justify-content:center; margin:4px 0;">
+                            <img id="afd-qc-sku-img" src="" style="width:100%; height:100%; object-fit:cover; display:none;" alt="SKU">
+                            <span id="afd-qc-img-placeholder" style="font-size:10px; color:#94a3b8; text-align:center; padding:6px;">Chưa có ảnh<br>(Quét đơn để tải)</span>
                         </div>
-                        <div class="afd-blocklist-inline-box" style="flex:1; display:flex; flex-direction:column; background:#121215; border:1px solid rgba(239,68,68,0.35); border-radius:8px; padding:5px 6px; min-height:100px; box-sizing:border-box;">
-                            <input type="text" id="afd-input-inline-block" placeholder="+ Nhập SKU chặn (Enter)..." style="background:rgba(0,0,0,0.3); border:1px dashed rgba(239,68,68,0.35); border-radius:5px; outline:none; color:#fca5a5; font-size:11px; padding:4px 6px; width:100%; box-sizing:border-box; margin-bottom:4px; font-weight:600;">
-                            <div id="afd-blocklist-chips" style="display:flex; flex-wrap:wrap; gap:4px; overflow-y:auto; max-height:72px; align-content:flex-start; flex:1;"></div>
-                        </div>
+                        <span style="font-size:9.5px; color:#64748b;">Xem trực tiếp SKU</span>
                     </div>
-                </div>
 
-                <!-- Alert Banner (shadcn/ui Inline Alert Bar for Tab 2) -->
-                <div id="afd-qc-alert-bar" style="display:none; margin-bottom:4px; padding:7px 11px; border-radius:8px; font-size:11.5px; font-weight:600; line-height:1.4; border:1px solid transparent;"></div>
-
-                <!-- Bar 4: Stats Counter & Progress -->
-                <div class="afd-stat-bar">
-                    <div class="afd-stat-item">
-                        <span class="afd-stat-val" style="color:#38bdf8;" id="afd-qc-stat-orders">0</span>
-                        <span class="afd-stat-lbl">TỔNG ĐƠN</span>
-                    </div>
-                    <div class="afd-stat-item">
-                        <span class="afd-stat-val" style="color:#a78bfa;" id="afd-qc-stat-expected">0</span>
-                        <span class="afd-stat-lbl">SKU CẦN NHẬN</span>
-                    </div>
-                    <div class="afd-stat-item">
-                        <span class="afd-stat-val" style="color:#fb923c;" id="afd-qc-stat-skus">0</span>
-                        <span class="afd-stat-lbl">SKU ĐÃ QUÉT</span>
-                    </div>
-                    <div class="afd-stat-item">
-                        <span class="afd-stat-val" style="color:#34d399;" id="afd-qc-stat-ok">0</span>
-                        <span class="afd-stat-lbl">ĐỦ / KHỚP</span>
-                    </div>
-                    <div class="afd-stat-item">
-                        <span class="afd-stat-val" style="color:#f87171;" id="afd-qc-stat-err">0</span>
-                        <span class="afd-stat-lbl">LỖI / BLOCK</span>
-                    </div>
-                </div>
-
-                <div class="afd-progress-box">
-                    <div style="display:flex; justify-content:space-between; font-size:10.5px; color:#a1a1aa;">
-                        <span id="afd-qc-prog-lbl">Tiến độ WMS (Nhấp đúp cột Nhận hoặc Chuột phải vào dòng để sửa SL / thao tác nhanh)</span>
-                        <span id="afd-qc-prog-pct" style="font-family:'JetBrains Mono',monospace;font-weight:700;">0%</span>
-                    </div>
-                    <div class="afd-progress-bar">
-                        <div class="afd-progress-fill" id="afd-qc-prog-fill"></div>
-                    </div>
-                </div>
-
-                <!-- Table 2: Working Grid -->
-                <div class="afd-table-wrap" style="position:relative;">
-                    <table id="afd-qc-table">
-                        <thead>
-                            <tr>
-                                <th style="width: 28px;">#</th>
-                                <th>Tracking / Order</th>
-                                <th>Mã SKU</th>
-                                <th style="width: 44px; text-align:center;">Trả</th>
-                                <th style="width: 48px; text-align:center;" title="Nhấp đúp vào số lượng nhận để chỉnh sửa">Nhận ✎</th>
-                                <th style="width: 96px;">Trạng Thái Khớp</th>
-                                <th>Kết Quả WMS</th>
-                                <th style="width: 32px; text-align:center;">Xóa</th>
-                            </tr>
-                        </thead>
-                        <tbody id="afd-qc-tbody">
-                            <tr><td colspan="8" style="text-align:center;color:#71717a;padding:18px;">Chưa quét đơn hàng nào. Hãy bắn mã đơn (Tracking) hoặc nạp file In-Transit!</td></tr>
-                        </tbody>
-                    </table>
-                </div>
-
-                <!-- Context Menu chuột phải cho bảng QC (shadcn/ui ContextMenu) -->
-                <div id="afd-qc-ctx-menu" style="display:none; position:fixed; z-index:2147483647; background:#141418; border:1px solid #27272a; border-radius:8px; padding:4px; min-width:200px; box-shadow:0 16px 36px rgba(0,0,0,0.75); font-size:12px; color:#fafafa;"></div>
-
-                <!-- Bar 6: WMS Execution Controls -->
-                <div class="afd-row">
-                    <button class="afd-btn afd-btn-success" id="afd-qc-btn-start" style="flex: 2; height:34px;">🚀 Bắt Đầu Xử Lý WMS (Run)</button>
-                    <button class="afd-btn afd-btn-danger" id="afd-qc-btn-stop" style="flex: 1; height:34px;" disabled>⏹ Dừng (Stop)</button>
-                    <button class="afd-btn" id="afd-qc-btn-export" style="flex: 1.5; height:34px;">📥 Export Data</button>
-                </div>
-            </div>
-
-            <!-- ══════════════ CONSOLE LOG SECTION ══════════════ -->
-            <div class="afd-log-section">
-                <div class="afd-log-resizer" id="afd-log-resizer" title="Kéo lên/xuống để chỉnh độ cao khung nhật ký Log">
-                    <div class="afd-resizer-handle"></div>
-                </div>
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <span style="font-size:10px; font-weight:700; color:#a1a1aa; text-transform:uppercase; letter-spacing:0.03em; display:flex; align-items:center; gap:5px;">
-                        <span>📟</span> NHẬT KÝ HOẠT ĐỘNG (LOG CONSOLE)
-                    </span>
-                    <div style="display:flex; gap:6px;">
-                        <button class="afd-btn" id="afd-btn-copy-apis" style="padding:2px 8px; font-size:10.5px; height:22px; color:#38bdf8; border-color:rgba(56,189,248,0.35); background:rgba(56,189,248,0.08); font-weight:600;" title="Sao chép toàn bộ request API WMS vừa bắt được để gửi kiểm tra">
-                            📡 Copy API (<span id="afd-captured-count">0</span>)
-                        </button>
-                        <button class="afd-btn" id="afd-btn-clear-log" style="padding:2px 8px; font-size:10.5px; height:22px;" title="Xóa sạch nhật ký hiển thị">
-                            🗑️ Xóa log
+                    <!-- RIGHT CARD: SKU BLOCK (CHẶN) -->
+                    <div class="afd-card" style="width:210px; flex-shrink:0; padding:10px 12px; display:flex; flex-direction:column; gap:4px; box-sizing:border-box;">
+                        <span style="font-size:11px; font-weight:700; color:#1e293b;">⊘ SKU BLOCK (CHẶN)</span>
+                        <span style="font-size:9.5px; color:#64748b;">Mỗi dòng 1 SKU</span>
+                        <textarea id="afd-blocklist-textarea" class="afd-textarea" placeholder="Nhập mã SKU cần chặn..." style="height:110px; background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; font-family:Consolas, monospace; font-size:10.5px; color:#0f172a; padding:6px; resize:none; flex:1; outline:none;"></textarea>
+                        <button class="afd-btn" id="afd-btn-save-blocklist" style="height:30px; background:#f1f5f9; border-color:#cbd5e1; color:#1e293b; font-weight:700; font-size:10.5px; width:100%; justify-content:center;">
+                            💾  Lưu (Ctrl+S)
                         </button>
                     </div>
                 </div>
-                <div class="afd-log-box" id="afd-log-console">
-                    <div class="afd-log-line ok">[SYS] Khởi tạo Auto Fail Delivery Assistant HUD (Tailwind + shadcn/ui) thành công.</div>
-                    <div class="afd-log-line">[WMS] Kho: ${getWarehouseCode()} | CSRF: ${getCsrfToken() ? 'Đã xác thực' : 'Chưa có session'}</div>
+
+                <!-- Alert Bar -->
+                <div id="afd-qc-alert-bar" style="padding:8px 14px; border-radius:8px; font-size:11.5px; font-weight:700; background:#ecfdf5; color:#065f46; border:1px solid #a7f3d0; margin-bottom:2px; display:flex; align-items:center; gap:8px;">
+                    ℹ️  [SẴN SÀNG] B1: Quét Mã Vận Đơn của hộp  →  B2: Quét Mã SKU từng món để kiểm đủ số lượng!
+                </div>
+
+                <!-- Order Table & Batch Notebook Card -->
+                <div class="afd-card" style="flex:1; min-height:0; display:flex; flex-direction:column; padding:10px 12px; gap:8px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <div style="display:flex; align-items:center; gap:8px;">
+                            <span id="afd-qc-stat-orders-label" style="font-size:11.5px; font-weight:700; color:#1e293b;">[Lô 1] <span id="afd-qc-stat-orders">0</span> orders  |  Tổng tất cả lô: 0 orders</span>
+                            <span id="afd-qc-ref-badge" style="font-size:10.5px; font-weight:600; color:#0284c7; background:#f0f9ff; border:1px solid #bae6fd; padding:1px 6px; border-radius:4px;">🌐 WMS Real-time</span>
+                            <span style="display:none;" id="afd-qc-stat-expected">0</span>
+                            <span style="display:none;" id="afd-qc-stat-skus">0</span>
+                            <span style="display:none;" id="afd-qc-stat-ok">0</span>
+                            <span style="display:none;" id="afd-qc-stat-err">0</span>
+                        </div>
+                        <button class="afd-btn" id="afd-batch-btn-del" style="height:26px; padding:0 8px; font-size:11px; color:#ef4444; border:1px solid #fca5a5; background:#fef2f2; font-weight:700;" title="Xóa trắng toàn bộ lô hiện tại">
+                            ✕  Xóa Trắng Lô 1
+                        </button>
+                    </div>
+
+                    <!-- Batch Tabs -->
+                    <div class="afd-batch-nav" id="afd-batch-nav-container" style="display:flex; gap:4px; align-items:center;">
+                        <button class="afd-batch-pill active" data-batch="1">Lô 1 (0)</button>
+                        <button class="afd-batch-pill-add" id="afd-batch-btn-add" title="Mở thêm Lô mới">+ Lô Mới</button>
+                    </div>
+
+                    <!-- Table -->
+                    <div class="afd-table-wrap" style="flex:1; min-height:160px; overflow-y:auto; border:1px solid #e2e8f0; border-radius:6px;">
+                        <table id="afd-qc-table">
+                            <thead>
+                                <tr>
+                                    <th style="width:50px; text-align:center;">STT</th>
+                                    <th style="width:220px;">LM Tracking Number</th>
+                                    <th style="width:240px;">SKU ID</th>
+                                    <th style="width:110px; text-align:center;">Return Qty (WMS)</th>
+                                    <th style="width:110px; text-align:center;">Receive Qty (Scan)</th>
+                                    <th style="width:120px;">Kiểm tra</th>
+                                    <th style="width:160px;">Trạng thái WMS</th>
+                                    <th style="width:80px; text-align:center;">Thao tác</th>
+                                </tr>
+                            </thead>
+                            <tbody id="afd-qc-tbody">
+                                <tr><td colspan="8" style="text-align:center;color:#64748b;padding:24px;">Chưa quét đơn hàng nào. Hãy bắn mã đơn (Tracking) để tự động đọc SKU từ WMS!</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
 
-            <!-- ══════════════ SHADCN/UI ALERT DIALOG & PROMPT MODAL (THAY THẾ ALERT/CONFIRM/PROMPT JS) ══════════════ -->
-            <div class="afd-modal-overlay" id="afd-shadcn-dialog-overlay" style="display: none; z-index: 100020;">
-                <div class="afd-modal-dialog" style="max-width: 420px; width: 92%; border-radius: 12px; padding: 18px; gap: 12px;">
-                    <div style="display:flex; align-items:flex-start; gap:12px;">
-                        <div id="afd-shadcn-dialog-icon" style="width:36px; height:36px; border-radius:9px; display:flex; align-items:center; justify-content:center; font-size:16px; flex-shrink:0; background:rgba(249,115,22,0.15); border:1px solid rgba(249,115,22,0.35); color:#fb923c;">
-                            ⚡
-                        </div>
-                        <div style="flex:1; min-width:0;">
-                            <h4 id="afd-shadcn-dialog-title" style="margin:0 0 4px 0; font-size:14px; font-weight:700; color:var(--sh-fg); letter-spacing:-0.01em;">Xác nhận thao tác</h4>
-                            <div id="afd-shadcn-dialog-desc" style="font-size:12px; color:var(--sh-muted-fg); line-height:1.5; white-space:pre-line; word-break:break-word;"></div>
-                        </div>
-                    </div>
-                    <div id="afd-shadcn-dialog-input-wrap" style="display:none; margin-top:2px;">
-                        <input type="text" id="afd-shadcn-dialog-input" class="afd-input" style="width:100%; height:34px; font-weight:600; font-family:'JetBrains Mono',monospace;" autocomplete="off">
-                    </div>
-                    <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:4px;">
-                        <button type="button" class="afd-btn" id="afd-shadcn-dialog-cancel" style="height:32px; padding:0 14px;">Hủy</button>
-                        <button type="button" class="afd-btn afd-btn-primary" id="afd-shadcn-dialog-confirm" style="height:32px; padding:0 16px;">Đồng ý</button>
-                    </div>
-                </div>
-            </div>
+            <!-- Context Menu chuột phải cho bảng QC -->
+            <div id="afd-qc-ctx-menu" style="display:none; position:fixed; z-index:2147483647; background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:4px; min-width:200px; box-shadow:0 10px 25px rgba(0,0,0,0.15); font-size:12px; color:#0f172a;"></div>
 
             <!-- ══════════════ MODAL SKU BLOCKLIST ══════════════ -->
             <div class="afd-modal-overlay" id="afd-modal-blocklist" style="display: none;">
@@ -1722,26 +1224,22 @@
                         <button class="afd-btn-icon" id="afd-btn-close-block-modal" title="Đóng">×</button>
                     </div>
                     <div class="afd-modal-body">
-                        <div style="font-size:11.5px; color:var(--sh-muted-fg); margin-bottom:8px; line-height:1.45;">
+                        <div style="font-size:11.5px; color:#64748b; margin-bottom:8px; line-height:1.45;">
                             Dán danh sách SKU từ Excel hoặc gõ trực tiếp (mỗi SKU một dòng). Khi phát hiện đơn chứa SKU này, bot sẽ bật thanh cảnh báo đỏ và chặn nhận:
                         </div>
-                        <textarea id="afd-blocklist-textarea" class="afd-textarea" placeholder="Dán danh sách mã SKU vào đây (Mỗi mã 1 dòng)...&#10;55860106214_350888926007&#10;55860106214_355888925991"></textarea>
-                        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px; font-size:11px;">
-                            <span id="afd-blocklist-count-badge" style="color:#38bdf8; font-weight:600;">0 SKU hợp lệ</span>
-                            <span style="color:var(--sh-muted-fg);">Hỗ trợ dán cột Excel (tự động tách 1 SKU 1 dòng)</span>
-                        </div>
+                        <textarea id="afd-blocklist-textarea-modal" class="afd-textarea" placeholder="Dán danh sách mã SKU vào đây (Mỗi mã 1 dòng)..."></textarea>
                     </div>
                     <div class="afd-modal-footer">
                         <button class="afd-btn afd-btn-danger" id="afd-btn-clear-blocklist">🗑️ Xóa hết</button>
                         <div style="display:flex; gap:8px;">
                             <button class="afd-btn" id="afd-btn-cancel-blocklist">Hủy</button>
-                            <button class="afd-btn afd-btn-success" id="afd-btn-save-blocklist">💾 Lưu Blocklist</button>
+                            <button class="afd-btn afd-btn-success" id="afd-btn-save-blocklist-modal">💾 Lưu Blocklist</button>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <!-- ══════════════ MODAL XEM TRƯỚC & IN PHIẾU GIAO NHẬN HÀNG TRẢ ══════════════ -->
+            <!-- ══════════════ MODAL IN PHIẾU ══════════════ -->
             <div class="afd-modal-overlay" id="afd-modal-print-preview" style="display: none;">
                 <div class="afd-modal-dialog" style="max-width: 840px; width: 95%; max-height: 92vh;">
                     <div class="afd-modal-header">
@@ -1751,12 +1249,12 @@
                         </span>
                         <button class="afd-btn-icon" id="afd-btn-close-print-modal" title="Đóng">×</button>
                     </div>
-                    <div class="afd-modal-body" style="padding: 12px; overflow-y:auto; max-height:calc(92vh - 120px); background:#18181b;">
-                        <div style="background:#121215; padding:10px 14px; border-radius:8px; display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; margin-bottom:12px; border:1px solid #27272a;">
+                    <div class="afd-modal-body" style="padding: 12px; overflow-y:auto; max-height:calc(92vh - 120px); background:#f8fafc;">
+                        <div style="background:#ffffff; padding:10px 14px; border-radius:8px; display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; margin-bottom:12px; border:1px solid #e2e8f0;">
                             <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
                                 <div style="display:flex; align-items:center; gap:6px;">
-                                    <span style="font-size:11px; font-weight:700; color:#a1a1aa;">ĐVVC:</span>
-                                    <select id="afd-print-carrier-sel" class="afd-input" style="height:28px; padding:2px 8px; font-weight:700; color:#38bdf8;">
+                                    <span style="font-size:11px; font-weight:700; color:#64748b;">ĐVVC:</span>
+                                    <select id="afd-print-carrier-sel" class="afd-input" style="height:28px; padding:2px 8px; font-weight:700; color:#0284c7;">
                                         <option value="AUTO">Tự động (Theo filter/danh sách)</option>
                                         <option value="SPX">SPX</option>
                                         <option value="GHN">GHN</option>
@@ -1764,85 +1262,38 @@
                                     </select>
                                 </div>
                                 <div style="display:flex; align-items:center; gap:6px;">
-                                    <span style="font-size:11px; font-weight:700; color:#a1a1aa;">Màu in:</span>
-                                    <select id="afd-print-color-mode" class="afd-input" style="height:28px; padding:2px 8px; font-weight:700; color:#f59e0b;">
+                                    <span style="font-size:11px; font-weight:700; color:#64748b;">Màu in:</span>
+                                    <select id="afd-print-color-mode" class="afd-input" style="height:28px; padding:2px 8px; font-weight:700; color:#d97706;">
                                         <option value="color">🎨 In Màu (Shopee)</option>
                                         <option value="mono">🔲 In Trắng Đen</option>
                                     </select>
                                 </div>
                                 <div style="display:flex; align-items:center; gap:6px;">
-                                    <span style="font-size:11px; font-weight:700; color:#a1a1aa;">Người nhận:</span>
+                                    <span style="font-size:11px; font-weight:700; color:#64748b;">Người nhận:</span>
                                     <input type="text" id="afd-print-receiver-input" class="afd-input" style="height:28px; width:135px; padding:2px 8px; font-weight:700;" value="Warehouse VND">
-                                </div>
-                                <div style="display:flex; align-items:center; gap:6px;">
-                                    <span style="font-size:11px; font-weight:700; color:#a1a1aa;">Ngày:</span>
-                                    <input type="text" id="afd-print-date-input" class="afd-input" style="height:28px; width:100px; padding:2px 8px;" value="">
                                 </div>
                             </div>
                             <div style="display:flex; gap:8px;">
-                                <button class="afd-btn afd-btn-primary" id="afd-btn-do-print" style="height:30px; padding:0 14px;">🖨️ In Ngay (Print A4)</button>
-                                <button class="afd-btn afd-btn-success" id="afd-btn-do-excel" style="height:30px; padding:0 12px;">📥 Tải Excel (.xlsx)</button>
+                                <button class="afd-btn" id="afd-print-btn-export-excel" style="background:#059669; border-color:#047857; color:#ffffff; font-weight:700; height:30px;">📊 Xuất Excel</button>
+                                <button class="afd-btn afd-btn-primary" id="afd-print-btn-do-print" style="height:30px; padding:0 16px; font-weight:700;">🖨️ In Ngay (Ctrl+P)</button>
                             </div>
                         </div>
-
-                        <div id="afd-paper-sheet" style="background:#ffffff; color:#000000; padding:25px 30px; border-radius:6px; box-shadow:0 8px 30px rgba(0,0,0,0.5); font-family:Arial,Helvetica,sans-serif;"></div>
-                    </div>
-                    <div class="afd-modal-footer">
-                        <span id="afd-print-stats-summary" style="font-size:12px; color:var(--sh-muted-fg);">Tổng cộng: 0 đơn</span>
-                        <button class="afd-btn" id="afd-btn-cancel-print-modal">Đóng</button>
+                        <div id="afd-print-preview-container" style="background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; box-shadow:0 4px 12px rgba(0,0,0,0.08); padding:16px; min-height:420px; overflow-x:auto;"></div>
                     </div>
                 </div>
             </div>
 
-            <!-- ══════════════ MODAL UPLOAD DATA (ARRIVING) ══════════════ -->
-            <div class="afd-modal-overlay" id="afd-modal-arr-upload" style="display: none;">
-                <div class="afd-modal-dialog" style="max-width: 580px; width: 95%;">
+            <!-- ══════════════ MODAL UPLOAD ARRIVING ══════════════ -->
+            <div class="afd-modal-overlay" id="afd-modal-arr-upload" style="display:none;">
+                <div class="afd-modal-dialog" style="max-width:540px; width:92%;">
                     <div class="afd-modal-header">
-                        <span style="display:flex; align-items:center; gap:8px;">
-                            <span style="font-size:16px;">📂</span>
-                            <span style="font-weight:700;">Nạp Danh Sách Đơn Arrive (Upload Data)</span>
+                        <span style="display:flex; align-items:center; gap:6px;">
+                            <span>📂</span> Nạp Danh Sách Vận Đơn Arriving (Excel / Text)
                         </span>
                         <button class="afd-btn-icon" id="afd-btn-close-arr-upload" title="Đóng">×</button>
                     </div>
-                    <div class="afd-modal-body" style="padding: 14px; gap: 10px;">
-                        <div style="display:flex; justify-content:space-between; align-items:center; background:#121215; padding:8px 12px; border-radius:8px; border:1px solid #27272a;">
-                            <span style="font-size:12px; color:#d4d4d8; font-weight:600;">📥 File mẫu Excel chuẩn để điền đơn:</span>
-                            <button class="afd-btn afd-btn-success" id="afd-btn-arr-download-template" style="font-size:11px; padding:4px 10px;">📥 Tải Template (.xlsx)</button>
-                        </div>
-
-                        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:2px;">
-                            <span style="font-size:11px; font-weight:700; color:#a1a1aa;">DÁN HOẶC CHỌN FILE EXCEL CHỨA MÃ ĐƠN (TRACKING):</span>
-                            <label class="afd-btn" style="border-color:rgba(56,189,248,0.4); color:#38bdf8; font-size:11px; padding:3px 10px; cursor:pointer; margin:0;">
-                                📁 Chọn File Excel / CSV
-                                <input type="file" id="afd-arr-file-input" accept=".xlsx,.xls,.csv" style="display:none;">
-                            </label>
-                        </div>
-
-                        <textarea id="afd-arr-upload-textarea" class="afd-textarea" style="height:150px; font-size:12px;" placeholder="Dán danh sách mã vận đơn (Tracking) vào đây (Mỗi mã 1 dòng)...&#10;Ví dụ:&#10;SPXVN06574900944A&#10;SPXVN06487520038A&#10;SPXVN06566296187A"></textarea>
-
-                        <div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; color:#a1a1aa;">
-                            <span id="afd-arr-upload-count" style="color:#38bdf8; font-weight:700;">0 mã vận đơn hợp lệ</span>
-                            <span>Hỗ trợ copy cả cột từ Excel dán trực tiếp</span>
-                        </div>
-
-                        <div style="display:flex; gap:10px; background:#121215; padding:10px; border-radius:8px; border:1px solid #27272a;">
-                            <div style="flex:1; display:flex; flex-direction:column; gap:2px;">
-                                <span style="font-size:10px; color:#a1a1aa; font-weight:700;">RETURN 3PL CHO CÁC ĐƠN NÀY:</span>
-                                <select id="afd-arr-upload-3pl" class="afd-input" style="font-weight:700; color:#34d399;">
-                                    <option value="AUTO">Tự động nhận diện</option>
-                                    <option value="SPX">SPX</option>
-                                    <option value="GHN">GHN</option>
-                                    <option value="WH">WH</option>
-                                </select>
-                            </div>
-                            <div style="flex:1; display:flex; flex-direction:column; gap:2px;">
-                                <span style="font-size:10px; color:#a1a1aa; font-weight:700;">ORDER STATUS:</span>
-                                <select id="afd-arr-upload-quality" class="afd-input" style="font-weight:700;">
-                                    <option value="Good">Good (Bình thường)</option>
-                                    <option value="Damage">Damage (Hư hỏng)</option>
-                                </select>
-                            </div>
-                        </div>
+                    <div class="afd-modal-body">
+                        <textarea id="afd-arr-upload-textarea" class="afd-textarea" placeholder="Dán danh sách mã vận đơn vào đây...&#10;SPXVN045123456789&#10;SPXVN045987654321" style="height:140px;"></textarea>
                     </div>
                     <div class="afd-modal-footer">
                         <button class="afd-btn" id="afd-btn-cancel-arr-upload">Hủy</button>
@@ -1851,36 +1302,36 @@
                 </div>
             </div>
 
-            <!-- ══════════════ MODAL CENTRAL HUB AUTHENTICATION (shadcn/ui Card Dialog) ══════════════ -->
-            <div class="afd-modal-overlay" id="afd-modal-auth" style="display:none; position:absolute; inset:0; z-index:99999; background:rgba(9, 9, 11, 0.94); backdrop-filter:blur(8px); align-items:center; justify-content:center;">
-                <div class="afd-modal-dialog" style="width:390px; max-width:92%; background:#121215; border:1px solid #27272a; border-radius:14px; padding:24px; box-shadow:0 25px 50px -12px rgba(0,0,0,0.8); text-align:center;">
-                    <div style="width:46px; height:46px; border-radius:12px; background:rgba(234,88,12,0.14); border:1px solid rgba(234,88,12,0.35); display:flex; align-items:center; justify-content:center; margin:0 auto 12px auto; font-size:22px;">
+            <!-- ══════════════ MODAL CENTRAL HUB AUTHENTICATION ══════════════ -->
+            <div class="afd-modal-overlay" id="afd-modal-auth" style="display:none; position:absolute; inset:0; z-index:99999; background:rgba(15, 23, 42, 0.7); backdrop-filter:blur(4px); align-items:center; justify-content:center;">
+                <div class="afd-modal-dialog" style="width:390px; max-width:92%; background:#ffffff; border:1px solid #cbd5e1; border-radius:14px; padding:24px; box-shadow:0 25px 50px -12px rgba(0,0,0,0.25); text-align:center;">
+                    <div style="width:46px; height:46px; border-radius:12px; background:#eff6ff; border:1px solid #bfdbfe; display:flex; align-items:center; justify-content:center; margin:0 auto 12px auto; font-size:22px; color:#2563eb;">
                         🔐
                     </div>
-                    <h3 style="margin:0 0 6px 0; font-size:16px; font-weight:700; color:var(--sh-fg); letter-spacing:-0.01em;">Central Hub Authentication</h3>
-                    <p style="margin:0 0 16px 0; font-size:11.5px; color:var(--sh-muted-fg); line-height:1.45;">
-                        Đăng nhập tài khoản Central Hub (<span style="color:#38bdf8;font-weight:600;">@shopee.com</span>) có quyền <strong style="color:#f97316;">Auto Fail Delivery</strong> để mở khóa công cụ.
+                    <h3 style="margin:0 0 6px 0; font-size:16px; font-weight:700; color:#0f172a;">Central Hub Authentication</h3>
+                    <p style="margin:0 0 16px 0; font-size:11.5px; color:#64748b; line-height:1.45;">
+                        Đăng nhập tài khoản Central Hub (<span style="color:#2563eb;font-weight:600;">@shopee.com</span>) có quyền <strong style="color:#0f172a;">Auto Fail Delivery</strong> để mở khóa công cụ.
                     </p>
                     <div style="display:flex; flex-direction:column; gap:10px; text-align:left;">
                         <div>
-                            <label style="font-size:11px; font-weight:600; color:var(--sh-fg); margin-bottom:4px; display:block;">Email Central Hub Shopee</label>
-                            <input type="text" id="afd-auth-input-email" class="afd-input" placeholder="ten.ho@shopee.com" style="height:35px; width:100%; box-sizing:border-box;" onkeydown="if(event.key==='Enter'){const p=document.getElementById('afd-auth-input-password');if(p)p.focus();}">
+                            <label style="font-size:11px; font-weight:600; color:#1e293b; margin-bottom:4px; display:block;">Email Central Hub Shopee</label>
+                            <input type="text" id="afd-auth-input-email" class="afd-input" placeholder="ten.ho@shopee.com" style="height:35px; width:100%;" onkeydown="if(event.key==='Enter'){const p=document.getElementById('afd-auth-input-password');if(p)p.focus();}">
                         </div>
                         <div>
-                            <label style="font-size:11px; font-weight:600; color:var(--sh-fg); margin-bottom:4px; display:block;">Mật khẩu</label>
-                            <input type="password" id="afd-auth-input-password" class="afd-input" placeholder="Nhập mật khẩu Central Hub..." style="height:35px; width:100%; box-sizing:border-box;" onkeydown="if(event.key==='Enter'){if(window.__afdDoLogin)window.__afdDoLogin();}">
+                            <label style="font-size:11px; font-weight:600; color:#1e293b; margin-bottom:4px; display:block;">Mật khẩu</label>
+                            <input type="password" id="afd-auth-input-password" class="afd-input" placeholder="Nhập mật khẩu Central Hub..." style="height:35px; width:100%;" onkeydown="if(event.key==='Enter'){if(window.__afdDoLogin)window.__afdDoLogin();}">
                         </div>
-                        <div id="afd-auth-error-msg" style="display:none; color:#fca5a5; font-size:11.5px; background:rgba(239,68,68,0.14); border:1px solid rgba(239,68,68,0.35); border-radius:7px; padding:7px 10px; line-height:1.4;"></div>
+                        <div id="afd-auth-error-msg" style="display:none; color:#ef4444; font-size:11.5px; background:#fef2f2; border:1px solid #fecaca; border-radius:7px; padding:7px 10px; line-height:1.4;"></div>
                         <div style="display:flex; gap:8px; margin-top:4px;">
-                            <button type="button" id="afd-auth-btn-close-hud" class="afd-btn" onclick="if(window.__afdCloseHud)window.__afdCloseHud();" style="flex:1; height:36px; font-size:12px; font-weight:600; justify-content:center;" title="Đóng Tool">
+                            <button type="button" id="afd-auth-btn-close-hud" class="afd-btn" onclick="if(window.__afdCloseHud)window.__afdCloseHud();" style="flex:1; height:36px; font-size:12px; font-weight:600; background:#f1f5f9; border-color:#cbd5e1; color:#475569;" title="Đóng Tool">
                                 Đóng Tool
                             </button>
-                            <button type="button" id="afd-auth-btn-login" class="afd-btn afd-btn-primary" onclick="if(window.__afdDoLogin)window.__afdDoLogin();" style="flex:2; height:36px; font-weight:700; font-size:12.5px; justify-content:center; cursor:pointer;">
+                            <button type="button" id="afd-auth-btn-login" class="afd-btn afd-btn-primary" onclick="if(window.__afdDoLogin)window.__afdDoLogin();" style="flex:2; height:36px; font-weight:700; font-size:12.5px; cursor:pointer;">
                                 Đăng Nhập &amp; Xác Thực
                             </button>
                         </div>
                     </div>
-                    <div style="margin-top:14px; font-size:10.5px; color:#71717a;">
+                    <div style="margin-top:14px; font-size:10.5px; color:#94a3b8;">
                         Hệ thống Shopee Ops • Quản lý truy cập an toàn
                     </div>
                 </div>
@@ -3390,6 +2841,21 @@
         });
     }
 
+    function updateQcImagePreview(imgUrl) {
+        const imgEl = document.getElementById('afd-qc-sku-img');
+        const phEl = document.getElementById('afd-qc-img-placeholder');
+        if (!imgEl) return;
+        if (imgUrl && String(imgUrl).trim().startsWith('http')) {
+            imgEl.src = String(imgUrl).trim();
+            imgEl.style.display = 'block';
+            if (phEl) phEl.style.display = 'none';
+        } else {
+            imgEl.src = '';
+            imgEl.style.display = 'none';
+            if (phEl) phEl.style.display = 'block';
+        }
+    }
+
     function showQcAlert(text, type = 'info') {
         try { if (typeof showHudNotifBar === 'function') showHudNotifBar(text, type); } catch (e) {}
         if (!qcAlertBar) return;
@@ -4224,19 +3690,25 @@
 
                 let orderInfo = await resolveOrderInfo(val, orderAsn);
 
-                // Nếu không tìm thấy trên kho đang chọn, kiểm tra xem đơn có nằm ở kho kia không (giống FDv2 detect_order_warehouse)
-                if (!orderInfo.asn && (!orderInfo.skus || orderInfo.skus.length === 0)) {
-                    const actualWh = await detectOrderWarehouse(val, selectedWh);
-                    if (actualWh && actualWh !== selectedWh) {
-                        await switchWarehouse(selectedWh);
-                        playBeepWarning();
-                        const wrongWhMsg = `❌ LỖI SAI KHO! Đơn ${val} thuộc kho [${actualWh}], nhưng bạn đang chọn kho [${selectedWh}]!`;
-                        logMsg(wrongWhMsg, 'err');
-                        showQcAlert(wrongWhMsg, 'err');
-                        afdToast(`${wrongWhMsg} Vui lòng chuyển sang kho ${actualWh} hoặc bỏ riêng đơn này ra!`, 'err', 'Cảnh báo lệch kho WMS', 6500);
-                        qcScanInput.focus();
-                        return;
-                    }
+                // Kiểm tra sai kho tự động: Tiền tố ASN hoặc API WMS
+                let actualWh = '';
+                if (rawVal.includes('RIVNDB') && selectedWh === 'VNDL') actualWh = 'VNDB';
+                else if (rawVal.includes('RIVNDL') && selectedWh === 'VNDB') actualWh = 'VNDL';
+
+                if (!actualWh && (!orderInfo.asn && (!orderInfo.skus || orderInfo.skus.length === 0))) {
+                    actualWh = await detectOrderWarehouse(val, selectedWh);
+                }
+
+                if (actualWh && actualWh !== selectedWh) {
+                    await switchWarehouse(selectedWh);
+                    playBeepWarning();
+                    speakVoice(`Lỗi, đơn kho ${actualWh}`);
+                    const wrongWhMsg = `❌ [LỖI SAI KHO] Đơn ${val} thuộc kho [${actualWh}], nhưng bạn đang chọn kho [${selectedWh}]! -> Đã từ chối nhận đơn!`;
+                    logMsg(wrongWhMsg, 'err');
+                    showQcAlert(wrongWhMsg, 'err');
+                    afdToast(`${wrongWhMsg} Vui lòng chuyển sang kho ${actualWh} hoặc bỏ riêng đơn này ra!`, 'err', 'Cảnh báo lệch kho WMS', 6500);
+                    qcScanInput.focus();
+                    return;
                 }
 
                 orderAsn = orderInfo.asn || orderAsn || '';
@@ -4459,15 +3931,20 @@
                 const rq = matchRow.receiveQty;
                 const eq = matchRow.returnQty;
 
+                if (matchRow.image) {
+                    updateQcImagePreview(matchRow.image);
+                }
+
                 if (rq === eq) {
-                    matchRow.checkStatus = '✅ Khớp (Đủ)';
+                    matchRow.checkStatus = 'Đủ ✓';
                 } else if (rq < eq) {
-                    matchRow.checkStatus = `Scan ${rq}/${eq}`;
+                    matchRow.checkStatus = `Đang kiểm ${rq}/${eq}`;
                 } else {
-                    matchRow.checkStatus = `⚠️ Lỗi/Dư (${rq} > ${eq})`;
+                    matchRow.checkStatus = `Lỗi/Dư (${rq} > ${eq})`;
                     bData.errorTrackings.add(bData.currentTracking);
                     playBeepWarning();
-                    showQcAlert(`⚠️ DƯ HÀNG! SKU ${mappedSku}: Đã quét ${rq} > Cần nhận ${eq}!`, 'err');
+                    speakVoice('Lỗi dư hàng');
+                    showQcAlert(`⚠️ CẢNH BÁO DƯ HÀNG! SKU ${mappedSku}: Đã quét ${rq} > Cần nhận ${eq}!`, 'err');
                     logMsg(`⚠️ [LỖI DƯ] SKU ${mappedSku} bị dư! Nhận ${rq} > Cần nhận ${eq}`, 'err');
                     renderQcTable();
                     qcScanInput.focus();
@@ -4478,9 +3955,9 @@
                 const allOrderDone = orderRows.every(r => r.receiveQty === r.returnQty && !r.isBlocked);
                 if (allOrderDone) {
                     speakVoice('Đủ');
-                    showQcAlert(`✅ ĐƠN ${bData.currentTracking} ĐÃ QUÉT ĐỦ 100% SỐ LƯỢNG! Mời bắn đơn tiếp theo.`, 'ok');
+                    showQcAlert(`✓ ĐỦ SỐ LƯỢNG! Đơn ${bData.currentTracking} đã kiểm ĐỦ 100% món — Sẵn sàng quét đơn mới!`, 'ok');
                 } else {
-                    speakVoice('Có');
+                    speakVoice(rq === eq ? 'Đủ món này' : 'Có');
                     showQcAlert(`🎯 SKU ${mappedSku} ➔ Nhận: ${rq}/${eq} (Đơn ${bData.currentTracking})`, 'info');
                 }
                 logMsg(`🎯 [SCAN SKU] ${mappedSku} ➔ Nhận: ${rq}/${eq} (Khớp đơn ${bData.currentTracking})`, 'ok');
@@ -4495,14 +3972,15 @@
                     returnQty: 0,
                     receiveQty: 1,
                     isGhost: false,
-                    checkStatus: '❌ Lỗi/SKU lạ',
+                    checkStatus: 'Lỗi/SKU lạ',
                     wmsResult: '',
                     isBlocked: false
                 });
                 bData.errorTrackings.add(bData.currentTracking);
                 playBeepWarning();
-                showQcAlert(`❌ SAI HÀNG / SKU LẠ: ${mappedSku} không có trong đơn ${bData.currentTracking}!`, 'err');
-                logMsg(`❌ [SKU LẠ] SKU ${mappedSku} KHÔNG CÓ trong đơn ${bData.currentTracking}!`, 'err');
+                speakVoice('Lỗi sai món');
+                showQcAlert(`❌ LỖI SAI MÓN! Mã SKU '${mappedSku}' KHÔNG thuộc đơn hàng ${bData.currentTracking}!`, 'err');
+                logMsg(`❌ [LỖI SAI MÓN] Mã SKU '${mappedSku}' KHÔNG thuộc đơn hàng ${bData.currentTracking}!`, 'err');
             }
 
             renderQcTable();
@@ -5058,10 +4536,21 @@
                     const dd = d1.data;
                     if (Array.isArray(dd.list) && dd.list.length > 0) {
                         let chosen = null;
+                        const matchInOrder = (s) => {
+                            const su = cleanCodeStr(s).toUpperCase();
+                            return normOrderSkus.includes(su) || normOrderSkus.some(o => o.includes(su) || su.includes(o));
+                        };
+                        // Uu tien 1: SKU vua co is_abnormal == 0 VUA thuoc don hang
                         if (normOrderSkus.length > 0) {
-                            chosen = dd.list.find(x => x && normOrderSkus.includes(cleanCodeStr(x.sku_id || x.sku).toUpperCase()));
+                            chosen = dd.list.find(x => x && Number(x.is_abnormal) === 0 && matchInOrder(x.sku_id || x.sku));
                         }
+                        // Uu tien 2: Bat ky SKU nao thuoc don hang
+                        if (!chosen && normOrderSkus.length > 0) {
+                            chosen = dd.list.find(x => x && matchInOrder(x.sku_id || x.sku));
+                        }
+                        // Uu tien 3: Chon SKU co is_abnormal == 0 (Abnormal = N)
                         if (!chosen) chosen = dd.list.find(x => x && Number(x.is_abnormal) === 0);
+                        // Fallback: SKU dau tien
                         if (!chosen) chosen = dd.list[0];
                         const sid = chosen ? cleanCodeStr(chosen.sku_id || chosen.sku) : '';
                         if (sid) {
@@ -5339,6 +4828,11 @@
                         if (!entry.sku_name && dInfo.data.sku_name) {
                             entry.sku_name = cleanCodeStr(dInfo.data.sku_name);
                         }
+                        if (!entry.image) {
+                            const imgs = dInfo.data.sku_images;
+                            const firstImg = Array.isArray(imgs) && imgs.length > 0 ? imgs[0] : '';
+                            entry.image = cleanCodeStr(dInfo.data.image_url || dInfo.data.sku_image || firstImg);
+                        }
                     }
                 } catch (eInfo) {}
             }));
@@ -5348,6 +4842,7 @@
             sku: entry.sku,
             sku_name: entry.sku_name || '',
             returnQty: entry.returnQty || 1,
+            image: entry.image || '',
             upcs: Array.from(entry.upcs || [])
         }));
     }
@@ -5355,6 +4850,12 @@
     // Helper tìm QC Task ID
     async function fetchQcTaskId(asn, maxAttempts = 3) {
         if (!asn) return '';
+        let targetAsn = String(asn).trim();
+        if (!targetAsn.toUpperCase().startsWith('RI')) {
+            const ordInfo = await resolveOrderInfo(targetAsn);
+            if (ordInfo.qcTaskId) return ordInfo.qcTaskId;
+            if (ordInfo.asn) targetAsn = ordInfo.asn;
+        }
         for (let attempt = 1; attempt <= maxAttempts; attempt++) {
             try {
                 const r = await fetch(`/api/apps/process/returninbound/riqc/search_asn?asn=${encodeURIComponent(asn)}`);

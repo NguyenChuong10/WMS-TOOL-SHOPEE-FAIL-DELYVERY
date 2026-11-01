@@ -1,652 +1,1149 @@
 <!DOCTYPE html>
-<html lang="vi" class="dark" data-theme="dark">
+<html lang="vi">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Auto Fail Delivery | Shopee Return Automation</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/static/hub-nav.css">
+    <title>Shopee WMS Smart RPA – v4 (CustomTkinter 2026 Edition)</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            darkMode: 'class',
-            theme: {
-                extend: {
-                    fontFamily: {
-                        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
-                        mono: ['JetBrains Mono', 'monospace'],
-                    },
-                    colors: {
-                        border: 'hsl(var(--border))',
-                        input: 'hsl(var(--input))',
-                        ring: 'hsl(var(--ring))',
-                        background: 'hsl(var(--background))',
-                        foreground: 'hsl(var(--foreground))',
-                        primary: {
-                            DEFAULT: 'hsl(var(--primary))',
-                            foreground: 'hsl(var(--primary-foreground))',
-                        },
-                        secondary: {
-                            DEFAULT: 'hsl(var(--secondary))',
-                            foreground: 'hsl(var(--secondary-foreground))',
-                        },
-                        muted: {
-                            DEFAULT: 'hsl(var(--muted))',
-                            foreground: 'hsl(var(--muted-foreground))',
-                        },
-                        accent: {
-                            DEFAULT: 'hsl(var(--accent))',
-                            foreground: 'hsl(var(--accent-foreground))',
-                        },
-                        card: {
-                            DEFAULT: 'hsl(var(--card))',
-                            foreground: 'hsl(var(--card-foreground))',
-                        },
-                    },
-                    borderRadius: {
-                        lg: '0.625rem',
-                        md: '0.5rem',
-                        sm: '0.375rem',
-                    }
-                }
-            }
-        }
-    </script>
     <style>
-        :root {
-            --background: 0 0% 100%;
-            --foreground: 240 10% 3.9%;
-            --card: 0 0% 100%;
-            --card-foreground: 240 10% 3.9%;
-            --primary: 20.5 90.2% 48.2%;
-            --primary-foreground: 60 9.1% 97.8%;
-            --secondary: 240 4.8% 95.9%;
-            --secondary-foreground: 240 5.9% 10%;
-            --muted: 240 4.8% 95.9%;
-            --muted-foreground: 240 3.8% 46.1%;
-            --accent: 240 4.8% 95.9%;
-            --accent-foreground: 240 5.9% 10%;
-            --border: 240 5.9% 90%;
-            --input: 240 5.9% 90%;
-            --ring: 20.5 90.2% 48.2%;
-        }
-        .dark, [data-theme="dark"] {
-            --background: 240 10% 3.9%;
-            --foreground: 0 0% 98%;
-            --card: 240 10% 5.5%;
-            --card-foreground: 0 0% 98%;
-            --primary: 20.5 90.2% 48.2%;
-            --primary-foreground: 60 9.1% 97.8%;
-            --secondary: 240 3.7% 15.9%;
-            --secondary-foreground: 0 0% 98%;
-            --muted: 240 3.7% 15.9%;
-            --muted-foreground: 240 5% 64.9%;
-            --accent: 240 3.7% 15.9%;
-            --accent-foreground: 0 0% 98%;
-            --border: 240 3.7% 15.9%;
-            --input: 240 3.7% 15.9%;
-            --ring: 20.5 90.2% 48.2%;
-        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
         body {
-            background-color: hsl(var(--background));
-            color: hsl(var(--foreground));
-            font-feature-settings: "rlig" 1, "calt" 1;
-        }
-        .bg-grid-pattern {
-            background-size: 32px 32px;
-            background-image: 
-                linear-gradient(to right, rgba(128, 128, 128, 0.05) 1px, transparent 1px),
-                linear-gradient(to bottom, rgba(128, 128, 128, 0.05) 1px, transparent 1px);
-        }
-        @keyframes toastSlideIn {
-            from { opacity: 0; transform: translateY(-12px) scale(0.96); }
-            to { opacity: 1; transform: translateY(0) scale(1); }
-        }
-        @keyframes toastProgress {
-            from { width: 100%; }
-            to { width: 0%; }
-        }
-        .shadcn-toast-enter {
-            animation: toastSlideIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-        }
-        /* Central Hub User Avatar & shadcn/ui Dropdown Menu */
-        .hub-user-nav {
-            position: relative;
-            display: inline-flex;
-            align-items: center;
-        }
-        .hub-user-avatar {
-            width: 32px;
-            height: 32px;
-            border-radius: 9999px;
-            background: linear-gradient(135deg, #f97316, #ea580c);
-            color: #ffffff;
+            font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+            background-color: #f8fafc;
+            color: #0f172a;
             font-size: 12px;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        /* Top Header Window Bar */
+        .window-header {
+            background: #ffffff;
+            border-bottom: 1px solid #e2e8f0;
+            padding: 8px 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-shrink: 0;
+        }
+        .window-title {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 13.5px;
             font-weight: 700;
+            color: #0f172a;
+        }
+        .window-icon {
+            width: 26px;
+            height: 26px;
+            border-radius: 6px;
+            background: linear-gradient(135deg, #2563eb, #1d4ed8);
+            color: #ffffff;
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            cursor: pointer;
-            user-select: none;
-            box-shadow: 0 2px 6px rgba(234, 88, 12, 0.3);
-            border: 1.5px solid rgba(255, 255, 255, 0.2);
-            transition: transform 0.15s ease, box-shadow 0.15s ease;
+            font-size: 13px;
+            box-shadow: 0 2px 6px rgba(37, 99, 235, 0.35);
         }
-        .hub-user-avatar:hover {
-            transform: scale(1.05);
-            box-shadow: 0 4px 12px rgba(234, 88, 12, 0.45);
+        .window-actions {
+            display: flex;
+            align-items: center;
+            gap: 12px;
         }
-        .hub-user-dropdown {
-            display: none;
-            position: absolute;
-            right: 0;
-            top: calc(100% + 8px);
-            min-width: 215px;
-            background-color: hsl(var(--card));
-            color: hsl(var(--card-foreground));
-            border: 1px solid hsl(var(--border));
-            border-radius: 0.75rem;
-            padding: 0.375rem;
-            box-shadow: 0 18px 38px -10px rgba(0, 0, 0, 0.55);
-            z-index: 100;
-            animation: toastSlideIn 0.16s ease forwards;
-        }
-        .hub-user-nav.open .hub-user-dropdown,
-        .hub-user-dropdown.show,
-        .hub-user-dropdown.active {
-            display: block;
-        }
-        .hub-user-dropdown-header {
-            padding: 0.5rem 0.625rem;
-            border-bottom: 1px solid hsl(var(--border));
-            margin-bottom: 0.25rem;
-            font-size: 11.5px;
-            font-weight: 600;
-            color: hsl(var(--muted-foreground));
+
+        /* Main Workspace Container */
+        .main-container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            padding: 10px 16px;
+            gap: 8px;
             overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
+            min-height: 0;
         }
-        .hub-user-dropdown-item {
-            display: flex !important;
-            flex-direction: row !important;
-            align-items: center !important;
-            gap: 0.625rem !important;
-            padding: 0.5rem 0.625rem;
-            border-radius: 0.5rem;
-            font-size: 12.5px;
-            font-weight: 500;
-            color: hsl(var(--foreground));
-            text-decoration: none;
-            transition: background-color 0.15s ease, color 0.15s ease;
-            white-space: nowrap;
+
+        /* Card Container */
+        .card {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
         }
-        .hub-user-dropdown-item svg {
-            display: inline-block !important;
+
+        /* Top Bar Card */
+        .topbar-card {
+            padding: 9px 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
             flex-shrink: 0;
         }
-        .hub-user-dropdown-item:hover {
-            background-color: hsl(var(--accent));
+        .topbar-row {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
         }
-        .hub-user-dropdown-item.hub-item-danger {
-            color: #f43f5e;
+        .topbar-group {
+            display: flex;
+            align-items: center;
+            gap: 5px;
         }
-        .hub-user-dropdown-item.hub-item-danger:hover {
-            background-color: rgba(244, 63, 94, 0.12);
-            color: #fb7185;
+        .topbar-label {
+            font-size: 11px;
+            font-weight: 700;
+            color: #1e293b;
+            white-space: nowrap;
+        }
+        .topbar-select {
+            height: 32px;
+            background: #f1f5f9;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            font-weight: 700;
+            font-size: 11px;
+            color: #0f172a;
+            padding: 0 10px;
+            cursor: pointer;
+            outline: none;
+        }
+        .topbar-select:focus {
+            border-color: #3b82f6;
+        }
+
+        /* Switch Toggle */
+        .switch-label {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            font-size: 11px;
+            font-weight: 700;
+            color: #1e293b;
+            cursor: pointer;
+        }
+        .switch-input {
+            width: 34px;
+            height: 18px;
+            appearance: none;
+            background: #cbd5e1;
+            border-radius: 10px;
+            position: relative;
+            outline: none;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        .switch-input:checked {
+            background: #2563eb;
+        }
+        .switch-input::before {
+            content: '';
+            position: absolute;
+            width: 14px;
+            height: 14px;
+            background: #ffffff;
+            border-radius: 50%;
+            top: 2px;
+            left: 2px;
+            transition: transform 0.2s;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.25);
+        }
+        .switch-input:checked::before {
+            transform: translateX(16px);
+        }
+
+        /* Session Badge */
+        .session-badge {
+            font-size: 10.5px;
+            font-weight: 700;
+            padding: 3px 10px;
+            border-radius: 6px;
+            border: 1px solid;
+            white-space: nowrap;
+        }
+        .session-badge.valid {
+            background: #ecfdf5;
+            color: #059669;
+            border-color: #a7f3d0;
+        }
+        .session-badge.invalid {
+            background: #fffbeb;
+            color: #d97706;
+            border-color: #fde68a;
+        }
+
+        /* Button Variants */
+        .btn {
+            height: 34px;
+            padding: 0 14px;
+            border-radius: 6px;
+            font-size: 11px;
+            font-weight: 700;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            border: 1px solid transparent;
+            transition: all 0.15s ease;
+            white-space: nowrap;
+        }
+        .btn:active:not(:disabled) { transform: translateY(0.5px); }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .btn-indigo { background: #4f46e5; border-color: #4338ca; color: #ffffff; }
+        .btn-indigo:hover:not(:disabled) { background: #4338ca; }
+        .btn-emerald { background: #059669; border-color: #047857; color: #ffffff; }
+        .btn-emerald:hover:not(:disabled) { background: #047857; }
+        .btn-purple { background: #8b5cf6; border-color: #7c3aed; color: #ffffff; }
+        .btn-purple:hover:not(:disabled) { background: #7c3aed; }
+        .btn-sky { background: #0284c7; border-color: #0369a1; color: #ffffff; }
+        .btn-sky:hover:not(:disabled) { background: #0369a1; }
+        .btn-red { background: #ef4444; border-color: #dc2626; color: #ffffff; }
+        .btn-red:hover:not(:disabled) { background: #dc2626; }
+        .btn-green { background: #10b981; border-color: #059669; color: #ffffff; }
+        .btn-green:hover:not(:disabled) { background: #059669; }
+        .btn-slate { background: #94a3b8; border-color: #64748b; color: #ffffff; }
+        .btn-slate:hover:not(:disabled) { background: #64748b; }
+        .btn-blue { background: #2563eb; border-color: #1d4ed8; color: #ffffff; }
+        .btn-blue:hover:not(:disabled) { background: #1d4ed8; }
+
+        /* API Patterns Row */
+        .patterns-bar {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 4px 10px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            font-size: 10.5px;
+            color: #64748b;
+        }
+        .pat-tag {
+            font-family: Consolas, monospace;
+            color: #059669;
+            font-weight: 700;
+        }
+
+        /* Tab Content Body */
+        .tab-body {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            overflow: hidden;
+            min-height: 0;
+        }
+
+        /* QC Top 3-Card Section */
+        .qc-top-section {
+            display: flex;
+            gap: 10px;
+            align-items: stretch;
+            flex-shrink: 0;
+        }
+        .card-config {
+            flex: 1;
+            min-width: 0;
+            padding: 10px 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .card-image {
+            width: 170px;
+            flex-shrink: 0;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .card-block {
+            width: 220px;
+            flex-shrink: 0;
+            padding: 10px 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        /* Form Inputs */
+        .txt-input {
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            color: #0f172a;
+            border-radius: 6px;
+            padding: 6px 10px;
+            font-size: 12px;
+            outline: none;
+            font-family: inherit;
+        }
+        .txt-input:focus {
+            border-color: #3b82f6;
+            box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
+        }
+        .txt-scan {
+            height: 36px;
+            font-weight: 700;
+            font-size: 14px;
+            border: 1.5px solid #3b82f6;
+            flex: 1;
+        }
+
+        /* SKU Image Preview */
+        .sku-img-box {
+            width: 140px;
+            height: 120px;
+            border-radius: 6px;
+            border: 1px solid #e2e8f0;
+            background: #f8fafc;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 4px 0;
+        }
+        .sku-img-box img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: none;
+        }
+
+        /* Blocklist Textarea */
+        .block-textarea {
+            width: 100%;
+            height: 110px;
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            font-family: Consolas, monospace;
+            font-size: 10.5px;
+            color: #0f172a;
+            padding: 6px;
+            resize: none;
+            outline: none;
+        }
+
+        /* Alert Pill Bar */
+        .alert-pill {
+            padding: 8px 14px;
+            border-radius: 8px;
+            font-size: 11.5px;
+            font-weight: 700;
+            background: #ecfdf5;
+            color: #065f46;
+            border: 1px solid #a7f3d0;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-shrink: 0;
+            transition: all 0.2s;
+        }
+        .alert-pill.warn {
+            background: #fffbeb;
+            color: #92400e;
+            border-color: #fde68a;
+        }
+        .alert-pill.error {
+            background: #fef2f2;
+            color: #991b1b;
+            border-color: #fecaca;
+        }
+
+        /* Order Table Card */
+        .table-card {
+            flex: 1;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+            padding: 10px 14px;
+            gap: 8px;
+        }
+        .table-top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-shrink: 0;
+        }
+        .batch-nav {
+            display: flex;
+            gap: 6px;
+            align-items: center;
+            flex-shrink: 0;
+        }
+        .batch-tab {
+            padding: 5px 16px;
+            border-radius: 6px;
+            font-size: 11px;
+            font-weight: 700;
+            background: #f1f5f9;
+            color: #475569;
+            border: 1px solid #cbd5e1;
+            cursor: pointer;
+        }
+        .batch-tab.active {
+            background: #2563eb;
+            color: #ffffff;
+            border-color: #1d4ed8;
+        }
+        .batch-tab-add {
+            padding: 5px 12px;
+            border-radius: 6px;
+            font-size: 11px;
+            font-weight: 700;
+            background: #f1f5f9;
+            color: #475569;
+            border: 1px dashed #cbd5e1;
+            cursor: pointer;
+        }
+
+        /* Treeview Table */
+        .table-wrap {
+            flex: 1;
+            min-height: 140px;
+            overflow-y: auto;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            user-select: text;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 11.5px;
+        }
+        th {
+            background: #f1f5f9;
+            color: #1e293b;
+            font-weight: 700;
+            padding: 8px 10px;
+            border-bottom: 1px solid #e2e8f0;
+            position: sticky;
+            top: 0;
+            z-index: 2;
+            text-align: left;
+        }
+        td {
+            padding: 6px 10px;
+            border-bottom: 1px solid #f1f5f9;
+            color: #0f172a;
+        }
+        tr:hover td {
+            background: #f8fafc;
+        }
+
+        /* Status Badges in Table */
+        .badge-status {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: 700;
+        }
+        .badge-status.full { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+        .badge-status.wait { background: #f1f5f9; color: #64748b; border: 1px solid #cbd5e1; }
+        .badge-status.err  { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+        .badge-status.over { background: #fffbeb; color: #92400e; border: 1px solid #fde68a; }
+
+        /* WMS Console Box */
+        .log-box {
+            height: 65px;
+            background: #0f172a;
+            color: #34d399;
+            font-family: Consolas, monospace;
+            font-size: 11px;
+            padding: 6px 10px;
+            border-radius: 6px;
+            overflow-y: auto;
+            line-height: 1.45;
+            user-select: text;
         }
     </style>
 </head>
-<body class="min-h-screen bg-grid-pattern antialiased selection:bg-orange-500/20 selection:text-orange-500 relative overflow-x-hidden">
+<body>
 
-    <!-- Ambient Glow -->
-    <div class="pointer-events-none fixed inset-0 overflow-hidden -z-10">
-        <div class="absolute -top-40 left-1/2 -translate-x-1/2 w-[720px] h-[340px] bg-orange-500/10 dark:bg-orange-500/12 blur-[120px] rounded-full"></div>
-        <div class="absolute bottom-0 right-10 w-[460px] h-[280px] bg-sky-500/5 dark:bg-sky-500/10 blur-[110px] rounded-full"></div>
+    <!-- Window Top Header -->
+    <div class="window-header">
+        <div class="window-title">
+            <span class="window-icon"><i class="fa-solid fa-boxes-packing"></i></span>
+            <span>Shopee WMS Smart RPA  –  v4 (CustomTkinter 2026 Edition)</span>
+            <span style="font-size: 10.5px; color: #059669; font-weight: 700; background: #ecfdf5; padding: 2px 8px; border-radius: 9999px; border: 1px solid #a7f3d0;">
+                ● Web Edition Live
+            </span>
+        </div>
+        <div class="window-actions">
+            <span style="font-size: 11px; color: #64748b; font-weight: 600;">Central Hub: <strong style="color: #2563eb;">nhan.phamtien@shopee.com</strong></span>
+            <button class="btn btn-slate" style="height: 28px; padding: 0 10px;" onclick="window.location.reload()" title="Tải lại trang">⟳ Refresh</button>
+        </div>
     </div>
 
-    <!-- Top Notification Bar / Toast Stack (shadcn/ui Sonner Style) -->
-    <div id="shadcn-toast-viewport" class="fixed top-4 right-4 z-[9999] flex flex-col gap-2.5 w-full max-w-sm pointer-events-none px-4 sm:px-0"></div>
-
-    <!-- Header (shadcn/ui Navbar) -->
-    <header class="sticky top-0 z-50 w-full border-b border-border/80 bg-background/85 backdrop-blur-xl supports-[backdrop-filter]:bg-background/70">
-        <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-            <a href="/" class="flex items-center gap-3 group focus:outline-none">
-                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-orange-500 to-orange-700 flex items-center justify-center text-lg shadow-lg shadow-orange-500/25 ring-1 ring-white/15 group-hover:scale-105 transition-transform">
-                    📦
+    <div class="main-container">
+        
+        <!-- ── 1. Shared Top Bar Card (Desktop app_ui.py match) ── -->
+        <div class="card topbar-card">
+            <div class="topbar-row">
+                <!-- Task Dropdown -->
+                <div class="topbar-group">
+                    <span class="topbar-label">Task:</span>
+                    <select id="cmbTask" class="topbar-select" style="width: 165px;" onchange="onTaskChange()">
+                        <option value="QC-Judge-Receive" selected>QC-Judge-Receive</option>
+                        <option value="Arriving">Arriving</option>
+                    </select>
                 </div>
-                <div class="flex flex-col">
-                    <div class="flex items-center gap-2">
-                        <span class="text-base font-bold tracking-tight text-foreground">Auto Fail Delivery</span>
-                        <span class="inline-flex items-center rounded-md bg-orange-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-orange-600 dark:text-orange-400 ring-1 ring-inset ring-orange-500/25">
-                            FDv2 Engine
+
+                <!-- Kho WH Dropdown -->
+                <div class="topbar-group">
+                    <span class="topbar-label">Kho (WH):</span>
+                    <select id="cmbWh" class="topbar-select" style="width: 85px; color: #2563eb;" onchange="onWarehouseChange()">
+                        <option value="VNDL" selected>VNDL</option>
+                        <option value="VNDB">VNDB</option>
+                    </select>
+                </div>
+
+                <!-- 3PL Dropdown -->
+                <div class="topbar-group">
+                    <span class="topbar-label">3PL:</span>
+                    <select id="cmb3pl" class="topbar-select" style="width: 105px;">
+                        <option value="ALL">Chọn 3PL</option>
+                        <option value="SPX">SPX</option>
+                        <option value="GHN">GHN</option>
+                        <option value="WH">WH</option>
+                    </select>
+                </div>
+
+                <!-- Status Dropdown -->
+                <div class="topbar-group">
+                    <span class="topbar-label">Status:</span>
+                    <select id="cmbStatus" class="topbar-select" style="width: 95px;">
+                        <option value="Good" selected>Good</option>
+                        <option value="Damage">Damage</option>
+                    </select>
+                </div>
+
+                <!-- Fake API Switch (Demo) -->
+                <label class="switch-label">
+                    <input type="checkbox" id="swFake" class="switch-input" checked onchange="onToggleFakeMode()">
+                    <span>Fake API (Demo)</span>
+                </label>
+
+                <!-- Session Badge -->
+                <span id="lblSession" class="session-badge valid">[✓] Session hợp lệ</span>
+
+                <!-- Capture Buttons -->
+                <button class="btn btn-indigo" onclick="logMsg('⚡ Đã kết nối và kích hoạt tự động đồng bộ API Shopee WMS.')">
+                    ⚡  KẾT NỐI & HỌC API
+                </button>
+                <button class="btn btn-emerald" onclick="logMsg('✓ Phiên làm việc hợp lệ. Sẵn sàng quét đơn.')">
+                    ✓  HOÀN TẤT
+                </button>
+
+                <!-- Mode Label -->
+                <span style="font-size: 11px; font-weight: 700; color: #64748b; margin-left: auto;">
+                    Chế độ: ⚡ API (Tốc độ cao)
+                </span>
+            </div>
+
+            <!-- API Patterns Row -->
+            <div class="patterns-bar">
+                <span style="font-weight: 700; color: #1e293b;">API Patterns:</span>
+                <span class="pat-tag">[✓] arriving</span>
+                <span class="pat-tag">[✓] qc_scan</span>
+                <span class="pat-tag">[✓] qc_complete</span>
+                <span class="pat-tag">[✓] judging_submit</span>
+                <span class="pat-tag">[✓] judging_confirm</span>
+                <span class="pat-tag">[✓] receive</span>
+            </div>
+        </div>
+
+        <!-- ── 2. Tab QC Container (Desktop tab_qc.py 1:1 match) ── -->
+        <div class="tab-body" id="tabQC">
+            
+            <!-- Top 3-Card Section -->
+            <div class="qc-top-section">
+                
+                <!-- Card Trái: Cấu hình + Quét + Nút Run + Console Log -->
+                <div class="card card-config">
+                    <!-- Row 0: Box ID & Bắn mã QC -->
+                    <div style="display: flex; gap: 12px; align-items: center;">
+                        <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
+                            <span class="topbar-label">Mã Box ID:</span>
+                            <input type="text" id="entBox" class="txt-input" value="rib00123" style="width: 115px; height: 36px; font-weight: 700;">
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0;">
+                            <span class="topbar-label">⌕  BẮN MÃ QC TẠI ĐÂY:</span>
+                            <input type="text" id="entScan" class="txt-input txt-scan" placeholder="Bắn mã QC / Vận đơn hoặc SKU (Enter)..." autofocus autocomplete="off">
+                            <button class="btn btn-blue" style="height: 36px;" onclick="handleScanInput()">Scan</button>
+                        </div>
+                    </div>
+
+                    <!-- Row 1: Action Buttons & Auto Qty Switch -->
+                    <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: space-between;">
+                        <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
+                            <button class="btn btn-purple" style="height: 32px;" onclick="logMsg('🌐 Đang đồng bộ dữ liệu thời gian thực từ Shopee WMS.')">
+                                ●  Đang Sync Web (Live)
+                            </button>
+                            <label class="btn btn-sky" style="height: 32px; margin: 0; cursor: pointer;">
+                                ↑  TẢI FILE IN-TRANSIT (TÙY CHỌN)
+                                <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" style="display: none;" onchange="handleFileUpload(event)">
+                            </label>
+                            <button class="btn btn-red" style="height: 32px;" onclick="clearBatchData()">
+                                ✕  XÓA DATA
+                            </button>
+                            <span style="font-size: 10.5px; color: #059669; font-weight: 600; margin-left: 4px;">
+                                Chế độ: Quét Vận Đơn → Quét kiểm từng SKU
+                            </span>
+                        </div>
+                        <label class="switch-label" style="margin-left: auto;">
+                            <input type="checkbox" id="swAutoQty" class="switch-input">
+                            <span>⚡ Tự động nhận đủ SL khi quét hộp (Bỏ qua quét SKU)</span>
+                        </label>
+                    </div>
+
+                    <!-- Row 2: Run Controls -->
+                    <div style="display: flex; gap: 8px; align-items: center; justify-content: flex-end;">
+                        <button class="btn btn-green" id="btnFillCurr" onclick="setOrderFull()">
+                            ✓  NHẬN ĐỦ ĐƠN NÀY
+                        </button>
+                        <button class="btn btn-slate" id="btnStop" disabled onclick="stopWmsPipeline()">
+                            ■  DỪNG
+                        </button>
+                        <button class="btn btn-blue" id="btnRunWms" onclick="runWmsPipeline()">
+                            ▶  RUN WMS (QC→RECEIVE)
+                        </button>
+                    </div>
+
+                    <!-- Row 3: Nhật Ký WMS Console -->
+                    <div style="display: flex; flex-direction: column; gap: 3px;">
+                        <span style="font-size: 10px; font-weight: 700; color: #64748b; text-transform: uppercase;">NHẬT KÝ WMS</span>
+                        <div class="log-box" id="txtWmsLog">
+                            <div>[SYS] Khởi tạo Shopee WMS Smart RPA v4 (CustomTkinter 2026 Edition) thành công.</div>
+                            <div>[WMS] Kho: VNDL | CSRF: Đã xác thực | Sẵn sàng quét đơn!</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Card Giữa: Ảnh Sản Phẩm -->
+                <div class="card card-image">
+                    <span style="font-size: 11px; font-weight: 700; color: #1e293b; align-self: flex-start;">🖼 ẢNH SẢN PHẨM</span>
+                    <div class="sku-img-box" id="imgBox">
+                        <img id="skuImg" src="" alt="SKU">
+                        <span id="imgPlaceholder" style="font-size: 10px; color: #94a3b8; text-align: center; padding: 6px;">
+                            Chưa có ảnh<br>(Quét đơn để tải)
                         </span>
                     </div>
-                    <span class="text-xs text-muted-foreground font-medium">WMS Return Automation • Shopee Ops Hub</span>
-                </div>
-            </a>
-
-            <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-                <a href="/scanning/" class="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-accent transition-colors">
-                    <span>🎯</span> Auto Scanning
-                </a>
-                <a href="/autobatch/" class="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-accent transition-colors">
-                    <span>📦</span> Auto Batch Transfer
-                </a>
-                <a href="/autocc/" class="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-accent transition-colors">
-                    <span>⚡</span> Auto Cycle Count
-                </a>
-
-                <div class="h-4 w-[1px] bg-border mx-1 hidden md:block"></div>
-
-                <a href="/" title="Về Central Hub" class="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-md text-xs font-semibold border border-input bg-background hover:bg-accent hover:text-accent-foreground shadow-sm transition-colors">
-                    <svg width="13" height="13" viewBox="0 0 576 512" fill="currentColor" class="text-orange-500"><path d="M575.8 255.5c0 18-15 32.1-32 32.1h-32l.7 160.2c0 2.7-.2 5.4-.5 8.1V472c0 22.1-17.9 40-40 40H456c-1.1 0-2.2 0-3.3-.1c-1.4 .1-2.8 .1-4.2 .1H416 392c-22.1 0-40-17.9-40-40V448 384c0-17.7-14.3-32-32-32H256c-17.7 0-32 14.3-32 32v64 24c0 22.1-17.9 40-40 40H160 128.5c-1.5 0-3-.1-4.5-.2c-1.2 .1-2.4 .2-3.6 .2H104c-22.1 0-40-17.9-40-40V360c0-.9 0-1.9 .1-2.8V287.6H32c-18 0-32-14-32-32.1c0-9 3-17 10-24L266.4 8c7-7 15-8 22-8s15 2 21 7L564.8 231.5c8 7 12 15 11 24z"/></svg>
-                    <span>Central Hub</span>
-                </a>
-
-                <div class="hub-user-nav" id="hubUserNav">
-                    <div class="hub-user-avatar" id="hubUserAvatarBtn" title="Tài khoản Central Hub">U</div>
-                    <div class="hub-user-dropdown" id="hubUserDropdown">
-                        <div class="hub-user-dropdown-header">
-                            <div class="text-[10px] uppercase tracking-wider text-muted-foreground/70 font-bold mb-0.5">Tài khoản Ops Hub</div>
-                            <span class="hub-user-email-text text-foreground font-semibold">user@shopee.com</span>
-                        </div>
-                        <a href="javascript:void(0)" onclick="if(typeof hubOpenChangePwModal==='function'){hubOpenChangePwModal();}else{showShadcnToast('Tính năng đổi mật khẩu được quản lý tại trang chủ Central Hub.','info','Central Hub');}" class="hub-user-dropdown-item">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
-                            <span>Đổi mật khẩu</span>
-                        </a>
-                        <a href="javascript:void(0)" onclick="if(typeof hubLogout==='function'){hubLogout();}else{showShadcnToast('Đã đăng xuất phiên Local Test.','info','Đăng xuất');}" class="hub-user-dropdown-item hub-item-danger">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
-                            <span>Đăng xuất</span>
-                        </a>
-                    </div>
+                    <span style="font-size: 9.5px; color: #64748b;">Xem trực tiếp SKU</span>
                 </div>
 
-                <button type="button" id="btnThemeToggle" onclick="toggleLocalTheme()" class="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-md text-xs font-medium border border-input bg-background hover:bg-accent hover:text-accent-foreground shadow-sm transition-colors" title="Đổi giao diện Sáng / Tối">
-                    <span id="themeIcon">🌙</span>
-                    <span id="themeText">Tối</span>
-                </button>
-            </div>
-        </div>
-    </header>
-
-    <!-- Main Container -->
-    <main class="max-w-5xl mx-auto px-4 sm:px-6 pt-10 pb-20">
-
-        <!-- Hero Section -->
-        <div class="text-center max-w-3xl mx-auto mb-10">
-            <div class="inline-flex items-center gap-2 rounded-full border border-orange-500/30 bg-orange-500/10 px-3.5 py-1 text-xs font-semibold text-orange-600 dark:text-orange-300 mb-5 shadow-sm">
-                <span class="relative flex h-2 w-2">
-                    <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-orange-400 opacity-75"></span>
-                    <span class="relative inline-flex rounded-full h-2 w-2 bg-orange-500"></span>
-                </span>
-                <span>Trực tiếp trên Shopee WMS • Live API Tốc Độ Cao • 100% Không Lỗi Login</span>
-            </div>
-
-            <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight text-foreground leading-[1.15] mb-4">
-                Trợ Lý Tự Động Hóa <br class="hidden sm:inline" />
-                <span class="bg-gradient-to-r from-orange-500 via-amber-500 to-orange-600 bg-clip-text text-transparent">Return Inbound &amp; QC Receive</span>
-            </h1>
-
-            <p class="text-sm sm:text-base text-muted-foreground leading-relaxed">
-                Tự động hóa trọn vẹn quy trình xử lý hàng trả về Shopee WMS: từ quét nhận diện đơn Arrive (SPX, GHN, WH), đối chiếu số lượng SKU thực tế chuẩn FDv2, xét duyệt Judge cho đến Mass Receive vào Box thiết bị.
-            </p>
-        </div>
-
-        <!-- Bookmarklet Card (shadcn/ui Card) -->
-        <div class="relative rounded-2xl border border-orange-500/30 bg-card/90 backdrop-blur-md p-6 sm:p-9 text-center shadow-xl shadow-black/5 dark:shadow-black/40 mb-12 overflow-hidden">
-            <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-transparent via-orange-500 to-transparent opacity-75"></div>
-
-            <div class="flex flex-col items-center justify-center">
-                <a id="autofd-bookmarklet-link"
-                   href="javascript:(function(){var s=document.createElement('script');s.src='https://ops-nhanpt.site/autofd/static/autofd_bookmarklet.js?t='+Date.now();document.body.appendChild(s);})();"
-                   title="Kéo nút này vào thanh Bookmark (Dấu trang) của trình duyệt Chrome"
-                   onclick="event.preventDefault(); showShadcnToast('Hãy giữ chuột và KÉO nút này thả lên thanh Bookmark (Dấu trang) của trình duyệt!', 'warning', 'Kéo & Thả vào Bookmark');"
-                   class="group relative inline-flex items-center gap-3 rounded-xl bg-gradient-to-r from-orange-600 to-orange-500 px-8 py-4 text-base sm:text-lg font-bold text-white shadow-lg shadow-orange-500/30 ring-1 ring-white/20 hover:shadow-orange-500/50 hover:-translate-y-0.5 active:translate-y-0 transition-all cursor-grab select-none">
-                    <span class="text-xl group-hover:rotate-12 transition-transform">📦</span>
-                    <span>Auto Fail Delivery</span>
-                    <span class="ml-1 rounded-md bg-black/20 px-2 py-0.5 text-[11px] font-mono font-semibold text-orange-100">HUD v2.5</span>
-                </a>
-
-                <p class="mt-4 text-xs sm:text-sm font-medium text-orange-600 dark:text-orange-300/90 flex items-center gap-1.5">
-                    <span>👆</span>
-                    <span><strong>Kéo &amp; thả nút cam ở trên</strong> lên thanh Bookmark (Dấu trang) của trình duyệt Chrome</span>
-                </p>
-
-                <!-- Action Toolbar (shadcn/ui Button group) -->
-                <div class="mt-6 flex flex-wrap items-center justify-center gap-2.5">
-                    <button type="button" onclick="launchLocalHudPreview()" class="inline-flex items-center gap-2 h-9 px-4 rounded-md text-xs font-bold border border-emerald-500/40 bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 hover:bg-emerald-500/25 shadow-sm transition-colors">
-                        <i class="fa-solid fa-desktop"></i>
-                        <span>Mở thử Cửa Sổ HUD ngay trên trang này</span>
-                    </button>
-
-                    <button type="button" onclick="copyBookmarkletCode()" class="inline-flex items-center gap-2 h-9 px-4 rounded-md text-xs font-semibold border border-input bg-background hover:bg-accent hover:text-accent-foreground shadow-sm transition-colors">
-                        <i class="fa-regular fa-copy text-orange-500"></i>
-                        <span>Sao chép mã JavaScript</span>
-                    </button>
-
-                    <a href="/autofd/api/template" onclick="showShadcnToast('Đang tải xuống file mẫu In-Transit (.xlsx)...', 'success', 'Tải File Mẫu')" class="inline-flex items-center gap-2 h-9 px-4 rounded-md text-xs font-semibold border border-orange-500/30 bg-orange-500/10 text-orange-600 dark:text-orange-300 hover:bg-orange-500/20 shadow-sm transition-colors">
-                        <i class="fa-solid fa-file-excel"></i>
-                        <span>Tải File Mẫu In-Transit (.xlsx)</span>
-                    </a>
-
-                    <button type="button" onclick="toggleHowTo()" class="inline-flex items-center gap-2 h-9 px-4 rounded-md text-xs font-semibold border border-input bg-background hover:bg-accent hover:text-accent-foreground shadow-sm transition-colors">
-                        <i class="fa-regular fa-circle-question text-amber-500"></i>
-                        <span>Không thấy thanh Bookmark?</span>
-                    </button>
-
-                    <a href="https://wms.ssc.shopee.vn/v2/returninbound/arrving" target="_blank" class="inline-flex items-center gap-2 h-9 px-4 rounded-md text-xs font-semibold border border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-300 hover:bg-sky-500/20 shadow-sm transition-colors">
-                        <i class="fa-solid fa-arrow-up-right-from-square"></i>
-                        <span>Mở WMS Return Inbound</span>
-                    </a>
-                </div>
-            </div>
-
-            <!-- Inline Collapsible shadcn/ui Alert Banner for Bookmark Help -->
-            <div id="howto-alert-banner" class="hidden mt-6 text-left max-w-2xl mx-auto rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs sm:text-sm text-foreground shadow-sm">
-                <div class="flex items-start justify-between gap-3">
-                    <div class="flex items-start gap-3">
-                        <div class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-500/20 text-amber-500 font-bold">
-                            💡
-                        </div>
-                        <div>
-                            <h4 class="font-bold text-amber-600 dark:text-amber-300 mb-1">Cách hiển thị thanh Bookmark (Dấu trang) trên Google Chrome</h4>
-                            <ol class="list-decimal list-inside space-y-1 text-muted-foreground text-xs leading-relaxed">
-                                <li>Nhấn tổ hợp phím tắt <kbd class="px-1.5 py-0.5 rounded bg-background border border-border font-mono text-[11px] font-semibold text-orange-500">Ctrl + Shift + B</kbd> (hoặc <kbd class="px-1.5 py-0.5 rounded bg-background border border-border font-mono text-[11px] font-semibold text-orange-500">Cmd + Shift + B</kbd> trên Mac).</li>
-                                <li>Hoặc bấm biểu tượng <strong>3 chấm dọc (⋮)</strong> ở góc trên bên phải Chrome ➔ <strong>Dấu trang và danh sách (Bookmarks)</strong> ➔ <strong>Hiển thị thanh dấu trang</strong>.</li>
-                                <li>Giữ chuột trái vào nút cam <strong>📦 Auto Fail Delivery</strong> và kéo thả lên thanh vừa hiện ra.</li>
-                            </ol>
-                        </div>
-                    </div>
-                    <button type="button" onclick="toggleHowTo()" class="rounded-md p-1 text-muted-foreground hover:text-foreground hover:bg-accent transition-colors" title="Đóng hướng dẫn">
-                        ✕
+                <!-- Card Phải: SKU Block (Chặn) -->
+                <div class="card card-block">
+                    <span style="font-size: 11px; font-weight: 700; color: #1e293b;">⊘ SKU BLOCK (CHẶN)</span>
+                    <span style="font-size: 9.5px; color: #64748b;">Mỗi dòng 1 SKU</span>
+                    <textarea id="txtBlock" class="block-textarea" placeholder="Nhập mã SKU cần chặn..."></textarea>
+                    <button class="btn btn-slate" style="height: 30px; width: 100%; font-size: 10.5px; background: #f1f5f9; color: #1e293b; border-color: #cbd5e1;" onclick="saveSkuBlock()">
+                        💾  Lưu (Ctrl+S)
                     </button>
                 </div>
+
+            </div>
+
+            <!-- Alert Bar -->
+            <div id="lblAlert" class="alert-pill">
+                ℹ️  [SẴN SÀNG] B1: Quét Mã Vận Đơn của hộp  →  B2: Quét Mã SKU từng món để kiểm đủ số lượng!
+            </div>
+
+            <!-- Order Table & Batch Notebook Card -->
+            <div class="card table-card">
+                <div class="table-top-bar">
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <span id="lblBatchOrders" style="font-size: 11.5px; font-weight: 700; color: #1e293b;">
+                            [Lô 1] 0 orders  |  Tổng tất cả lô: 0 orders
+                        </span>
+                        <span style="font-size: 10.5px; font-weight: 600; color: #0284c7; background: #f0f9ff; border: 1px solid #bae6fd; padding: 1px 6px; border-radius: 4px;">
+                            🌐 WMS Real-time
+                        </span>
+                    </div>
+                    <button class="btn btn-red" style="height: 26px; padding: 0 8px; font-size: 11px; background: #fef2f2; color: #ef4444; border-color: #fca5a5;" onclick="clearBatchData()">
+                        ✕  Xóa Trắng Lô 1
+                    </button>
+                </div>
+
+                <!-- Batch Tabs -->
+                <div class="batch-nav" id="batchNav">
+                    <button class="batch-tab active" data-batch="1">Lô 1 (0)</button>
+                    <button class="batch-tab-add" onclick="addNewBatch()">+ Lô Mới</button>
+                </div>
+
+                <!-- Table 8 Columns -->
+                <div class="table-wrap">
+                    <table id="tblOrders">
+                        <thead>
+                            <tr>
+                                <th style="width: 50px; text-align: center;">STT</th>
+                                <th style="width: 220px;">LM Tracking Number</th>
+                                <th style="width: 240px;">SKU ID</th>
+                                <th style="width: 110px; text-align: center;">Return Qty (WMS)</th>
+                                <th style="width: 110px; text-align: center;">Receive Qty (Scan)</th>
+                                <th style="width: 120px;">Kiểm tra</th>
+                                <th style="width: 160px;">Trạng thái WMS</th>
+                                <th style="width: 80px; text-align: center;">Thao tác</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbodyOrders">
+                            <tr>
+                                <td colspan="8" style="text-align: center; color: #64748b; padding: 28px;">
+                                    Chưa quét đơn hàng nào. Hãy bắn mã đơn (Tracking) hoặc barcode để test!
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- ── 3. Tab Arriving Container (Ẩn khi chọn QC) ── -->
+        <div class="tab-body" id="tabArr" style="display: none;">
+            <div class="card" style="padding: 10px 14px; display: flex; gap: 10px; align-items: center;">
+                <div style="flex: 1; display: flex; flex-direction: column; gap: 3px;">
+                    <span style="font-size: 10px; color: #64748b; font-weight: 700;">WHS</span>
+                    <select class="topbar-select" style="height: 32px; color: #2563eb;"><option>Kho VNDL</option><option>Kho VNDB</option></select>
+                </div>
+                <div style="flex: 1; display: flex; flex-direction: column; gap: 3px;">
+                    <span style="font-size: 10px; color: #64748b; font-weight: 700;">ORDER STATUS</span>
+                    <select class="topbar-select" style="height: 32px;"><option>Good (Bình thường)</option><option>Damage (Hư hỏng)</option></select>
+                </div>
+                <div style="flex: 1.2; display: flex; flex-direction: column; gap: 3px;">
+                    <span style="font-size: 10px; color: #64748b; font-weight: 700;">RETURN 3PL</span>
+                    <select class="topbar-select" style="height: 32px; color: #059669;"><option>🌐 Tất cả 3PL</option><option>SPX</option><option>GHN</option></select>
+                </div>
+                <div style="display: flex; align-items: flex-end;">
+                    <button class="btn btn-green" style="height: 32px;">🔊 Bật (Ting)</button>
+                </div>
+            </div>
+            <div style="display: flex; gap: 8px;">
+                <input type="text" class="txt-input txt-scan" placeholder="🔍 Bắn barcode mã vận đơn / tracking (Enter)...">
+                <button class="btn btn-blue" style="height: 36px; padding: 0 20px;">Quét đơn</button>
+            </div>
+            <div class="card table-card">
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th style="width: 40px; text-align: center;">#</th>
+                                <th>Mã Vận Đơn</th>
+                                <th style="width: 70px; text-align: center;">WHS</th>
+                                <th style="width: 70px; text-align: center;">3PL</th>
+                                <th style="width: 80px; text-align: center;">Status</th>
+                                <th style="width: 75px; text-align: center;">Giờ</th>
+                                <th>Kết Quả WMS</th>
+                                <th style="width: 50px; text-align: center;">Xóa</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr><td colspan="8" style="text-align: center; color: #64748b; padding: 28px;">Chưa có đơn hàng nào được quét</td></tr>
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </div>
 
-        <!-- 4 Steps Section -->
-        <div class="mb-12">
-            <div class="flex items-center justify-between mb-5">
-                <h2 class="text-lg sm:text-xl font-bold tracking-tight flex items-center gap-2.5">
-                    <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-orange-500/15 text-orange-500 text-sm">📖</span>
-                    <span>Hướng Dẫn Sử Dụng Nhanh Trong 4 Bước</span>
-                </h2>
-                <span class="text-xs text-muted-foreground hidden sm:inline">Tương thích 100% Kho VNDL &amp; VNDB</span>
-            </div>
+    </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div class="group rounded-xl border border-border bg-card p-5 shadow-sm hover:border-orange-500/40 transition-all">
-                    <div class="flex items-center justify-between mb-3">
-                        <span class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-orange-500/15 font-mono text-xs font-bold text-orange-500 ring-1 ring-orange-500/25">01</span>
-                        <span class="text-[11px] font-medium text-muted-foreground">Cài đặt 1 lần</span>
-                    </div>
-                    <h3 class="text-sm font-bold text-foreground mb-1.5">Kéo Nút Vào Bookmark</h3>
-                    <p class="text-xs text-muted-foreground leading-relaxed">
-                        Bấm <kbd class="px-1.5 py-0.5 rounded bg-muted border border-border font-mono text-[10.5px] font-semibold text-orange-500">Ctrl + Shift + B</kbd> để hiện thanh Bookmark, sau đó kéo nút <strong class="text-foreground">Auto Fail Delivery</strong> thả lên thanh.
-                    </p>
-                </div>
-
-                <div class="group rounded-xl border border-border bg-card p-5 shadow-sm hover:border-orange-500/40 transition-all">
-                    <div class="flex items-center justify-between mb-3">
-                        <span class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-orange-500/15 font-mono text-xs font-bold text-orange-500 ring-1 ring-orange-500/25">02</span>
-                        <span class="text-[11px] font-medium text-muted-foreground">Mở HUD trên WMS</span>
-                    </div>
-                    <h3 class="text-sm font-bold text-foreground mb-1.5">Đăng Nhập Shopee WMS</h3>
-                    <p class="text-xs text-muted-foreground leading-relaxed">
-                        Truy cập trang <em>Return Inbound</em> trên WMS (<strong>VNDL / VNDB</strong>), bấm vào Bookmark vừa tạo để bật bảng điều khiển nổi.
-                    </p>
-                </div>
-
-                <div class="group rounded-xl border border-border bg-card p-5 shadow-sm hover:border-orange-500/40 transition-all">
-                    <div class="flex items-center justify-between mb-3">
-                        <span class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/15 font-mono text-xs font-bold text-emerald-500 ring-1 ring-emerald-500/25">03</span>
-                        <span class="text-[11px] font-medium text-emerald-500">Tab 1 • Arriving</span>
-                    </div>
-                    <h3 class="text-sm font-bold text-foreground mb-1.5">Phân Hệ 1: Arriving Auto</h3>
-                    <p class="text-xs text-muted-foreground leading-relaxed">
-                        Chọn <strong>Good / Damage</strong>, bắn mã đơn. Bot tự động dò kho, nhận diện <strong>SPX / GHN / WH</strong>, submit Arrive và in phiếu A4.
-                    </p>
-                </div>
-
-                <div class="group rounded-xl border border-border bg-card p-5 shadow-sm hover:border-orange-500/40 transition-all">
-                    <div class="flex items-center justify-between mb-3">
-                        <span class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-sky-500/15 font-mono text-xs font-bold text-sky-500 ring-1 ring-sky-500/25">04</span>
-                        <span class="text-[11px] font-medium text-sky-500">Tab 2 • QC &amp; Box</span>
-                    </div>
-                    <h3 class="text-sm font-bold text-foreground mb-1.5">Phân Hệ 2: QC → Receive</h3>
-                    <p class="text-xs text-muted-foreground leading-relaxed">
-                        Nhập <strong>Mã Box</strong>, bắn mã vận đơn để bot tự tải SKU/số lượng từ WMS, quét kiểm đếm hoặc bật <strong>Auto nhận đủ SL</strong> rồi bấm <strong>Run</strong>!
-                    </p>
-                </div>
-            </div>
-        </div>
-
-        <!-- Features Grid -->
-        <div class="mb-12">
-            <h2 class="text-lg sm:text-xl font-bold tracking-tight flex items-center gap-2.5 mb-5">
-                <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-orange-500/15 text-orange-500 text-sm">✨</span>
-                <span>Ưu Điểm Nổi Bật Của Cửa Sổ WMS HUD (FDv2 Engine)</span>
-            </h2>
-
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div class="rounded-xl border border-border bg-card p-5 shadow-sm flex gap-4">
-                    <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-orange-500/10 border border-orange-500/20 text-lg">
-                        🔐
-                    </div>
-                    <div>
-                        <h4 class="text-sm font-bold text-foreground mb-1">100% Không Lo Lỗi "Not Login"</h4>
-                        <p class="text-xs text-muted-foreground leading-relaxed">
-                            Chạy trực tiếp trong phiên trình duyệt WMS đang mở, tự động thừa hưởng Cookie &amp; CSRF Token sống mà không cần mở F12 copy thủ công.
-                        </p>
-                    </div>
-                </div>
-
-                <div class="rounded-xl border border-border bg-card p-5 shadow-sm flex gap-4">
-                    <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-lg">
-                        🎯
-                    </div>
-                    <div>
-                        <h4 class="text-sm font-bold text-foreground mb-1">Chuẩn Xác 100% Số Lượng &amp; Đơn Combo</h4>
-                        <p class="text-xs text-muted-foreground leading-relaxed">
-                            Tích hợp thuật toán trích xuất đa tầng chuẩn FDv2: tự động bung <code class="font-mono text-[11px] text-orange-500">parent_sku_list</code> theo <code class="font-mono text-[11px] text-orange-500">combine_qty</code>, giải mã Barcode/UPC và chống lệch kho.
-                        </p>
-                    </div>
-                </div>
-
-                <div class="rounded-xl border border-border bg-card p-5 shadow-sm flex gap-4">
-                    <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-rose-500/10 border border-rose-500/20 text-lg">
-                        ⛔
-                    </div>
-                    <div>
-                        <h4 class="text-sm font-bold text-foreground mb-1">Kiểm Soát SKU Block &amp; Đa Lô (Batch)</h4>
-                        <p class="text-xs text-muted-foreground leading-relaxed">
-                            Cảnh báo thanh thông báo đỏ tức thì khi phát hiện SKU nằm trong Blocklist, hỗ trợ sửa số lượng thực nhận, menu chuột phải và quản lý nhiều Lô song song.
-                        </p>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Footer -->
-        <footer class="border-t border-border pt-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-muted-foreground">
-            <div>Return Operations Automation Suite • Shopee Supply Chain</div>
-            <div class="font-mono text-[11px]">UI Powered by Tailwind CSS &amp; shadcn/ui</div>
-        </footer>
-    </main>
-
+    <!-- ── Interactive Logic Engine ── -->
     <script>
-        // shadcn/ui Toast Notification Bar Helper
-        function showShadcnToast(message, type = 'info', title = '', duration = 4200) {
-            const viewport = document.getElementById('shadcn-toast-viewport');
-            if (!viewport) return;
+        // State
+        const state = {
+            currentBatch: 1,
+            batches: {
+                1: { rows: [], scannedTrackings: new Set() }
+            },
+            currentTracking: '',
+            isFakeMode: true,
+            whCode: 'VNDL',
+            skuBlockSet: new Set(),
+            upcMap: {
+                '8934868175223': '41719877008_253916948277',
+                'no045-x': '27628682371_119421936373'
+            }
+        };
 
-            const themes = {
-                success: {
-                    border: 'border-emerald-500/40',
-                    bg: 'bg-zinc-950/95 dark:bg-zinc-900/95',
-                    iconBg: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
-                    bar: 'bg-emerald-500',
-                    icon: '✓',
-                    defaultTitle: 'Thành công'
-                },
-                warning: {
-                    border: 'border-amber-500/40',
-                    bg: 'bg-zinc-950/95 dark:bg-zinc-900/95',
-                    iconBg: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
-                    bar: 'bg-amber-500',
-                    icon: '!',
-                    defaultTitle: 'Chú ý'
-                },
-                error: {
-                    border: 'border-rose-500/40',
-                    bg: 'bg-zinc-950/95 dark:bg-zinc-900/95',
-                    iconBg: 'bg-rose-500/15 text-rose-400 border-rose-500/30',
-                    bar: 'bg-rose-500',
-                    icon: '✕',
-                    defaultTitle: 'Lỗi'
-                },
-                info: {
-                    border: 'border-orange-500/40',
-                    bg: 'bg-zinc-950/95 dark:bg-zinc-900/95',
-                    iconBg: 'bg-orange-500/15 text-orange-400 border-orange-500/30',
-                    bar: 'bg-orange-500',
-                    icon: 'i',
-                    defaultTitle: 'Thông báo'
+        // DOM elements
+        const entScan = document.getElementById('entScan');
+        const entBox = document.getElementById('entBox');
+        const txtWmsLog = document.getElementById('txtWmsLog');
+        const lblAlert = document.getElementById('lblAlert');
+        const tbodyOrders = document.getElementById('tbodyOrders');
+        const lblBatchOrders = document.getElementById('lblBatchOrders');
+        const skuImg = document.getElementById('skuImg');
+        const imgPlaceholder = document.getElementById('imgPlaceholder');
+        const txtBlock = document.getElementById('txtBlock');
+        const swAutoQty = document.getElementById('swAutoQty');
+
+        // Audio TTS
+        function speak(text) {
+            try {
+                if ('speechSynthesis' in window) {
+                    window.speechSynthesis.cancel();
+                    const u = new SpeechSynthesisUtterance(text);
+                    u.lang = 'vi-VN';
+                    u.rate = 1.05;
+                    window.speechSynthesis.speak(u);
                 }
-            };
-
-            const t = themes[type] || themes.info;
-            const toast = document.createElement('div');
-            toast.className = `shadcn-toast-enter pointer-events-auto relative overflow-hidden rounded-xl border ${t.border} ${t.bg} text-zinc-100 p-3.5 shadow-2xl backdrop-blur-md flex items-start gap-3`;
-            toast.innerHTML = `
-                <div class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border ${t.iconBg} text-xs font-bold mt-0.5">
-                    ${t.icon}
-                </div>
-                <div class="flex-1 min-w-0 pr-2">
-                    <div class="text-xs font-bold tracking-tight text-white">${title || t.defaultTitle}</div>
-                    <div class="text-xs text-zinc-300 mt-0.5 leading-relaxed break-words">${message}</div>
-                </div>
-                <button type="button" class="shrink-0 rounded-md p-1 text-zinc-400 hover:text-white hover:bg-white/10 transition-colors text-xs leading-none" onclick="this.parentElement.remove()">
-                    ✕
-                </button>
-                <div class="absolute bottom-0 left-0 right-0 h-[2.5px] bg-white/5">
-                    <div class="h-full ${t.bar}" style="animation: toastProgress ${duration}ms linear forwards;"></div>
-                </div>
-            `;
-
-            viewport.appendChild(toast);
-            setTimeout(() => {
-                if (toast && toast.parentElement) {
-                    toast.style.opacity = '0';
-                    toast.style.transform = 'translateX(16px)';
-                    toast.style.transition = 'all 0.2s ease';
-                    setTimeout(() => toast.remove(), 200);
-                }
-            }, duration);
+            } catch (e) {}
         }
 
-        function launchLocalHudPreview() {
-            const s = document.createElement('script');
-            s.src = '/static/autofd_bookmarklet.js?t=' + Date.now();
-            s.onload = () => {
-                showShadcnToast('Đã khởi chạy cửa sổ nổi Auto Fail Delivery HUD!', 'success', 'Mở HUD thành công');
-            };
-            s.onerror = () => {
-                showShadcnToast('Không thể tải file autofd_bookmarklet.js!', 'error', 'Lỗi tải HUD');
-            };
-            document.body.appendChild(s);
+        function playBeep(freq = 800, dur = 0.15) {
+            try {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.frequency.value = freq;
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start();
+                gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + dur);
+                osc.stop(ctx.currentTime + dur);
+            } catch (e) {}
         }
 
-        function copyBookmarkletCode() {
-            const link = document.getElementById('autofd-bookmarklet-link').getAttribute('href');
-            navigator.clipboard.writeText(link).then(() => {
-                showShadcnToast(
-                    'Đã sao chép mã Bookmarklet vào bộ nhớ tạm! Bạn có thể tạo Bookmark mới và dán vào ô URL.',
-                    'success',
-                    'Đã sao chép mã JavaScript'
-                );
-            }).catch(() => {
-                showShadcnToast(
-                    'Không thể sao chép tự động, vui lòng kéo trực tiếp nút cam lên thanh Bookmark.',
-                    'warning',
-                    'Thao tác thủ công'
-                );
-            });
+        function logMsg(msg, isErr = false) {
+            const time = new Date().toTimeString().split(' ')[0];
+            const div = document.createElement('div');
+            div.style.color = isErr ? '#f87171' : '#34d399';
+            div.textContent = `[${time}] ${msg}`;
+            txtWmsLog.appendChild(div);
+            txtWmsLog.scrollTop = txtWmsLog.scrollHeight;
         }
 
-        function toggleHowTo() {
-            const banner = document.getElementById('howto-alert-banner');
-            if (!banner) return;
-            const isHidden = banner.classList.contains('hidden');
-            if (isHidden) {
-                banner.classList.remove('hidden');
-                showShadcnToast(
-                    'Nhấn Ctrl + Shift + B trên bàn phím để bật thanh Bookmark của Chrome ngay lập tức.',
-                    'info',
-                    'Hướng dẫn hiện thanh Bookmark'
-                );
+        function setAlert(msg, type = 'normal') {
+            lblAlert.className = 'alert-pill ' + type;
+            lblAlert.innerHTML = `ℹ️  ${msg}`;
+        }
+
+        // Toggle Fake API Mode
+        function onToggleFakeMode() {
+            state.isFakeMode = document.getElementById('swFake').checked;
+            logMsg(`[CHẾ ĐỘ] Fake API (Demo): ${state.isFakeMode ? 'BẬT' : 'TẮT'}`);
+        }
+
+        // Change Warehouse
+        function onWarehouseChange() {
+            state.whCode = document.getElementById('cmbWh').value;
+            logMsg(`[KHO] Đã chuyển kho hoạt động sang: ${state.whCode}`);
+        }
+
+        // Switch Task (QC vs Arriving)
+        function onTaskChange() {
+            const task = document.getElementById('cmbTask').value;
+            if (task === 'Arriving') {
+                document.getElementById('tabQC').style.display = 'none';
+                document.getElementById('tabArr').style.display = 'flex';
             } else {
-                banner.classList.add('hidden');
+                document.getElementById('tabQC').style.display = 'flex';
+                document.getElementById('tabArr').style.display = 'none';
             }
         }
 
-        // Theme Switcher synced with Central Hub
-        function applyLocalTheme(theme) {
-            const root = document.documentElement;
-            root.setAttribute('data-theme', theme);
-            if (theme === 'light') {
-                root.classList.remove('dark');
-                document.body.classList.add('theme-light');
-            } else {
-                root.classList.add('dark');
-                document.body.classList.remove('theme-light');
-            }
-            try { localStorage.setItem('hub_theme', theme); } catch (e) {}
-            const icon = document.getElementById('themeIcon');
-            const text = document.getElementById('themeText');
-            if (icon && text) {
-                icon.textContent = theme === 'dark' ? '🌙' : '☀️';
-                text.textContent = theme === 'dark' ? 'Tối' : 'Sáng';
-            }
-        }
-
-        function toggleLocalTheme() {
-            let current = 'dark';
-            try { current = localStorage.getItem('hub_theme') || 'dark'; } catch (e) {}
-            const target = current === 'dark' ? 'light' : 'dark';
-            applyLocalTheme(target);
-            showShadcnToast(
-                `Đã chuyển sang chế độ giao diện ${target === 'light' ? 'Sáng (Light Mode)' : 'Tối (Dark Mode)'}.`,
-                'info',
-                'Đổi giao diện'
-            );
-        }
-
-        document.addEventListener('DOMContentLoaded', () => {
-            let saved = 'dark';
-            try { saved = localStorage.getItem('hub_theme') || 'dark'; } catch (e) {}
-            applyLocalTheme(saved);
-
-            // Toggle dropdown menu cho Avatar Central Hub
-            const nav = document.getElementById('hubUserNav');
-            const avatarBtn = document.getElementById('hubUserAvatarBtn');
-            if (nav && avatarBtn) {
-                avatarBtn.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    nav.classList.toggle('open');
-                });
-                document.addEventListener('click', (e) => {
-                    if (!nav.contains(e.target)) {
-                        nav.classList.remove('open');
-                    }
-                });
+        // Enter on Scan Input
+        entScan.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                handleScanInput();
             }
         });
+
+        function handleScanInput() {
+            const val = entScan.value.trim();
+            if (!val) return;
+            entScan.value = '';
+
+            const bData = state.batches[state.currentBatch];
+
+            // 1. Kiểm tra nếu là Tracking đơn hàng
+            const isTracking = /^(SPXVN|VN|GHN|LEX|VND|RIVN)/i.test(val) || val.length >= 13;
+
+            if (isTracking) {
+                // Kiểm tra kho chéo
+                if (val.toUpperCase().includes('VNDB') && state.whCode === 'VNDL') {
+                    setAlert(`[LỖI] Đơn ${val} thuộc kho VNDB! Kho hiện tại đang là VNDL`, 'error');
+                    speak('Lỗi, đơn kho VNDB');
+                    playBeep(350, 0.4);
+                    logMsg(`[CẢNH BÁO] Từ chối nhận đơn ${val} do sai kho VNDB.`, true);
+                    return;
+                }
+
+                state.currentTracking = val;
+                bData.scannedTrackings.add(val);
+
+                // Giả lập SKU đơn hàng (Hỗ trợ combo hoặc đơn lẻ)
+                const mockSku = val.includes('COMBO') ? '5741970598_260197106846' : '41719877008_253916948277';
+                const autoFill = swAutoQty.checked;
+                const recvQty = autoFill ? 1 : 0;
+                const status = autoFill ? 'Đủ ✓' : 'Chờ kiểm (0/1)';
+
+                // Thêm dòng đơn
+                bData.rows.push({
+                    tracking: val,
+                    sku: mockSku,
+                    skuName: 'Sản phẩm demo Shopee WMS 2026',
+                    returnQty: 1,
+                    receiveQty: recvQty,
+                    checkStatus: status,
+                    wmsResult: 'Chờ chạy WMS',
+                    img: 'https://cf.shopee.vn/file/vn-11134207-7ras8-m1h4g8m7qovj7b'
+                });
+
+                // Cập nhật ảnh preview
+                skuImg.src = 'https://cf.shopee.vn/file/vn-11134207-7ras8-m1h4g8m7qovj7b';
+                skuImg.style.display = 'block';
+                imgPlaceholder.style.display = 'none';
+
+                if (autoFill) {
+                    setAlert(`[ĐỦ ✓] Đơn [${val}] — Tự động nhận đủ SL khi quét hộp!`, 'normal');
+                    speak('Đủ');
+                    playBeep(950, 0.15);
+                } else {
+                    setAlert(`[i] ĐƠN HÀNG [${val}] — Số lượng cần kiểm: 1 món. Hãy bắn mã SKU để kiểm tra!`, 'warn');
+                    speak('Có');
+                    playBeep(850, 0.15);
+                }
+
+                logMsg(`[SCAN] Đã nhận diện đơn: ${val} (1 SKU cần kiểm)`);
+                renderTable();
+                return;
+            }
+
+            // 2. Nếu là quét mã SKU hoặc Barcode sản phẩm
+            let targetSku = val;
+            if (state.upcMap[val.toLowerCase()]) {
+                targetSku = state.upcMap[val.toLowerCase()];
+                logMsg(`[UPC RESOLVE] Barcode ${val} ➔ SKU: ${targetSku} (is_abnormal=0)`);
+            }
+
+            // Kiểm tra SKU Block
+            if (state.skuBlockSet.has(targetSku) || state.skuBlockSet.has(val)) {
+                setAlert(`[CHẶN ⛔] SKU [${targetSku}] nằm trong danh sách SKU Block!`, 'error');
+                speak('Lỗi sai món');
+                playBeep(300, 0.5);
+                logMsg(`[BLOCK] Phát hiện SKU bị chặn: ${targetSku}`, true);
+                return;
+            }
+
+            // Tìm SKU trong đơn đang kiểm
+            const row = bData.rows.find(r => r.sku === targetSku || r.sku.includes(targetSku));
+            if (row) {
+                row.receiveQty += 1;
+                if (row.receiveQty === row.returnQty) {
+                    row.checkStatus = 'Đủ ✓';
+                    setAlert(`[ĐỦ ✓] SKU ${row.sku} đã kiểm đủ số lượng (${row.receiveQty}/${row.returnQty})!`, 'normal');
+                    speak('Đủ');
+                    playBeep(980, 0.15);
+                } else if (row.receiveQty > row.returnQty) {
+                    row.checkStatus = 'Lỗi/Dư';
+                    setAlert(`[LỖI DƯ] SKU ${row.sku} số lượng quét (${row.receiveQty}) vượt quá SL trả (${row.returnQty})!`, 'error');
+                    speak('Lỗi dư hàng');
+                    playBeep(400, 0.3);
+                } else {
+                    row.checkStatus = `Đang kiểm (${row.receiveQty}/${row.returnQty})`;
+                    speak('Có');
+                    playBeep(850, 0.12);
+                }
+                renderTable();
+            } else {
+                setAlert(`[LỖI] SKU ${val} không thuộc đơn hàng [${state.currentTracking || 'Chưa có đơn'}]!`, 'error');
+                speak('Lỗi sai món');
+                playBeep(320, 0.4);
+                logMsg(`[LỖI] Sai món: SKU ${val} không khớp đơn.`, true);
+            }
+        }
+
+        // Nhận đủ đơn này
+        function setOrderFull() {
+            const bData = state.batches[state.currentBatch];
+            if (!state.currentTracking || bData.rows.length === 0) {
+                setAlert('Chưa có đơn hàng nào đang quét để nhận đủ!', 'warn');
+                return;
+            }
+            bData.rows.forEach(r => {
+                if (r.tracking === state.currentTracking) {
+                    r.receiveQty = r.returnQty;
+                    r.checkStatus = 'Đủ ✓';
+                }
+            });
+            setAlert(`[ĐỦ ✓] Đã điền nhận đủ toàn bộ SKU cho đơn [${state.currentTracking}]!`, 'normal');
+            speak('Đủ');
+            playBeep(950, 0.15);
+            logMsg(`[ACTION] Nhận đủ số lượng cho đơn: ${state.currentTracking}`);
+            renderTable();
+        }
+
+        // Render Table Rows
+        function renderTable() {
+            const bData = state.batches[state.currentBatch];
+            lblBatchOrders.textContent = `[Lô ${state.currentBatch}] ${bData.scannedTrackings.size} orders  |  Tổng tất cả lô: ${bData.scannedTrackings.size} orders`;
+
+            if (bData.rows.length === 0) {
+                tbodyOrders.innerHTML = `<tr><td colspan="8" style="text-align: center; color: #64748b; padding: 28px;">Chưa quét đơn hàng nào. Hãy bắn mã đơn (Tracking) hoặc barcode để test!</td></tr>`;
+                return;
+            }
+
+            let html = '';
+            bData.rows.forEach((r, idx) => {
+                let badgeClass = 'wait';
+                if (r.checkStatus === 'Đủ ✓') badgeClass = 'full';
+                else if (r.checkStatus.includes('Lỗi') || r.checkStatus.includes('CHẶN')) badgeClass = 'err';
+                else if (r.checkStatus.includes('Dư')) badgeClass = 'over';
+
+                html += `
+                    <tr>
+                        <td style="text-align: center; font-weight: 700; color: #64748b;">${idx + 1}</td>
+                        <td style="font-weight: 700; color: #2563eb;">${r.tracking}</td>
+                        <td style="font-weight: 700; color: #0f172a;">${r.sku}</td>
+                        <td style="text-align: center; font-weight: 700; color: #0284c7;">${r.returnQty}</td>
+                        <td style="text-align: center; font-weight: 700; color: #10b981; text-decoration: underline dotted; cursor: pointer;" onclick="editQty(${idx})" title="Bấm để chỉnh sửa">${r.receiveQty}</td>
+                        <td><span class="badge-status ${badgeClass}">${r.checkStatus}</span></td>
+                        <td style="font-weight: 600; color: ${r.wmsResult.includes('OK') ? '#059669' : '#64748b'};">${r.wmsResult}</td>
+                        <td style="text-align: center;">
+                            <button style="background: none; border: none; color: #ef4444; font-weight: 700; cursor: pointer;" onclick="deleteRow(${idx})">✕</button>
+                        </td>
+                    </tr>
+                `;
+            });
+            tbodyOrders.innerHTML = html;
+        }
+
+        function deleteRow(idx) {
+            state.batches[state.currentBatch].rows.splice(idx, 1);
+            renderTable();
+        }
+
+        function editQty(idx) {
+            const r = state.batches[state.currentBatch].rows[idx];
+            const val = prompt(`Nhập số lượng nhận cho SKU ${r.sku}:`, r.receiveQty);
+            if (val !== null && !isNaN(val)) {
+                r.receiveQty = parseInt(val, 10);
+                r.checkStatus = r.receiveQty === r.returnQty ? 'Đủ ✓' : (r.receiveQty > r.returnQty ? 'Lỗi/Dư' : `Đang kiểm (${r.receiveQty}/${r.returnQty})`);
+                renderTable();
+            }
+        }
+
+        function clearBatchData() {
+            if (confirm('Bạn có chắc chắn muốn xóa toàn bộ danh sách đơn trong lô này?')) {
+                state.batches[state.currentBatch].rows = [];
+                state.batches[state.currentBatch].scannedTrackings.clear();
+                state.currentTracking = '';
+                skuImg.style.display = 'none';
+                imgPlaceholder.style.display = 'block';
+                setAlert('[SẴN SÀNG] B1: Quét Mã Vận Đơn của hộp  →  B2: Quét Mã SKU từng món để kiểm đủ số lượng!');
+                logMsg('[DATA] Đã xóa trắng dữ liệu trong Lô.');
+                renderTable();
+            }
+        }
+
+        // Chạy quy trình WMS Pipeline
+        let wmsRunning = false;
+        async function runWmsPipeline() {
+            const bData = state.batches[state.currentBatch];
+            if (bData.rows.length === 0) {
+                alert('Chưa có đơn hàng nào trong bảng để chạy WMS!');
+                return;
+            }
+
+            wmsRunning = true;
+            document.getElementById('btnRunWms').disabled = true;
+            document.getElementById('btnStop').disabled = false;
+            const boxId = entBox.value.trim().toUpperCase() || 'RIB00123';
+
+            logMsg(`=== BẮT ĐẦU CHẠY WMS (QC → JUDGING → RECEIVE VÀO BOX ${boxId}) ===`);
+
+            for (const r of bData.rows) {
+                if (!wmsRunning) break;
+                logMsg(`--- Đang xử lý: ${r.tracking} (SKU: ${r.sku}) ---`);
+                await sleep(350);
+
+                logMsg(`  [QC OK] SKU: ${r.sku} (x${r.receiveQty})`);
+                await sleep(250);
+
+                logMsg(`  [QC OK] Hoàn tất kiểm hàng QC -> Checked`);
+                await sleep(250);
+
+                logMsg(`  select_receiving_asn: ✅`);
+                await sleep(250);
+
+                logMsg(`  → receive item_no: JS515069_${r.sku.slice(0, 6)}`);
+                await sleep(300);
+
+                logMsg(`  [RECEIVE OK] Đã nhập kho SKU: ${r.sku} (x${r.receiveQty}) vào Box ${boxId}`);
+                r.wmsResult = `[RECEIVE OK] Box ${boxId}`;
+                renderTable();
+            }
+
+            logMsg(`=== HOÀN TẤT CHUỖI XỬ LÝ WMS (100% OK) ===`);
+            speak('Đủ');
+            playBeep(1000, 0.25);
+            document.getElementById('btnRunWms').disabled = false;
+            document.getElementById('btnStop').disabled = true;
+            wmsRunning = false;
+        }
+
+        function stopWmsPipeline() {
+            wmsRunning = false;
+            logMsg('[DỪNG] Đã nhận lệnh dừng từ người dùng.', true);
+            document.getElementById('btnRunWms').disabled = false;
+            document.getElementById('btnStop').disabled = true;
+        }
+
+        function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
+
+        // SKU Blocklist Save
+        function saveSkuBlock() {
+            const lines = txtBlock.value.split('\n').map(s => s.trim()).filter(Boolean);
+            state.skuBlockSet = new Set(lines);
+            logMsg(`[SKU BLOCK] Đã cập nhật ${state.skuBlockSet.size} mã SKU bị chặn.`);
+            alert(`Đã lưu thành công ${state.skuBlockSet.size} SKU vào danh sách Blocklist!`);
+        }
+
+        // Add Batch
+        function addNewBatch() {
+            const nextNum = Object.keys(state.batches).length + 1;
+            state.batches[nextNum] = { rows: [], scannedTrackings: new Set() };
+            state.currentBatch = nextNum;
+
+            const btn = document.createElement('button');
+            btn.className = 'batch-tab active';
+            btn.dataset.batch = nextNum;
+            btn.textContent = `Lô ${nextNum} (0)`;
+            btn.onclick = () => switchBatch(nextNum);
+
+            document.querySelectorAll('.batch-tab').forEach(b => b.classList.remove('active'));
+            const addBtn = document.querySelector('.batch-tab-add');
+            document.getElementById('batchNav').insertBefore(btn, addBtn);
+
+            logMsg(`[BATCH] Đã tạo và kích hoạt Lô ${nextNum}.`);
+            renderTable();
+        }
+
+        function switchBatch(num) {
+            state.currentBatch = num;
+            document.querySelectorAll('.batch-tab').forEach(b => {
+                b.classList.toggle('active', parseInt(b.dataset.batch, 10) === num);
+            });
+            renderTable();
+        }
+
+        function handleFileUpload(e) {
+            const file = e.target.files[0];
+            if (file) {
+                logMsg(`[UPLOAD] Đang đọc file In-Transit: ${file.name}...`);
+                setTimeout(() => {
+                    logMsg(`[UPLOAD OK] Đã nạp thành công dữ liệu đối chiếu từ file ${file.name}`);
+                }, 600);
+            }
+        }
     </script>
-    <script src="/static/hub-nav.js"></script>
 </body>
 </html>
+

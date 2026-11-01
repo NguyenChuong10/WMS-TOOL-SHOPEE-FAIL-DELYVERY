@@ -1,0 +1,106 @@
+{
+  "patterns": {
+    "arriving": {
+      "url": "https://wms.ssc.shopee.vn/api/apps/process/returninbound/arrival/scan_sheet_id",
+      "method": "POST",
+      "sample_payload": {}
+    },
+    "qc_scan": {
+      "url": "https://wms.ssc.shopee.vn/api/apps/process/returninbound/riqc/save_qc_batch",
+      "method": "POST",
+      "sample_payload": {
+        "sku_quality": 0,
+        "lifecycle": 0,
+        "return_qc_images": [],
+        "return_qc_videos": [],
+        "return_qc_check_list": [],
+        "return_reason": 0
+      }
+    },
+    "qc_complete": {
+      "url": "https://wms.ssc.shopee.vn/api/apps/process/returninbound/riqc/complete_qc_task",
+      "method": "POST",
+      "sample_payload": {
+        "task_id": "",
+        "return_reason": 0
+      }
+    },
+    "judging_submit": {
+      "url": "https://wms.ssc.shopee.vn/api/apps/process/returninbound/judge/next_item_judge",
+      "method": "POST",
+      "sample_payload": {
+        "pageno": 1,
+        "count": 1000,
+        "is_skip_judge_result": true,
+        "claim_images": [],
+        "dispute_reason_code": null,
+        "need_3pl_claim": 0,
+        "suggest_follow_up": 4,
+        "follow_up": 4,
+        "follow_up_remark": ""
+      }
+    },
+    "judging_confirm": {
+      "url": "https://wms.ssc.shopee.vn/api/apps/process/returninbound/judge/confirm_judge",
+      "method": "POST",
+      "sample_payload": {
+        "inbound_id": ""
+      }
+    },
+    "receive": {
+      "url": "https://wms.ssc.shopee.vn/api/apps/process/returninbound/receiving/save_received_item",
+      "method": "POST",
+      "sample_payload": {
+        "device_id": "",
+        "inbound_id": "",
+        "item_no": "",
+        "sku_id": "",
+        "qty": 1,
+        "uid_list": []
+      }
+    },
+    "qc_confirm_auto_judge": {
+      "url": "https://wms.ssc.shopee.vn/api/apps/process/returninbound/riqc/confirm_auto_judge",
+      "method": "POST",
+      "sample_payload": {
+        "inbound_id": "",
+        "auto_judge_item_list": []
+      }
+    }
+  },
+  "cookies": {
+    "DF": "612898525",
+    "_QPWSDCXHZQA": "3113c645-6174-4151-b103-b0ddb78e0a93",
+    "REC7iLP4Q": "ba66e6cb-9716-4de2-94a7-abb4ad4ba2e3",
+    "SPC_CLIENTID": "TXMwYWhRRk03b1Rrnmsebrznljnrrikh",
+    "REC_T_ID": "9d1b5a14-cdd3-11f1-bcb9-c27ce23b77eb",
+    "SPC_T_ID": "4Pd2XDYW0iCMBeoFTd1MEeD7MZE1PoUCC4c6LQDdtIWmNgobA0fmXYKrhujgcqdXYeWaaT21Y1EiTGSIsRbPwRdfEhSbjTSaHyC4Pyc2IIgViWwUA5NxCFJee5ZrCVRxK82x+0sOZISOpQ6Xz7iEedmhQ3kSGtXxFCqA4u7i6TA=",
+    "SPC_T_IV": "d0dPZ2F0MmtjaFcxYlUwNg==",
+    "SPC_F": "Ms0ahQFM7oTkkWF0Y2eVMmciJTSIZ8Lo",
+    "SPC_R_T_ID": "4Pd2XDYW0iCMBeoFTd1MEeD7MZE1PoUCC4c6LQDdtIWmNgobA0fmXYKrhujgcqdXYeWaaT21Y1EiTGSIsRbPwRdfEhSbjTSaHyC4Pyc2IIgViWwUA5NxCFJee5ZrCVRxK82x+0sOZISOpQ6Xz7iEedmhQ3kSGtXxFCqA4u7i6TA=",
+    "SPC_R_T_IV": "d0dPZ2F0MmtjaFcxYlUwNg==",
+    "shopee_webUnique_ccd": "hrZ1DxT8f9GSq5hF2FFUPA%3D%3D%7CEeMW4k30pR61U%2BnBRzSTxUBsZh8uRt5LlwzzsgJdXNr%2BUizwKAtrVivCz9PkoMhLTLfpLw%2BS0m3rKlI%3D%7Cd9I6ISSmn9vlQ7%2FU%7C08%7C3",
+    "ds": "c4f52ee295f629749b1c38c7b6affbb6",
+    "SPC_B_EC": "AHbuJxwZ/L5tUJ4sy0O5rTyw5ZX9Qi2FAfNYpuBa8ocNCrXMvf2N05CnW/RxL75t6cqsJROoV+DGx0CfV3sjkLTXxRYfg7cxNqBBV1LuwaLI1JOK8zD9bAMvZhwdmIx2bNCM2WPe0jEOQcelA+6GEnsTqOvGdqA9Jr9ImtrlA6+6zK61le/WOG4QClkIbyzhsHKtIQ3rpM1tGINtKj1Vp3ZJhjfiMB8GTY/4eIj3HBpk3zZyEfCmCNAhyoh47aXNnUe6b2zxip/pb0bBWgwgDbcKENcwnbq8kBkWYkfURSM04lEMOjz7qYuDU28OAiNgWQzRvYo+RsPYyy+Tr1fpFB4JjvEAbUI9415d5aVfmwSMWxE0cMrB9L+grghqRYrMpVsam8o=.ANOVj7GbStQS3c9KR6/9SlVYO+PK3aU36w9PdenYZ0ES",
+    "wms_user_id": "854585",
+    "wms_user_skey": "v2gmT6utBynt2gLrjc4i8u1tUKdVYINfwtl2C8cpC4xDFnO7OmRPLHJh1YuEChKW",
+    "wms_header": "",
+    "wms_display_name": "nguyendinhnguyenchuong@wms-vn-bpo.com",
+    "setting_timezone": "7",
+    "setting_lang": "en",
+    "sys_clean_old_cookie": "1",
+    "wms_setting_lang": "en",
+    "wms_setting_timezone": "7",
+    "wms_sys_type": "TRUE",
+    "wms_cid": "VN",
+    "setting_whs": "VNDB",
+    "setting_whs_v2": "VNDB",
+    "csrftoken": "37bbJ5rsPFKWnbHYSzyWdzxPeVkIJXT8",
+    "wms_setting_whs_v2": "VNDB",
+    "wms_device_id": ""
+  },
+  "csrf": "37bbJ5rsPFKWnbHYSzyWdzxPeVkIJXT8",
+  "captured_at": "2026-10-25T17:51:10.000000",
+  "captured_at_ts": 1792925470.0,
+  "wh_code": "VNDB"
+}

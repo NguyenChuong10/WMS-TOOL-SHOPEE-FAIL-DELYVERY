@@ -67,13 +67,96 @@ async def get_bookmarklet_js():
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
+
+@app.get("/preview", response_class=HTMLResponse)
+async def serve_preview():
+    html_content = """<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shopee WMS Simulator (Auto Fail Delivery v4 Preview)</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            padding: 0;
+            background: #f1f5f9;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            color: #1e293b;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        .wms-topbar {
+            height: 52px;
+            background: #ee4d2d;
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 24px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+        }
+        .wms-logo { font-size: 16px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+        .wms-nav { display: flex; gap: 20px; font-size: 13px; font-weight: 600; }
+        .wms-container { flex: 1; padding: 24px; display: flex; flex-direction: column; gap: 16px; max-width: 1400px; }
+        .wms-card {
+            background: #ffffff;
+            border-radius: 10px;
+            padding: 20px 24px;
+            border: 1px solid #e2e8f0;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+        }
+    </style>
+</head>
+<body>
+    <div class="wms-topbar">
+        <div class="wms-logo">
+            <i class="fa-solid fa-boxes-packing"></i>
+            <span>Shopee WMS — Inbound Return Platform</span>
+        </div>
+        <div class="wms-nav">
+            <span>🏢 Kho VNDL (Default)</span>
+            <span>📋 Return Management</span>
+            <span>👤 User: nhan.phamtien@shopee.com</span>
+        </div>
+    </div>
+    <div class="wms-container">
+        <div class="wms-card">
+            <h2 style="margin: 0 0 8px 0; font-size: 17px; color: #0f172a;">Trang Giả Lập Môi Trường Shopee WMS</h2>
+            <p style="margin: 0; font-size: 13px; color: #64748b; line-height: 1.5;">
+                Cửa sổ nổi <strong>Shopee WMS Smart RPA – v4 (CustomTkinter 2026 Edition)</strong> đang được kích hoạt ở góc phải màn hình.<br>
+                Bạn có thể thử kéo thả thanh tiêu đề, chuyển đổi Task (Arriving / QC), bật Fake API (Demo), quét thử mã đơn <code>SPXVN045123456789</code> hoặc barcode <code>8934868175223</code> để kiểm tra giao diện và tính năng.
+            </p>
+        </div>
+    </div>
+    <script src="/static/autofd_bookmarklet.js"></script>
+</body>
+</html>"""
+    return HTMLResponse(content=html_content)
+
 @app.get("/", response_class=HTMLResponse)
 async def serve_index():
     index_file = os.path.join(CURRENT_DIR, "index.html")
     if os.path.exists(index_file):
         with open(index_file, "r", encoding="utf-8") as f:
-            return HTMLResponse(content=f.read())
+            resp = HTMLResponse(content=f.read())
+            resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate, max-age=0"
+            resp.headers["Pragma"] = "no-cache"
+            resp.headers["Expires"] = "0"
+            return resp
     return HTMLResponse("<h1>Auto Fail Delivery - index.html not found</h1>", status_code=404)
+
+
+@app.get("/landing", response_class=HTMLResponse)
+async def serve_landing():
+    landing_file = os.path.join(CURRENT_DIR, "landing.html")
+    if os.path.exists(landing_file):
+        with open(landing_file, "r", encoding="utf-8") as f:
+            return HTMLResponse(content=f.read())
+    return HTMLResponse("<h1>Landing not found</h1>", status_code=404)
 
 
 # =============================================================================

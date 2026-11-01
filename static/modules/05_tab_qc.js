@@ -45,6 +45,21 @@
         });
     }
 
+    function updateQcImagePreview(imgUrl) {
+        const imgEl = document.getElementById('afd-qc-sku-img');
+        const phEl = document.getElementById('afd-qc-img-placeholder');
+        if (!imgEl) return;
+        if (imgUrl && String(imgUrl).trim().startsWith('http')) {
+            imgEl.src = String(imgUrl).trim();
+            imgEl.style.display = 'block';
+            if (phEl) phEl.style.display = 'none';
+        } else {
+            imgEl.src = '';
+            imgEl.style.display = 'none';
+            if (phEl) phEl.style.display = 'block';
+        }
+    }
+
     function showQcAlert(text, type = 'info') {
         try { if (typeof showHudNotifBar === 'function') showHudNotifBar(text, type); } catch (e) {}
         if (!qcAlertBar) return;
@@ -879,19 +894,25 @@
 
                 let orderInfo = await resolveOrderInfo(val, orderAsn);
 
-                // Nếu không tìm thấy trên kho đang chọn, kiểm tra xem đơn có nằm ở kho kia không (giống FDv2 detect_order_warehouse)
-                if (!orderInfo.asn && (!orderInfo.skus || orderInfo.skus.length === 0)) {
-                    const actualWh = await detectOrderWarehouse(val, selectedWh);
-                    if (actualWh && actualWh !== selectedWh) {
-                        await switchWarehouse(selectedWh);
-                        playBeepWarning();
-                        const wrongWhMsg = `❌ LỖI SAI KHO! Đơn ${val} thuộc kho [${actualWh}], nhưng bạn đang chọn kho [${selectedWh}]!`;
-                        logMsg(wrongWhMsg, 'err');
-                        showQcAlert(wrongWhMsg, 'err');
-                        afdToast(`${wrongWhMsg} Vui lòng chuyển sang kho ${actualWh} hoặc bỏ riêng đơn này ra!`, 'err', 'Cảnh báo lệch kho WMS', 6500);
-                        qcScanInput.focus();
-                        return;
-                    }
+                // Kiểm tra sai kho tự động: Tiền tố ASN hoặc API WMS
+                let actualWh = '';
+                if (rawVal.includes('RIVNDB') && selectedWh === 'VNDL') actualWh = 'VNDB';
+                else if (rawVal.includes('RIVNDL') && selectedWh === 'VNDB') actualWh = 'VNDL';
+
+                if (!actualWh && (!orderInfo.asn && (!orderInfo.skus || orderInfo.skus.length === 0))) {
+                    actualWh = await detectOrderWarehouse(val, selectedWh);
+                }
+
+                if (actualWh && actualWh !== selectedWh) {
+                    await switchWarehouse(selectedWh);
+                    playBeepWarning();
+                    speakVoice(`Lỗi, đơn kho ${actualWh}`);
+                    const wrongWhMsg = `❌ [LỖI SAI KHO] Đơn ${val} thuộc kho [${actualWh}], nhưng bạn đang chọn kho [${selectedWh}]! -> Đã từ chối nhận đơn!`;
+                    logMsg(wrongWhMsg, 'err');
+                    showQcAlert(wrongWhMsg, 'err');
+                    afdToast(`${wrongWhMsg} Vui lòng chuyển sang kho ${actualWh} hoặc bỏ riêng đơn này ra!`, 'err', 'Cảnh báo lệch kho WMS', 6500);
+                    qcScanInput.focus();
+                    return;
                 }
 
                 orderAsn = orderInfo.asn || orderAsn || '';
@@ -1114,15 +1135,20 @@
                 const rq = matchRow.receiveQty;
                 const eq = matchRow.returnQty;
 
+                if (matchRow.image) {
+                    updateQcImagePreview(matchRow.image);
+                }
+
                 if (rq === eq) {
-                    matchRow.checkStatus = '✅ Khớp (Đủ)';
+                    matchRow.checkStatus = 'Đủ ✓';
                 } else if (rq < eq) {
-                    matchRow.checkStatus = `Scan ${rq}/${eq}`;
+                    matchRow.checkStatus = `Đang kiểm ${rq}/${eq}`;
                 } else {
-                    matchRow.checkStatus = `⚠️ Lỗi/Dư (${rq} > ${eq})`;
+                    matchRow.checkStatus = `Lỗi/Dư (${rq} > ${eq})`;
                     bData.errorTrackings.add(bData.currentTracking);
                     playBeepWarning();
-                    showQcAlert(`⚠️ DƯ HÀNG! SKU ${mappedSku}: Đã quét ${rq} > Cần nhận ${eq}!`, 'err');
+                    speakVoice('Lỗi dư hàng');
+                    showQcAlert(`⚠️ CẢNH BÁO DƯ HÀNG! SKU ${mappedSku}: Đã quét ${rq} > Cần nhận ${eq}!`, 'err');
                     logMsg(`⚠️ [LỖI DƯ] SKU ${mappedSku} bị dư! Nhận ${rq} > Cần nhận ${eq}`, 'err');
                     renderQcTable();
                     qcScanInput.focus();
@@ -1133,9 +1159,9 @@
                 const allOrderDone = orderRows.every(r => r.receiveQty === r.returnQty && !r.isBlocked);
                 if (allOrderDone) {
                     speakVoice('Đủ');
-                    showQcAlert(`✅ ĐƠN ${bData.currentTracking} ĐÃ QUÉT ĐỦ 100% SỐ LƯỢNG! Mời bắn đơn tiếp theo.`, 'ok');
+                    showQcAlert(`✓ ĐỦ SỐ LƯỢNG! Đơn ${bData.currentTracking} đã kiểm ĐỦ 100% món — Sẵn sàng quét đơn mới!`, 'ok');
                 } else {
-                    speakVoice('Có');
+                    speakVoice(rq === eq ? 'Đủ món này' : 'Có');
                     showQcAlert(`🎯 SKU ${mappedSku} ➔ Nhận: ${rq}/${eq} (Đơn ${bData.currentTracking})`, 'info');
                 }
                 logMsg(`🎯 [SCAN SKU] ${mappedSku} ➔ Nhận: ${rq}/${eq} (Khớp đơn ${bData.currentTracking})`, 'ok');
@@ -1150,14 +1176,15 @@
                     returnQty: 0,
                     receiveQty: 1,
                     isGhost: false,
-                    checkStatus: '❌ Lỗi/SKU lạ',
+                    checkStatus: 'Lỗi/SKU lạ',
                     wmsResult: '',
                     isBlocked: false
                 });
                 bData.errorTrackings.add(bData.currentTracking);
                 playBeepWarning();
-                showQcAlert(`❌ SAI HÀNG / SKU LẠ: ${mappedSku} không có trong đơn ${bData.currentTracking}!`, 'err');
-                logMsg(`❌ [SKU LẠ] SKU ${mappedSku} KHÔNG CÓ trong đơn ${bData.currentTracking}!`, 'err');
+                speakVoice('Lỗi sai món');
+                showQcAlert(`❌ LỖI SAI MÓN! Mã SKU '${mappedSku}' KHÔNG thuộc đơn hàng ${bData.currentTracking}!`, 'err');
+                logMsg(`❌ [LỖI SAI MÓN] Mã SKU '${mappedSku}' KHÔNG thuộc đơn hàng ${bData.currentTracking}!`, 'err');
             }
 
             renderQcTable();

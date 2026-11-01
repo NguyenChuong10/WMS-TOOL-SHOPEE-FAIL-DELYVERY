@@ -237,10 +237,21 @@
                     const dd = d1.data;
                     if (Array.isArray(dd.list) && dd.list.length > 0) {
                         let chosen = null;
+                        const matchInOrder = (s) => {
+                            const su = cleanCodeStr(s).toUpperCase();
+                            return normOrderSkus.includes(su) || normOrderSkus.some(o => o.includes(su) || su.includes(o));
+                        };
+                        // Uu tien 1: SKU vua co is_abnormal == 0 VUA thuoc don hang
                         if (normOrderSkus.length > 0) {
-                            chosen = dd.list.find(x => x && normOrderSkus.includes(cleanCodeStr(x.sku_id || x.sku).toUpperCase()));
+                            chosen = dd.list.find(x => x && Number(x.is_abnormal) === 0 && matchInOrder(x.sku_id || x.sku));
                         }
+                        // Uu tien 2: Bat ky SKU nao thuoc don hang
+                        if (!chosen && normOrderSkus.length > 0) {
+                            chosen = dd.list.find(x => x && matchInOrder(x.sku_id || x.sku));
+                        }
+                        // Uu tien 3: Chon SKU co is_abnormal == 0 (Abnormal = N)
                         if (!chosen) chosen = dd.list.find(x => x && Number(x.is_abnormal) === 0);
+                        // Fallback: SKU dau tien
                         if (!chosen) chosen = dd.list[0];
                         const sid = chosen ? cleanCodeStr(chosen.sku_id || chosen.sku) : '';
                         if (sid) {
@@ -518,6 +529,11 @@
                         if (!entry.sku_name && dInfo.data.sku_name) {
                             entry.sku_name = cleanCodeStr(dInfo.data.sku_name);
                         }
+                        if (!entry.image) {
+                            const imgs = dInfo.data.sku_images;
+                            const firstImg = Array.isArray(imgs) && imgs.length > 0 ? imgs[0] : '';
+                            entry.image = cleanCodeStr(dInfo.data.image_url || dInfo.data.sku_image || firstImg);
+                        }
                     }
                 } catch (eInfo) {}
             }));
@@ -527,6 +543,7 @@
             sku: entry.sku,
             sku_name: entry.sku_name || '',
             returnQty: entry.returnQty || 1,
+            image: entry.image || '',
             upcs: Array.from(entry.upcs || [])
         }));
     }
@@ -534,6 +551,12 @@
     // Helper tìm QC Task ID
     async function fetchQcTaskId(asn, maxAttempts = 3) {
         if (!asn) return '';
+        let targetAsn = String(asn).trim();
+        if (!targetAsn.toUpperCase().startsWith('RI')) {
+            const ordInfo = await resolveOrderInfo(targetAsn);
+            if (ordInfo.qcTaskId) return ordInfo.qcTaskId;
+            if (ordInfo.asn) targetAsn = ordInfo.asn;
+        }
         for (let attempt = 1; attempt <= maxAttempts; attempt++) {
             try {
                 const r = await fetch(`/api/apps/process/returninbound/riqc/search_asn?asn=${encodeURIComponent(asn)}`);

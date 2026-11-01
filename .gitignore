@@ -5,3 +5,6 @@ __pycache__/
 .vscode/
 .idea/
 *.log
+wms_chrome_profile/
+python-portable/
+config.json

@@ -22,12 +22,13 @@ except ImportError:
     _te.NoExtraItems = _Sentinel("NoExtraItems")
     _te.deprecated = getattr(warnings, "deprecated", lambda *a, **kw: (lambda f: f))
     _te.Doc = lambda x: x
-    _orig_td_new = typing._TypedDictMeta.__new__
+    if hasattr(typing, "_TypedDictMeta"):
+        _orig_td_new = typing._TypedDictMeta.__new__
 
-    def _patched_td_new(cls, name, bases, ns, total=True, **kwargs):
-        return _orig_td_new(cls, name, bases, ns, total=total)
+        def _patched_td_new(cls, name, bases, ns, total=True, **kwargs):
+            return _orig_td_new(cls, name, bases, ns, total=total)
 
-    typing._TypedDictMeta.__new__ = _patched_td_new
+        typing._TypedDictMeta.__new__ = _patched_td_new
     sys.modules["typing_extensions"] = _te
 
 CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
