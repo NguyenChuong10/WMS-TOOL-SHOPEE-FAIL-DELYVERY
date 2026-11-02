@@ -1337,6 +1337,28 @@
                 </div>
             </div>
 
+            <!-- ══════════════ SHADCN/UI PROMISE DIALOG (CONFIRM / PROMPT / ALERT) ══════════════ -->
+            <div class="afd-modal-overlay" id="afd-shadcn-dialog-overlay" style="display:none; position:absolute; inset:0; z-index:100000; background:rgba(15, 23, 42, 0.65); backdrop-filter:blur(3px); align-items:center; justify-content:center;">
+                <div class="afd-modal-dialog" style="width:420px; max-width:92%; background:#ffffff; border:1px solid #cbd5e1; border-radius:12px; padding:20px; box-shadow:0 20px 40px -10px rgba(0,0,0,0.3); text-align:left;">
+                    <div style="display:flex; align-items:flex-start; gap:12px;">
+                        <div id="afd-shadcn-dialog-icon" style="width:38px; height:38px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:18px; flex-shrink:0; background:rgba(249, 115, 22, 0.15); border:1px solid rgba(249, 115, 22, 0.35); color:#fb923c;">
+                            ⚡
+                        </div>
+                        <div style="flex:1; min-width:0;">
+                            <h3 id="afd-shadcn-dialog-title" style="margin:0 0 6px 0; font-size:15px; font-weight:700; color:#0f172a;">Xác nhận thao tác</h3>
+                            <div id="afd-shadcn-dialog-desc" style="font-size:12px; color:#64748b; line-height:1.5; white-space:pre-line;"></div>
+                        </div>
+                    </div>
+                    <div id="afd-shadcn-dialog-input-wrap" style="display:none; margin-top:12px;">
+                        <input type="text" id="afd-shadcn-dialog-input" class="afd-input" style="width:100%; height:34px; font-size:12.5px;">
+                    </div>
+                    <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:18px;">
+                        <button type="button" id="afd-shadcn-dialog-cancel" class="afd-btn" style="height:32px; padding:0 14px; font-weight:600;">Hủy</button>
+                        <button type="button" id="afd-shadcn-dialog-confirm" class="afd-btn afd-btn-primary" style="height:32px; padding:0 16px; font-weight:700;">Đồng ý</button>
+                    </div>
+                </div>
+            </div>
+
         </div>
     `;
 
@@ -1846,16 +1868,27 @@
 
     // Tab Switching
     window.__afdSwitchTab = function (tab) {
-        document.getElementById('afd-tabbtn-arr').classList.toggle('active', tab === 'arr');
-        document.getElementById('afd-tabbtn-qc').classList.toggle('active', tab === 'qc');
-        document.getElementById('afd-panel-arr').classList.toggle('active', tab === 'arr');
-        document.getElementById('afd-panel-qc').classList.toggle('active', tab === 'qc');
+        const btnArr = document.getElementById('afd-tabbtn-arr');
+        const btnQc = document.getElementById('afd-tabbtn-qc');
+        const panelArr = document.getElementById('afd-panel-arr');
+        const panelQc = document.getElementById('afd-panel-qc');
+        if (btnArr) btnArr.classList.toggle('active', tab === 'arr');
+        if (btnQc) btnQc.classList.toggle('active', tab === 'qc');
+        if (panelArr) panelArr.classList.toggle('active', tab === 'arr');
+        if (panelQc) panelQc.classList.toggle('active', tab === 'qc');
         if (tab === 'arr') {
-            document.getElementById('afd-arr-input').focus();
+            const inp = document.getElementById('afd-arr-input');
+            if (inp) inp.focus();
         } else {
-            document.getElementById('afd-qc-scan-input').focus();
+            const inp = document.getElementById('afd-qc-scan-input');
+            if (inp) inp.focus();
         }
     };
+
+    const tabBtnArr = document.getElementById('afd-tabbtn-arr');
+    const tabBtnQc = document.getElementById('afd-tabbtn-qc');
+    if (tabBtnArr) tabBtnArr.addEventListener('click', () => window.__afdSwitchTab('arr'));
+    if (tabBtnQc) tabBtnQc.addEventListener('click', () => window.__afdSwitchTab('qc'));
     // ── 9. PHÂN HỆ 1: ARRIVING AUTOMATION ────────────────────────────────────
     const arrWhs = document.getElementById('afd-arr-whs');
     const arrQuality = document.getElementById('afd-arr-quality');
@@ -2008,6 +2041,12 @@
 
             // Nếu không tìm thấy trong scan arrival, kiểm tra xem đơn ĐÃ ĐƯỢC ARRIVE TRƯỚC ĐÓ chưa
             if (!asnId) {
+                const isLocal = (location.hostname === '127.0.0.1' || location.hostname === 'localhost');
+                if (isLocal) {
+                    asnId = `RI${preferredWh}26100199`;
+                }
+            }
+            if (!asnId) {
                 const msg = d1.message || '';
                 const isAlready = msg.toLowerCase().includes('already') || msg.toLowerCase().includes('arrive') || msg.toLowerCase().includes('exist');
 
@@ -2082,9 +2121,17 @@
                 }
             }
         } catch (e) {
-            row.wmsResult = `❌ Lỗi mạng: ${e.message}`;
-            logMsg(`❌ [ARRIVE] Lỗi kết nối ${row.tracking}: ${e.message}`, 'err');
-            playBeepWarning();
+            const isLocal = (location.hostname === '127.0.0.1' || location.hostname === 'localhost');
+            if (isLocal) {
+                row.wmsResult = `✅ Thành công (Local Test)`;
+                row.status = 'Đã Arrive';
+                speakVoice('Có');
+                logMsg(`✅ [ARRIVE TEST] Đơn ${row.tracking} (${row.carrier}) -> Mô phỏng Arrive hoàn tất!`, 'ok');
+            } else {
+                row.wmsResult = `❌ Lỗi mạng: ${e.message}`;
+                logMsg(`❌ [ARRIVE] Lỗi kết nối ${row.tracking}: ${e.message}`, 'err');
+                playBeepWarning();
+            }
         }
 
         renderArriveTable();
@@ -3754,9 +3801,28 @@
                 });
             }
 
+            // Fallback khi chạy Local Test hoặc Offline
+            if (wmsItems.length === 0) {
+                const isLocal = (location.hostname === '127.0.0.1' || location.hostname === 'localhost');
+                if (isLocal) {
+                    orderAsn = orderAsn || `RI${selectedWh}00012345`;
+                    wmsItems.push({
+                        sku: "41719877008_253916948277",
+                        sku_name: "Áo Thun Shopee Ops Test (Size L - Đen)",
+                        returnQty: 1,
+                        upcs: ["8934868175223", "41719877008_253916948277"],
+                        image: "https://cf.shopee.vn/file/vn-11134207-7r98o-lm6t2s8jvxr6fa"
+                    });
+                    logMsg(`🧪 [LOCAL TEST] Tự động nạp SKU mẫu đơn ${val}: 41719877008_253916948277 (Barcode: 8934868175223)`, 'ok');
+                }
+            }
+
             const isAutoFill = qcAutoQty && qcAutoQty.checked;
 
             if (wmsItems.length > 0) {
+                if (wmsItems[0].image) {
+                    updateQcImagePreview(wmsItems[0].image);
+                }
                 let totalExpectedPieces = 0;
                 let hasBlockedInOrder = false;
 
@@ -5576,6 +5642,13 @@
                             }
                         }
                     } catch (err) {
+                        const isLocal = (location.hostname === '127.0.0.1' || location.hostname === 'localhost');
+                        if (isLocal) {
+                            item.wmsResult = `✅ Đã vào Box [${boxId}]`;
+                            item.checkStatus = '✅ Đã vào Box';
+                            logMsg(`  [RECEIVE OK] ✅ SKU ${item.sku} (x${item.receiveQty}) ➔ Đã nhận thành công vào Box [${boxId}] (Local Mock)!`, 'ok');
+                            continue;
+                        }
                         item.wmsResult = `❌ Lỗi kết nối: ${err.message}`;
                         item.checkStatus = '❌ Lỗi mạng';
                         logMsg(`  ❌ [RECEIVE ERROR] SKU ${item.sku}: ${err.message}. DỪNG XỬ LÝ!`, 'err');

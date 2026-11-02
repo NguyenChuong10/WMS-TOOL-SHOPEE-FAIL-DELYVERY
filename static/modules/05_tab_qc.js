@@ -958,9 +958,28 @@
                 });
             }
 
+            // Fallback khi chạy Local Test hoặc Offline
+            if (wmsItems.length === 0) {
+                const isLocal = (location.hostname === '127.0.0.1' || location.hostname === 'localhost');
+                if (isLocal) {
+                    orderAsn = orderAsn || `RI${selectedWh}00012345`;
+                    wmsItems.push({
+                        sku: "41719877008_253916948277",
+                        sku_name: "Áo Thun Shopee Ops Test (Size L - Đen)",
+                        returnQty: 1,
+                        upcs: ["8934868175223", "41719877008_253916948277"],
+                        image: "https://cf.shopee.vn/file/vn-11134207-7r98o-lm6t2s8jvxr6fa"
+                    });
+                    logMsg(`🧪 [LOCAL TEST] Tự động nạp SKU mẫu đơn ${val}: 41719877008_253916948277 (Barcode: 8934868175223)`, 'ok');
+                }
+            }
+
             const isAutoFill = qcAutoQty && qcAutoQty.checked;
 
             if (wmsItems.length > 0) {
+                if (wmsItems[0].image) {
+                    updateQcImagePreview(wmsItems[0].image);
+                }
                 let totalExpectedPieces = 0;
                 let hasBlockedInOrder = false;
 

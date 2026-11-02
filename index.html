@@ -302,7 +302,7 @@
 
             <div class="flex flex-col items-center justify-center">
                 <a id="autofd-bookmarklet-link"
-                   href="javascript:(function(){var s=document.createElement('script');s.src='https://ops-nhanpt.site/autofd/static/autofd_bookmarklet.js?t='+Date.now();document.body.appendChild(s);})();"
+                   href="javascript:(function(){var s=document.createElement('script');s.src=(window.location.origin.includes('127.0.0.1')||window.location.origin.includes('localhost')?window.location.origin:'https://ops-nhanpt.site')+'/static/autofd_bookmarklet.js?t='+Date.now();document.body.appendChild(s);})();"
                    title="Kéo nút này vào thanh Bookmark (Dấu trang) của trình duyệt Chrome"
                    onclick="event.preventDefault(); showShadcnToast('Hãy giữ chuột và KÉO nút này thả lên thanh Bookmark (Dấu trang) của trình duyệt!', 'warning', 'Kéo & Thả vào Bookmark');"
                    class="group relative inline-flex items-center gap-3 rounded-xl bg-gradient-to-r from-orange-600 to-orange-500 px-8 py-4 text-base sm:text-lg font-bold text-white shadow-lg shadow-orange-500/30 ring-1 ring-white/20 hover:shadow-orange-500/50 hover:-translate-y-0.5 active:translate-y-0 transition-all cursor-grab select-none">

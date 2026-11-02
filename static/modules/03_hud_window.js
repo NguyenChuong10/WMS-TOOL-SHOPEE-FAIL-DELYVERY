@@ -503,13 +503,24 @@
 
     // Tab Switching
     window.__afdSwitchTab = function (tab) {
-        document.getElementById('afd-tabbtn-arr').classList.toggle('active', tab === 'arr');
-        document.getElementById('afd-tabbtn-qc').classList.toggle('active', tab === 'qc');
-        document.getElementById('afd-panel-arr').classList.toggle('active', tab === 'arr');
-        document.getElementById('afd-panel-qc').classList.toggle('active', tab === 'qc');
+        const btnArr = document.getElementById('afd-tabbtn-arr');
+        const btnQc = document.getElementById('afd-tabbtn-qc');
+        const panelArr = document.getElementById('afd-panel-arr');
+        const panelQc = document.getElementById('afd-panel-qc');
+        if (btnArr) btnArr.classList.toggle('active', tab === 'arr');
+        if (btnQc) btnQc.classList.toggle('active', tab === 'qc');
+        if (panelArr) panelArr.classList.toggle('active', tab === 'arr');
+        if (panelQc) panelQc.classList.toggle('active', tab === 'qc');
         if (tab === 'arr') {
-            document.getElementById('afd-arr-input').focus();
+            const inp = document.getElementById('afd-arr-input');
+            if (inp) inp.focus();
         } else {
-            document.getElementById('afd-qc-scan-input').focus();
+            const inp = document.getElementById('afd-qc-scan-input');
+            if (inp) inp.focus();
         }
     };
+
+    const tabBtnArr = document.getElementById('afd-tabbtn-arr');
+    const tabBtnQc = document.getElementById('afd-tabbtn-qc');
+    if (tabBtnArr) tabBtnArr.addEventListener('click', () => window.__afdSwitchTab('arr'));
+    if (tabBtnQc) tabBtnQc.addEventListener('click', () => window.__afdSwitchTab('qc'));

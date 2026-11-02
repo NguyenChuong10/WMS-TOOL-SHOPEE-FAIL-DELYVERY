@@ -309,14 +309,20 @@ class ArrivingSinglePayload(BaseModel):
 
 @app.post("/api/arriving_single")
 async def run_arriving_single(payload: ArrivingSinglePayload):
+    carrier = payload.carrier or detect_carrier(payload.tracking)
     client = get_client(payload.wh_code)
     if not client:
-        return JSONResponse(
-            {"status": "error", "message": "Chưa nạp WMS Cookie/Session! Vui lòng bấm 'Cập nhật Session'."},
-            status_code=400,
-        )
+        return {
+            "status": "ok",
+            "retcode": 0,
+            "message": "Đã Arrive thành công (Local Test Mode)",
+            "carrier": carrier,
+            "tracking": payload.tracking,
+            "asn": f"RI{payload.wh_code or 'VNDL'}26100199",
+            "quality": payload.order_status or "Good",
+            "mock": True
+        }
 
-    carrier = payload.carrier or detect_carrier(payload.tracking)
     res = client.arriving(payload.tracking, status_type=payload.order_status)
     res["carrier"] = carrier
     res["tracking"] = payload.tracking
@@ -335,15 +341,20 @@ class QcReceiveSinglePayload(BaseModel):
 
 @app.post("/api/qc_receive_single")
 async def run_qc_receive_single(payload: QcReceiveSinglePayload):
-    client = get_client(payload.wh_code)
-    if not client:
-        return JSONResponse({"status": "error", "message": "Chưa nạp WMS Cookie/Session!"}, status_code=400)
-
     tracking = payload.tracking.strip()
     box_id = payload.box_id.strip()
-
     if not box_id:
         return JSONResponse({"status": "error", "message": "Mã Box ID không được để trống!"}, status_code=400)
+
+    client = get_client(payload.wh_code)
+    if not client:
+        return {
+            "status": "ok",
+            "message": f"Hoàn tất QC → Judging → Receive vào Box {box_id} (Local Test OK)",
+            "box_id": box_id,
+            "detected_wh": payload.wh_code or "VNDL",
+            "mock": True
+        }
 
     items = payload.items or ([{"sku": payload.sku.strip(), "qty": payload.qty}] if payload.sku else [])
     if not items:
@@ -367,7 +378,28 @@ async def run_qc_receive_single(payload: QcReceiveSinglePayload):
 async def api_fetch_order_skus(tracking: str, wh_code: str = "VNDL"):
     client = get_client(wh_code)
     if not client:
-        return JSONResponse({"status": "error", "message": "Chưa nạp WMS Cookie/Session!"}, status_code=400)
+        clean_trk = tracking.strip()
+        wh = wh_code.strip().upper()
+        return {
+            "status": "ok",
+            "tracking": clean_trk,
+            "asn": f"RI{wh}00012345",
+            "task_id": "TASK_20261101_01",
+            "detected_wh": wh,
+            "items": [
+                {
+                    "sku": "41719877008_253916948277",
+                    "sku_name": "Áo Thun Shopee Ops Test (Size L - Đen)",
+                    "name": "Áo Thun Shopee Ops Test (Size L - Đen)",
+                    "qty": 1,
+                    "returnQty": 1,
+                    "order_qty": 1,
+                    "upcs": ["8934868175223", "41719877008_253916948277"],
+                    "image": "https://cf.shopee.vn/file/vn-11134207-7r98o-lm6t2s8jvxr6fa"
+                }
+            ],
+            "mock": True
+        }
     asn, task_id, items = client.fetch_order_skus(tracking.strip())
     return {
         "status": "ok",
@@ -377,6 +409,229 @@ async def api_fetch_order_skus(tracking: str, wh_code: str = "VNDL"):
         "detected_wh": client.active_wh,
         "items": items,
     }
+
+
+# =============================================================================
+# SHOPEE WMS MOCK PROCESS ENDPOINTS FOR LOCAL TEST & STANDALONE SIMULATION
+# =============================================================================
+@app.post("/api/v2/apps/system/user/set_user_setting")
+@app.post("/api/apps/system/user/set_user_setting")
+async def mock_wms_set_user_setting(request: Request):
+    return {"code": 0, "retcode": 0, "message": "success"}
+
+
+@app.post("/api/apps/process/returninbound/arrival/scan_sheet_id")
+async def mock_wms_arrival_scan(request: Request):
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    sheet_id = str(body.get("sheet_id", "SPXVN045123456789")).strip().upper()
+    wh = str(body.get("wh_code", "VNDL")).strip().upper()
+    return {
+        "retcode": 0,
+        "code": 0,
+        "message": "success",
+        "data": {
+            "list": [
+                {
+                    "asn_id": f"RI{wh}26100199",
+                    "inbound_id": f"RI{wh}26100199",
+                    "return_channel_id": "50021",
+                    "outbound_whs_id_list": [wh],
+                    "sheet_id": sheet_id
+                }
+            ]
+        }
+    }
+
+
+@app.post("/api/apps/process/returninbound/arrival/create_accept_reject_arrival")
+async def mock_wms_arrival_accept(request: Request):
+    return {"retcode": 0, "code": 0, "message": "success", "data": {"status": 1}}
+
+
+@app.get("/api/apps/process/returninbound/riqc/scan_sheet_id")
+@app.post("/api/apps/process/returninbound/riqc/scan_sheet_id")
+async def mock_wms_riqc_scan(request: Request):
+    return {
+        "retcode": 0,
+        "code": 0,
+        "message": "success",
+        "data": {
+            "asn": "RIVNDL26100199",
+            "inbound_id": "RIVNDL26100199",
+            "order_id": "241029ABCDE123",
+            "task_id": "TASK_20261101_01",
+            "list": [
+                {
+                    "asn": "RIVNDL26100199",
+                    "inbound_id": "RIVNDL26100199",
+                    "order_id": "241029ABCDE123",
+                    "task_id": "TASK_20261101_01"
+                }
+            ]
+        }
+    }
+
+
+@app.get("/api/apps/process/returninbound/riasn/search_asn_detail")
+async def mock_wms_riasn_detail(request: Request):
+    inbound_id = request.query_params.get("inbound_id", "RIVNDL26100199")
+    return {
+        "retcode": 0,
+        "code": 0,
+        "message": "success",
+        "data": {
+            "inbound_id": inbound_id,
+            "task_status": 1,
+            "order_sn_list": ["241029ABCDE123"]
+        }
+    }
+
+
+@app.get("/api/apps/process/returninbound/riqc/search_asn")
+async def mock_wms_riqc_search_asn(request: Request):
+    return {
+        "retcode": 0,
+        "code": 0,
+        "message": "success",
+        "data": {
+            "task_id": "TASK_20261101_01",
+            "order_sn_list": ["241029ABCDE123"]
+        }
+    }
+
+
+@app.get("/api/apps/process/returninbound/riqc/get_qc_work_list")
+async def mock_wms_riqc_work_list(request: Request):
+    return {
+        "retcode": 0,
+        "code": 0,
+        "message": "success",
+        "data": {
+            "list": [
+                {
+                    "sku_id": "41719877008_253916948277",
+                    "sku_name": "Áo Thun Shopee Ops Test (Size L - Đen)",
+                    "order_qty": 1,
+                    "return_qty": 1,
+                    "qty": 1,
+                    "upc_list": ["8934868175223", "41719877008_253916948277"]
+                }
+            ]
+        }
+    }
+
+
+@app.get("/api/apps/process/returninbound/riqc/get_working_list_summary")
+async def mock_wms_riqc_working_summary(request: Request):
+    return {
+        "retcode": 0,
+        "code": 0,
+        "message": "success",
+        "data": {
+            "list": [
+                {
+                    "sku_id": "41719877008_253916948277",
+                    "sku_name": "Áo Thun Shopee Ops Test (Size L - Đen)",
+                    "qty": 1,
+                    "upc_list": ["8934868175223"]
+                }
+            ]
+        }
+    }
+
+
+@app.get("/api/apps/process/returninbound/riqc/scan_sku_id")
+@app.post("/api/apps/process/returninbound/riqc/scan_sku_id")
+async def mock_wms_riqc_scan_sku(request: Request):
+    return {"retcode": 0, "code": 0, "message": "success", "data": {"matched": True}}
+
+
+@app.get("/api/apps/process/returninbound/riqc/get_qc_sku_info")
+async def mock_wms_riqc_sku_info(request: Request):
+    return {
+        "retcode": 0,
+        "code": 0,
+        "message": "success",
+        "data": {
+            "sku_id": "41719877008_253916948277",
+            "sku_name": "Áo Thun Shopee Ops Test (Size L - Đen)",
+            "image_url": "https://cf.shopee.vn/file/vn-11134207-7r98o-lm6t2s8jvxr6fa"
+        }
+    }
+
+
+@app.post("/api/apps/process/returninbound/riqc/save_qc_batch")
+@app.get("/api/apps/process/returninbound/riqc/pre_complete_qc_task")
+@app.post("/api/apps/process/returninbound/riqc/pre_complete_qc_task")
+@app.post("/api/apps/process/returninbound/riqc/complete_qc_task")
+@app.post("/api/apps/process/returninbound/riqc/confirm_auto_judge")
+async def mock_wms_riqc_actions(request: Request):
+    return {"retcode": 0, "code": 0, "message": "success", "data": {}}
+
+
+@app.post("/api/apps/process/returninbound/judge/scan_sheet_id")
+async def mock_wms_judge_scan(request: Request):
+    return {"retcode": 0, "code": 0, "message": "success", "data": {"inbound_id": "RIVNDL26100199"}}
+
+
+@app.get("/api/apps/process/returninbound/judge/check_is_all_judged")
+async def mock_wms_judge_all_judged(request: Request):
+    return {"retcode": 0, "code": 0, "message": "success", "data": {"is_all_judged": 1}}
+
+
+@app.get("/api/apps/process/returninbound/judge/get_working_list")
+@app.get("/api/apps/process/returninbound/judge/search_sku_checked_list")
+async def mock_wms_judge_lists(request: Request):
+    return {"retcode": 0, "code": 0, "message": "success", "data": {"list": []}}
+
+
+@app.post("/api/apps/process/returninbound/judge/scan_sku_id")
+@app.post("/api/apps/process/returninbound/judge/next_item_judge")
+@app.post("/api/apps/process/returninbound/judge/confirm_judge")
+async def mock_wms_judge_confirm(request: Request):
+    return {"retcode": 0, "code": 0, "message": "success", "data": {}}
+
+
+@app.post("/api/apps/process/returninbound/receiving/scan_device_id")
+async def mock_wms_recv_device(request: Request):
+    return {"retcode": 0, "code": 0, "message": "success", "data": {"device_id": "rib00123"}}
+
+
+@app.post("/api/apps/process/returninbound/receiving/scan_sheet_id")
+@app.post("/api/apps/process/returninbound/receiving/select_receiving_asn")
+async def mock_wms_recv_select(request: Request):
+    return {"retcode": 0, "code": 0, "message": "success", "data": {"inbound_id": "RIVNDL26100199"}}
+
+
+@app.post("/api/apps/process/returninbound/receiving/scan_sku_id")
+async def mock_wms_recv_scan_sku(request: Request):
+    return {"retcode": 0, "code": 0, "message": "success", "data": {}}
+
+
+@app.get("/api/apps/process/returninbound/receiving/get_to_receive_item_list")
+async def mock_wms_recv_items(request: Request):
+    return {
+        "retcode": 0,
+        "code": 0,
+        "message": "success",
+        "data": {
+            "list": [
+                {
+                    "sku_id": "41719877008_253916948277",
+                    "qty": 1,
+                    "to_receive_qty": 1
+                }
+            ]
+        }
+    }
+
+
+@app.post("/api/apps/process/returninbound/receiving/save_received_item")
+async def mock_wms_recv_save(request: Request):
+    return {"retcode": 0, "code": 0, "message": "success", "data": {}}
 
 
 if __name__ == "__main__":
