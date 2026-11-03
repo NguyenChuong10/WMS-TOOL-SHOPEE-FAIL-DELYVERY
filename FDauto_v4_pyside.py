@@ -39,6 +39,7 @@ from constants import (
 from sound_service import SoundService
 from api_learner import APILearner
 from wms_api_client import WMSApiClient
+from session_state_manager import SessionStateManager
 
 
 class WorkerSignals(QObject):
@@ -52,6 +53,9 @@ class WorkerSignals(QObject):
     capture_done = Signal(bool)
     wms_finished = Signal()
     arr_finished = Signal()
+    auto_save = Signal()
+    order_lookup_done = Signal(str, str, str, list, str)
+    order_lookup_error = Signal(str, str)
 
 
 class ModernWMSApp(QMainWindow):
@@ -70,6 +74,8 @@ class ModernWMSApp(QMainWindow):
         self.patterns_path = os.path.join(base_dir, "api_patterns.json")
         self.profile_path = os.path.join(base_dir, "wms_chrome_profile")
         self.block_path = os.path.join(base_dir, "sku_block.json")
+        self.state_cache_path = os.path.join(base_dir, "wms_session_cache.json")
+        self.state_mgr = SessionStateManager(self.state_cache_path)
 
         # ── State ──────────────────────────────────────────────────
         self.api_patterns = dict(DEFAULT_PATTERNS)
@@ -108,6 +114,7 @@ class ModernWMSApp(QMainWindow):
         self._load_api_patterns()
         self._load_sku_block()
         self._update_session_badge()
+        self._load_cached_session_state()
 
     def _load_qss(self):
         qss_file = os.path.join(self.base_dir, "style_pyside.qss")
@@ -129,6 +136,9 @@ class ModernWMSApp(QMainWindow):
         self.signals.capture_done.connect(self._on_capture_done)
         self.signals.wms_finished.connect(self._on_wms_finished)
         self.signals.arr_finished.connect(self._on_arr_finished)
+        self.signals.auto_save.connect(self._auto_save_state)
+        self.signals.order_lookup_done.connect(self._on_order_lookup_done)
+        self.signals.order_lookup_error.connect(self._on_order_lookup_error)
 
     # =========================================================================
     # UI BUILDER
@@ -709,6 +719,7 @@ class ModernWMSApp(QMainWindow):
             self.tbl_arr.setCellWidget(idx, 5, btn_del)
 
         self.lbl_arr_summary.setText(f"Đã quét: {len(self.arriving_rows)} đơn")
+        self._auto_save_state()
 
     def _delete_arriving_row(self, tracking: str):
         self.arriving_rows = [r for r in self.arriving_rows if r["tracking"] != tracking]
@@ -722,6 +733,7 @@ class ModernWMSApp(QMainWindow):
             self.arriving_rows.clear()
             self.arriving_scanned.clear()
             self._refresh_arriving_table()
+            self.state_mgr.clear_arriving()
 
     def _export_arriving_excel(self):
         if not self.arriving_rows:
@@ -918,49 +930,69 @@ class ModernWMSApp(QMainWindow):
 
         items = self.expected_data.get(val, [])
 
-        # 3. Nếu chưa có dữ liệu, tự động tra cứu WMS
+        # 3. Nếu chưa có dữ liệu, tự động tra cứu WMS trong background thread (Non-blocking, chống Not Responding)
         has_session = self._has_valid_session()
         if not items and has_session:
-            self._set_qc_alert(f"Đang tra cứu đơn {val} trên WMS Shopee...", "INFO")
-            QApplication.processEvents()
-            try:
-                client = WMSApiClient(self.session_cookies, self.session_csrf, self.api_patterns, selected_wh, is_fake=self.is_fake_mode)
-                asn, task_id, wms_items = client.fetch_order_skus(val)
+            self._set_qc_alert(f"⏳ Đang tra cứu đơn {val} trên WMS Shopee (Chống lag / Not Responding)...", "INFO")
+            # Nạp tạm dòng chờ và lưu ngay trạng thái để bảo vệ dữ liệu
+            self.current_tracking = val
+            self.scanned_trackings.add(val)
+            self._add_qc_row(val, "— Đang tra cứu SKU từ WMS... —", 1, 0, "⏳ Đang kết nối WMS", "")
+            self._refresh_qc_table()
 
-                detected_wh = client.active_wh
-                if asn:
-                    if "RIVNDB" in asn.upper(): detected_wh = "VNDB"
-                    elif "RIVNDL" in asn.upper(): detected_wh = "VNDL"
+            def fetch_worker():
+                try:
+                    client = WMSApiClient(self.session_cookies, self.session_csrf, self.api_patterns, selected_wh, is_fake=self.is_fake_mode)
+                    asn, task_id, wms_items = client.fetch_order_skus(val)
+                    detected_wh = client.active_wh
+                    if asn:
+                        if "RIVNDB" in asn.upper(): detected_wh = "VNDB"
+                        elif "RIVNDL" in asn.upper(): detected_wh = "VNDL"
+                    self.signals.order_lookup_done.emit(val, asn or "", task_id or "", wms_items or [], detected_wh or selected_wh)
+                except Exception as e:
+                    self.signals.order_lookup_error.emit(val, str(e))
 
-                if detected_wh and selected_wh and detected_wh != selected_wh:
-                    client.switch_warehouse(selected_wh)
-                    self._handle_wrong_wh_error(val, detected_wh, selected_wh)
-                    return
+            threading.Thread(target=fetch_worker, daemon=True).start()
+            return
 
-                if asn:
-                    self.tracking_to_asn[val] = asn
-                if task_id:
-                    self.tracking_to_task_id[val] = task_id
-                if wms_items:
-                    items = wms_items
-                    self.expected_data[val] = items
-                    if asn and asn != val:
-                        self.alias_to_tracking[asn] = val
-                        self.alias_to_tracking[asn.upper()] = val
-                    for it in items:
-                        s_code = it.get("sku", "")
-                        for bc in it.get("barcodes", []):
-                            if bc and s_code:
-                                self.upc_map[bc] = s_code
-                                self.upc_map[bc.upper()] = s_code
-                    if detected_wh:
-                        self.tracking_to_wh[val] = detected_wh
-                        if asn: self.tracking_to_wh[asn] = detected_wh
-                    self.session_cookies = dict(client.cookies)
-                    self.session_csrf = client.csrf
-            except Exception as e:
-                print(f"[WMS Lookup Error]: {e}")
+        self._process_scanned_tracking_items(val, items)
 
+    def _on_order_lookup_done(self, val: str, asn: str, task_id: str, wms_items: list, detected_wh: str):
+        # Xóa dòng placeholder tạm
+        self.order_rows = [r for r in self.order_rows if not (r["tracking"] == val and "Đang tra cứu" in r["sku"])]
+
+        selected_wh = (self.cmb_wh.currentText() or "VNDL").strip().upper()
+        if detected_wh and selected_wh and detected_wh != selected_wh:
+            self._handle_wrong_wh_error(val, detected_wh, selected_wh)
+            self._refresh_qc_table()
+            return
+
+        if asn:
+            self.tracking_to_asn[val] = asn
+        if task_id:
+            self.tracking_to_task_id[val] = task_id
+        if wms_items:
+            self.expected_data[val] = wms_items
+            if asn and asn != val:
+                self.alias_to_tracking[asn] = val
+                self.alias_to_tracking[asn.upper()] = val
+            for it in wms_items:
+                s_code = it.get("sku", "")
+                for bc in it.get("barcodes", []):
+                    if bc and s_code:
+                        self.upc_map[bc] = s_code
+                        self.upc_map[bc.upper()] = s_code
+            if detected_wh:
+                self.tracking_to_wh[val] = detected_wh
+                if asn: self.tracking_to_wh[asn] = detected_wh
+
+        self._process_scanned_tracking_items(val, wms_items)
+
+    def _on_order_lookup_error(self, val: str, err: str):
+        self.order_rows = [r for r in self.order_rows if not (r["tracking"] == val and "Đang tra cứu" in r["sku"])]
+        self._process_scanned_tracking_items(val, [])
+
+    def _process_scanned_tracking_items(self, val: str, items: list):
         self.current_tracking = val
         self.scanned_trackings.add(val)
 
@@ -1249,6 +1281,7 @@ class ModernWMSApp(QMainWindow):
             self.tbl_qc.setCellWidget(idx, 7, btn_del)
 
         self.lbl_stat_ord.setText(f"Đơn đã scan: {len(self.scanned_trackings)}")
+        self._auto_save_state()
         self.lbl_stat_sku.setText(f"SKU nhận: {total_recv}")
 
     def _delete_qc_row(self, row_idx: int):
@@ -1262,6 +1295,7 @@ class ModernWMSApp(QMainWindow):
                 if self.current_tracking == trk:
                     self.current_tracking = ""
             self._refresh_qc_table()
+            self.state_mgr.clear_qc()
 
     def _set_current_order_full(self):
         if not self.current_tracking:
@@ -1293,6 +1327,7 @@ class ModernWMSApp(QMainWindow):
             self.error_trackings.clear()
             self.current_tracking = ""
             self._refresh_qc_table()
+            self.state_mgr.clear_qc()
 
     def _upload_file(self):
         path, _ = QFileDialog.getOpenFileName(self, "Chọn File In-Transit", "", "Excel Files (*.xlsx *.xls *.csv)")

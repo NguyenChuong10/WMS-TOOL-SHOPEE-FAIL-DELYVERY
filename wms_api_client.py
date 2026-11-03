@@ -259,14 +259,16 @@ class WMSApiClient:
         elif pat and pat.get("referer"):
             headers["referer"] = pat.get("referer")
 
+        req_timeout = (3.05, float(timeout) if timeout > 3 else 6.0) if isinstance(timeout, (int, float)) else timeout
         try:
             if method == "GET":
-                r = self.sess.get(url, params=payload, headers=headers, timeout=timeout)
+                r = self.sess.get(url, params=payload, headers=headers, timeout=req_timeout)
             else:
-                r = self.sess.post(url, json=payload, headers=headers, timeout=timeout)
+                r = self.sess.post(url, json=payload, headers=headers, timeout=req_timeout)
             return r.json()
         except Exception as e:
-            return {"retcode": -1, "message": str(e)}
+            msg = "Quá thời gian chờ mạng (Timeout)" if "timeout" in str(e).lower() else str(e)
+            return {"retcode": -1, "message": msg}
 
     def _fetch_task_ids_inner(self, tracking: str, log_func=None):
         asn = ""
@@ -1247,19 +1249,3 @@ class WMSApiClient:
             time.sleep(0.2)
 
         return True, "Hoàn tất WMS (100% OK)"
-
-
-def get_client(wh_code: str = "VNDL"):
-    try:
-        from config_utils import load_config, load_patterns, parse_cookie_str
-        cfg = load_config()
-        cookie_str = cfg.get("cookie", "")
-        if not cookie_str:
-            return None
-        cookies = parse_cookie_str(cookie_str)
-        csrf = cookies.get("csrftoken", "")
-        patterns = load_patterns()
-        return WMSApiClient(cookies, csrf, patterns, wh_code or cfg.get("warehouse", "VNDL"))
-    except Exception:
-        return None
-

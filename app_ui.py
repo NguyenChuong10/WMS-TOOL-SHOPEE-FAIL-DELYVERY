@@ -1,3 +1,4 @@
+from session_state_manager import SessionStateManager
 # =============================================================================
 # MAIN APPLICATION UI & SESSION CONTROLLER – Shopee WMS Smart RPA v4
 # =============================================================================
@@ -73,6 +74,11 @@ class ShopeeWMSApp(ArrivingTabMixin, QCTabMixin):
         self._load_saved_config()
         self._load_api_patterns()
         self._update_session_status()
+
+        base_dir = os.path.dirname(os.path.abspath(__file__))
+        self.state_cache_path = os.path.join(base_dir, "wms_session_cache.json")
+        self.state_mgr = SessionStateManager(self.state_cache_path)
+        self._load_cached_session_state()
 
     # =========================================================================
     # TREEVIEW THEME (Phẳng, hiện đại, viền mờ)
@@ -667,3 +673,74 @@ class ShopeeWMSApp(ArrivingTabMixin, QCTabMixin):
         except Exception:
             pass
 
+
+    # ── ZERO DATA LOSS SESSION STATE MANAGEMENT ─────────────
+    def _auto_save_state(self):
+        try:
+            if not hasattr(self, "state_mgr"):
+                return
+            b_states = getattr(self, "_batch_states", [])
+            act_b = getattr(self, "_active_batch", 0)
+            self.state_mgr.save_all(
+                arriving_rows=getattr(self, "arriving_rows", []),
+                arriving_scanned=getattr(self, "arriving_scanned", set()),
+                order_rows=getattr(self, "order_rows", []),
+                scanned_trackings=getattr(self, "scanned_trackings", set()),
+                error_trackings=getattr(self, "error_trackings", set()),
+                tracking_to_asn=getattr(self, "tracking_to_asn", {}),
+                tracking_to_task_id=getattr(self, "tracking_to_task_id", {}),
+                tracking_to_wh=getattr(self, "tracking_to_wh", {}),
+                expected_data=getattr(self, "expected_data", {}),
+                upc_map=getattr(self, "upc_map", {}),
+                alias_to_tracking=getattr(self, "alias_to_tracking", {}),
+                current_tracking=getattr(self, "current_tracking", ""),
+                batch_states=b_states,
+                active_batch=act_b,
+                box_id=getattr(self, "ent_box", None).get().strip() if hasattr(self, "ent_box") else "",
+                wh_code=getattr(self, "cmb_wh", None).get() if hasattr(self, "cmb_wh") else ""
+            )
+        except Exception as e:
+            print(f"[AutoSave Error Tkinter]: {e}")
+
+    def _load_cached_session_state(self):
+        try:
+            if not hasattr(self, "state_mgr"):
+                return
+            cache = self.state_mgr.load_all()
+            if not cache:
+                return
+            arr_rows = cache.get("arriving_rows", [])
+            qc_rows = cache.get("order_rows", [])
+            if not arr_rows and not qc_rows:
+                return
+
+            if arr_rows and hasattr(self, "_render_arriving_table"):
+                self.arriving_rows = arr_rows
+                self.arriving_scanned = cache.get("arriving_scanned", set())
+                self._render_arriving_table()
+
+            if qc_rows and hasattr(self, "_render_qc_table"):
+                self.order_rows = qc_rows
+                self.scanned_trackings = cache.get("scanned_trackings", set())
+                self.error_trackings = cache.get("error_trackings", set())
+                self.current_tracking = cache.get("current_tracking", "")
+                self.tracking_to_asn = cache.get("tracking_to_asn", {})
+                self.tracking_to_task_id = cache.get("tracking_to_task_id", {})
+                self.tracking_to_wh = cache.get("tracking_to_wh", {})
+                self.expected_data = cache.get("expected_data", {})
+                self.upc_map = cache.get("upc_map", {})
+                self.alias_to_tracking = cache.get("alias_to_tracking", {})
+                self._batch_states = cache.get("batch_states", [])
+                self._active_batch = cache.get("active_batch", 0)
+                self._render_qc_table()
+
+            saved_t = cache.get("updated_at", "")
+            msg = f"💾 [BẢO VỆ DỮ LIỆU] Đã khôi phục an toàn {len(arr_rows)} đơn Arrive và {len(qc_rows)} dòng QC từ phiên trước ({saved_t})."
+            if hasattr(self, "_log_arr"):
+                self._log_arr(msg)
+            if hasattr(self, "_log"):
+                self._log(msg)
+            if hasattr(self, "_alert"):
+                self._alert("💾 Đã tự động khôi phục dữ liệu phiên trước (tránh mất mát do Not Responding)!", "SUCCESS")
+        except Exception as e:
+            print(f"[Restore Error Tkinter]: {e}")
