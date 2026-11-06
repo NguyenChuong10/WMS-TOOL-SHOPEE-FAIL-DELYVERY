@@ -84,13 +84,30 @@ def parse_cookie_str(cookie_str: str) -> dict:
 
 
 def load_config() -> dict:
+    cfg = {"cookie": "", "warehouse": "VNDL"}
     if os.path.exists(CONFIG_PATH):
         try:
             with open(CONFIG_PATH, "r", encoding="utf-8") as f:
-                return json.load(f)
+                loaded = json.load(f)
+                if isinstance(loaded, dict):
+                    cfg.update(loaded)
         except Exception:
             pass
-    return {"cookie": "", "warehouse": "VNDL"}
+    # Nếu chưa có cookie trong config.json, nạp từ api_patterns.json (nơi APILearner lưu session)
+    if not cfg.get("cookie") and os.path.exists(PATTERNS_PATH):
+        try:
+            with open(PATTERNS_PATH, "r", encoding="utf-8") as fp:
+                pd = json.load(fp)
+                cookies_dict = pd.get("cookies", {})
+                if isinstance(cookies_dict, dict) and cookies_dict:
+                    cfg["cookie"] = "; ".join(f"{k}={v}" for k, v in cookies_dict.items())
+                if pd.get("wh_code"):
+                    cfg["warehouse"] = pd.get("wh_code")
+                if pd.get("csrf"):
+                    cfg["csrf"] = pd.get("csrf")
+        except Exception:
+            pass
+    return cfg
 
 
 def load_patterns() -> dict:
@@ -135,4 +152,3 @@ def bundle_bookmarklet_js() -> str:
                 pass
             return bundle_path
     return bundle_path
-

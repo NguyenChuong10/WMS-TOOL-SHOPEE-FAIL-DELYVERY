@@ -2,10 +2,14 @@ import os
 import json
 from typing import List, Dict, Any, Optional
 
+import time
+import datetime
+from pathlib import Path
 from config_utils import (
     CURRENT_DIR,
     STATIC_DIR,
     CONFIG_PATH,
+    PATTERNS_PATH,
     SKU_BLOCK_PATH,
     detect_carrier,
     parse_cookie_str,
@@ -13,13 +17,17 @@ from config_utils import (
     load_patterns,
     bundle_bookmarklet_js,
 )
+from api_learner import APILearner, PLAYWRIGHT_OK
 
-from fastapi import FastAPI, Request, HTTPException
+from fastapi import FastAPI, Request, HTTPException, Response
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from wms_api_client import WMSApiClient, get_client
+from wms_api_client import WMSApiClient
+from scanned_history_manager import ScannedHistoryManager
+
+history_mgr = ScannedHistoryManager(CURRENT_DIR)
 from auth_service import (
     BookmarkletLoginRequest,
     BookmarkletTokenRequest,
@@ -40,6 +48,21 @@ bundle_bookmarklet_js()
 # =============================================================================
 # FASTAPI APP & ROUTES
 # =============================================================================
+
+def get_client(wh_code: str = "VNDL") -> Optional[WMSApiClient]:
+    try:
+        cfg = load_config()
+        cookie_str = cfg.get("cookie", "")
+        if not cookie_str:
+            return None
+        cookies = parse_cookie_str(cookie_str)
+        csrf = cookies.get("csrftoken", "")
+        patterns = load_patterns()
+        return WMSApiClient(cookies, csrf, patterns, wh_code or cfg.get("warehouse", "VNDL"))
+    except Exception as e:
+        print(f"[get_client] Không thể khởi tạo WMSApiClient: {e}")
+        return None
+
 app = FastAPI(title="Auto Fail Delivery", docs_url=None, redoc_url=None)
 
 app.add_middleware(
@@ -150,6 +173,22 @@ async def serve_index():
     return HTMLResponse("<h1>Auto Fail Delivery - index.html not found</h1>", status_code=404)
 
 
+@app.get("/hub", response_class=HTMLResponse)
+@app.get("/autofd/hub", response_class=HTMLResponse)
+@app.get("/app", response_class=HTMLResponse)
+async def serve_hub():
+    hub_file = os.path.join(CURRENT_DIR, "hub.html")
+    if os.path.exists(hub_file):
+        with open(hub_file, "r", encoding="utf-8") as f:
+            resp = HTMLResponse(content=f.read())
+            resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate, max-age=0"
+            resp.headers["Pragma"] = "no-cache"
+            resp.headers["Expires"] = "0"
+            return resp
+    # Fallback nếu hub.html chưa tạo xong
+    return await serve_index()
+
+
 @app.get("/landing", response_class=HTMLResponse)
 async def serve_landing():
     landing_file = os.path.join(CURRENT_DIR, "landing.html")
@@ -225,6 +264,135 @@ async def update_session(payload: SessionPayload):
         return JSONResponse({"status": "error", "message": str(e)}, status_code=500)
 
 
+
+# =============================================================================
+# WMS API LEARNER / LIVE CAPTURE MANAGER (PLAYWRIGHT BACKGROUND RUNNER)
+# =============================================================================
+class LearnerManager:
+    def __init__(self):
+        self.learner: Optional[APILearner] = None
+        self.running: bool = False
+        self.logs: list = []
+        self.captured_orders: list = []
+        self.wh_code: str = "VNDL"
+
+    def start(self, wh_code: str = "VNDL"):
+        if not PLAYWRIGHT_OK:
+            return {"status": "error", "message": "Playwright chưa được cài đặt!"}
+        if self.running and self.learner:
+            return {"status": "already_running", "wh_code": self.wh_code}
+
+        self.wh_code = wh_code
+        profile_path = Path(CURRENT_DIR) / "wms_chrome_profile"
+        profile_path.mkdir(parents=True, exist_ok=True)
+        self.learner = APILearner(profile_path)
+        self.learner.captured = {**load_patterns()}
+        self.running = True
+        self.logs.clear()
+        self.captured_orders.clear()
+
+        def on_progress(name):
+            pass
+
+        def on_done(ok):
+            self.running = False
+            self.save_session()
+
+        def on_log(msg):
+            self.logs.append(msg)
+            if len(self.logs) > 300:
+                self.logs.pop(0)
+
+        def on_order_captured(ord_info):
+            self.captured_orders.append(ord_info)
+
+        self.learner.start_capture_thread(
+            wh_code=wh_code,
+            on_progress=on_progress,
+            on_done=on_done,
+            on_log=on_log,
+            on_order_captured=on_order_captured,
+        )
+        return {"status": "started", "wh_code": wh_code}
+
+    def stop(self):
+        if self.learner:
+            self.learner.stop()
+        self.running = False
+        self.save_session()
+        return {"status": "stopped"}
+
+    def save_session(self):
+        if not self.learner:
+            return
+        merged_patterns = {**load_patterns(), **self.learner.captured}
+        cookies_to_save = self.learner.cookies
+        csrf_to_save = self.learner.csrf
+        data = {
+            "patterns": merged_patterns,
+            "cookies": cookies_to_save,
+            "csrf": csrf_to_save,
+            "captured_at": datetime.datetime.now().isoformat(),
+            "captured_at_ts": time.time(),
+            "wh_code": self.wh_code,
+        }
+        try:
+            with open(PATTERNS_PATH, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, indent=2)
+            cfg = load_config()
+            if cookies_to_save:
+                cfg["cookie"] = "; ".join(f"{k}={v}" for k, v in cookies_to_save.items())
+            cfg["warehouse"] = self.wh_code
+            if csrf_to_save:
+                cfg["csrf"] = csrf_to_save
+            with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+                json.dump(cfg, f, ensure_ascii=False, indent=2)
+        except Exception as e:
+            print(f"[LearnerManager] save_session error: {e}")
+
+learner_mgr = LearnerManager()
+
+
+@app.post("/api/learner/start")
+async def api_learner_start(request: Request):
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    wh_code = body.get("wh_code", "VNDL")
+    return learner_mgr.start(wh_code)
+
+
+@app.post("/api/learner/stop")
+async def api_learner_stop():
+    return learner_mgr.stop()
+
+
+@app.get("/api/learner/status")
+async def api_learner_status():
+    pats = list(learner_mgr.learner.captured.keys()) if (learner_mgr.learner and learner_mgr.learner.captured) else list(load_patterns().keys())
+    has_cookies = bool(learner_mgr.learner.cookies) if (learner_mgr.learner and learner_mgr.learner.cookies) else bool(load_config().get("cookie"))
+    csrf = (learner_mgr.learner.csrf if learner_mgr.learner else "") or load_config().get("csrf", "")
+    return {
+        "running": learner_mgr.running,
+        "wh_code": learner_mgr.wh_code,
+        "logs": learner_mgr.logs[-15:],
+        "patterns": pats,
+        "has_cookies": has_cookies,
+        "csrf": csrf,
+        "captured_count": len(learner_mgr.captured_orders)
+    }
+
+
+@app.get("/api/learner/captured_orders")
+async def api_learner_captured_orders(since: int = 0):
+    orders = learner_mgr.captured_orders[since:]
+    return {
+        "orders": orders,
+        "total": len(learner_mgr.captured_orders)
+    }
+
+
 @app.get("/api/sku_block")
 async def get_sku_block():
     if os.path.exists(SKU_BLOCK_PATH):
@@ -235,6 +403,85 @@ async def get_sku_block():
         except Exception:
             pass
     return {"status": "ok", "skus": []}
+
+
+# =============================================================================
+# SCANNED ORDERS HISTORY ROUTES (ĐƠN ĐÃ QUÉT - ZERO DATA LOSS)
+# =============================================================================
+class ScannedRecordPayload(BaseModel):
+    tracking: str
+    batch_num: int = 1
+    wh_code: str = "VNDL"
+    box_id: str = ""
+    skus: List[Dict[str, Any]] = []
+    is_done: bool = False
+    wms_status: str = ""
+    check_status: str = ""
+
+
+class ScannedMarkDonePayload(BaseModel):
+    tracking: str
+    wms_status: str = "WMS Hoàn tất (OK)"
+
+
+class ScannedDeletePayload(BaseModel):
+    tracking: str
+
+
+@app.get("/api/scanned_history")
+@app.get("/autofd/api/scanned_history")
+async def api_get_scanned_history():
+    all_orders = history_mgr.get_all_orders()
+    pending_orders = history_mgr.get_pending_orders()
+    done_orders = history_mgr.get_done_orders()
+    total_skus = sum(int(o.get("total_qty", 0) or 0) for o in all_orders)
+    return {
+        "status": "ok",
+        "total": len(all_orders),
+        "done": len(done_orders),
+        "pending": len(pending_orders),
+        "total_skus": total_skus,
+        "all_orders": all_orders,
+        "pending_orders": pending_orders,
+        "done_orders": done_orders,
+    }
+
+
+@app.post("/api/scanned_history/record")
+@app.post("/autofd/api/scanned_history/record")
+async def api_record_scanned_order(payload: ScannedRecordPayload):
+    history_mgr.record_order(
+        tracking=payload.tracking,
+        batch_num=payload.batch_num,
+        wh_code=payload.wh_code,
+        box_id=payload.box_id,
+        skus=payload.skus,
+        is_done=payload.is_done,
+        wms_status=payload.wms_status,
+        check_status=payload.check_status,
+    )
+    return {"status": "ok"}
+
+
+@app.post("/api/scanned_history/mark_done")
+@app.post("/autofd/api/scanned_history/mark_done")
+async def api_mark_done_scanned_order(payload: ScannedMarkDonePayload):
+    history_mgr.mark_order_done(payload.tracking, wms_status=payload.wms_status)
+    return {"status": "ok"}
+
+
+@app.post("/api/scanned_history/delete")
+@app.post("/autofd/api/scanned_history/delete")
+async def api_delete_scanned_order(payload: ScannedDeletePayload):
+    ok = history_mgr.delete_order(payload.tracking)
+    return {"status": "ok", "deleted": ok}
+
+
+@app.post("/api/scanned_history/clear")
+@app.post("/autofd/api/scanned_history/clear")
+async def api_clear_scanned_history():
+    history_mgr.clear_all()
+    return {"status": "ok"}
 
 
 class SkuBlockPayload(BaseModel):
@@ -377,6 +624,20 @@ async def run_qc_receive_single(payload: QcReceiveSinglePayload):
 @app.get("/api/fetch_order_skus")
 async def api_fetch_order_skus(tracking: str, wh_code: str = "VNDL"):
     client = get_client(wh_code)
+    if client and load_config().get("cookie"):
+        try:
+            asn, task_id, items = client.fetch_order_skus(tracking.strip())
+            if items:
+                return {
+                    "status": "ok",
+                    "tracking": tracking.strip(),
+                    "asn": asn,
+                    "task_id": task_id,
+                    "detected_wh": client.active_wh,
+                    "items": items,
+                }
+        except Exception as e:
+            print(f"[api_fetch_order_skus] Error calling client: {e}")
     if not client:
         clean_trk = tracking.strip()
         wh = wh_code.strip().upper()
@@ -411,17 +672,73 @@ async def api_fetch_order_skus(tracking: str, wh_code: str = "VNDL"):
     }
 
 
+
+# =============================================================================
+# WMS API TRANSPARENT PROXY & MOCK FALLBACK (CHUẨN 100% DESKTOP APP)
+# =============================================================================
+async def forward_to_real_wms(request: Request, endpoint_path: str):
+    """
+    Tự động chuyển tiếp request trực tiếp lên Shopee WMS nếu có session cookie sống
+    (được đồng bộ từ APILearner Chrome hoặc config.json).
+    Đảm bảo 100% tính năng và kết quả API đồng nhất với bản Desktop.
+    """
+    cfg = load_config()
+    cookie_str = cfg.get("cookie", "")
+    if not cookie_str and learner_mgr.learner and learner_mgr.learner.cookies:
+        cookie_str = "; ".join(f"{k}={v}" for k, v in learner_mgr.learner.cookies.items())
+
+    if not cookie_str:
+        return None
+
+    cookies = parse_cookie_str(cookie_str)
+    csrf = cookies.get("csrftoken", "") or cfg.get("csrf", "") or (learner_mgr.learner.csrf if learner_mgr.learner else "")
+
+    target_url = f"https://wms.ssc.shopee.vn{endpoint_path}"
+    if request.url.query:
+        target_url += f"?{request.url.query}"
+
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+        "Accept": "application/json, text/plain, */*",
+        "Origin": "https://wms.ssc.shopee.vn",
+        "Referer": "https://wms.ssc.shopee.vn/v2/returninbound/qc",
+    }
+    if csrf:
+        headers["x-csrftoken"] = csrf
+
+    req_body = None
+    if request.method in ("POST", "PUT", "PATCH"):
+        req_body = await request.body()
+        ct = request.headers.get("content-type")
+        if ct:
+            headers["Content-Type"] = ct
+
+    import requests
+    s = requests.Session()
+    s.cookies.update(cookies)
+    try:
+        resp = s.request(request.method, target_url, headers=headers, data=req_body, timeout=16)
+        if resp.status_code == 200:
+            return Response(content=resp.content, status_code=resp.status_code, media_type=resp.headers.get("content-type", "application/json"))
+    except Exception as e:
+        print(f"[forward_to_real_wms] Exception calling {target_url}: {e}")
+    return None
+
 # =============================================================================
 # SHOPEE WMS MOCK PROCESS ENDPOINTS FOR LOCAL TEST & STANDALONE SIMULATION
 # =============================================================================
 @app.post("/api/v2/apps/system/user/set_user_setting")
 @app.post("/api/apps/system/user/set_user_setting")
 async def mock_wms_set_user_setting(request: Request):
+    real_res = await forward_to_real_wms(request, request.url.path)
+    if real_res: return real_res
     return {"code": 0, "retcode": 0, "message": "success"}
 
 
 @app.post("/api/apps/process/returninbound/arrival/scan_sheet_id")
 async def mock_wms_arrival_scan(request: Request):
+    real_res = await forward_to_real_wms(request, request.url.path)
+    if real_res: return real_res
     try:
         body = await request.json()
     except Exception:
@@ -448,12 +765,16 @@ async def mock_wms_arrival_scan(request: Request):
 
 @app.post("/api/apps/process/returninbound/arrival/create_accept_reject_arrival")
 async def mock_wms_arrival_accept(request: Request):
+    real_res = await forward_to_real_wms(request, request.url.path)
+    if real_res: return real_res
     return {"retcode": 0, "code": 0, "message": "success", "data": {"status": 1}}
 
 
 @app.get("/api/apps/process/returninbound/riqc/scan_sheet_id")
 @app.post("/api/apps/process/returninbound/riqc/scan_sheet_id")
 async def mock_wms_riqc_scan(request: Request):
+    real_res = await forward_to_real_wms(request, request.url.path)
+    if real_res: return real_res
     return {
         "retcode": 0,
         "code": 0,
@@ -477,6 +798,8 @@ async def mock_wms_riqc_scan(request: Request):
 
 @app.get("/api/apps/process/returninbound/riasn/search_asn_detail")
 async def mock_wms_riasn_detail(request: Request):
+    real_res = await forward_to_real_wms(request, request.url.path)
+    if real_res: return real_res
     inbound_id = request.query_params.get("inbound_id", "RIVNDL26100199")
     return {
         "retcode": 0,
@@ -492,6 +815,8 @@ async def mock_wms_riasn_detail(request: Request):
 
 @app.get("/api/apps/process/returninbound/riqc/search_asn")
 async def mock_wms_riqc_search_asn(request: Request):
+    real_res = await forward_to_real_wms(request, request.url.path)
+    if real_res: return real_res
     return {
         "retcode": 0,
         "code": 0,
@@ -505,6 +830,8 @@ async def mock_wms_riqc_search_asn(request: Request):
 
 @app.get("/api/apps/process/returninbound/riqc/get_qc_work_list")
 async def mock_wms_riqc_work_list(request: Request):
+    real_res = await forward_to_real_wms(request, request.url.path)
+    if real_res: return real_res
     return {
         "retcode": 0,
         "code": 0,
@@ -526,6 +853,8 @@ async def mock_wms_riqc_work_list(request: Request):
 
 @app.get("/api/apps/process/returninbound/riqc/get_working_list_summary")
 async def mock_wms_riqc_working_summary(request: Request):
+    real_res = await forward_to_real_wms(request, request.url.path)
+    if real_res: return real_res
     return {
         "retcode": 0,
         "code": 0,
@@ -546,11 +875,15 @@ async def mock_wms_riqc_working_summary(request: Request):
 @app.get("/api/apps/process/returninbound/riqc/scan_sku_id")
 @app.post("/api/apps/process/returninbound/riqc/scan_sku_id")
 async def mock_wms_riqc_scan_sku(request: Request):
+    real_res = await forward_to_real_wms(request, request.url.path)
+    if real_res: return real_res
     return {"retcode": 0, "code": 0, "message": "success", "data": {"matched": True}}
 
 
 @app.get("/api/apps/process/returninbound/riqc/get_qc_sku_info")
 async def mock_wms_riqc_sku_info(request: Request):
+    real_res = await forward_to_real_wms(request, request.url.path)
+    if real_res: return real_res
     return {
         "retcode": 0,
         "code": 0,
@@ -569,22 +902,30 @@ async def mock_wms_riqc_sku_info(request: Request):
 @app.post("/api/apps/process/returninbound/riqc/complete_qc_task")
 @app.post("/api/apps/process/returninbound/riqc/confirm_auto_judge")
 async def mock_wms_riqc_actions(request: Request):
+    real_res = await forward_to_real_wms(request, request.url.path)
+    if real_res: return real_res
     return {"retcode": 0, "code": 0, "message": "success", "data": {}}
 
 
 @app.post("/api/apps/process/returninbound/judge/scan_sheet_id")
 async def mock_wms_judge_scan(request: Request):
+    real_res = await forward_to_real_wms(request, request.url.path)
+    if real_res: return real_res
     return {"retcode": 0, "code": 0, "message": "success", "data": {"inbound_id": "RIVNDL26100199"}}
 
 
 @app.get("/api/apps/process/returninbound/judge/check_is_all_judged")
 async def mock_wms_judge_all_judged(request: Request):
+    real_res = await forward_to_real_wms(request, request.url.path)
+    if real_res: return real_res
     return {"retcode": 0, "code": 0, "message": "success", "data": {"is_all_judged": 1}}
 
 
 @app.get("/api/apps/process/returninbound/judge/get_working_list")
 @app.get("/api/apps/process/returninbound/judge/search_sku_checked_list")
 async def mock_wms_judge_lists(request: Request):
+    real_res = await forward_to_real_wms(request, request.url.path)
+    if real_res: return real_res
     return {"retcode": 0, "code": 0, "message": "success", "data": {"list": []}}
 
 
@@ -592,27 +933,37 @@ async def mock_wms_judge_lists(request: Request):
 @app.post("/api/apps/process/returninbound/judge/next_item_judge")
 @app.post("/api/apps/process/returninbound/judge/confirm_judge")
 async def mock_wms_judge_confirm(request: Request):
+    real_res = await forward_to_real_wms(request, request.url.path)
+    if real_res: return real_res
     return {"retcode": 0, "code": 0, "message": "success", "data": {}}
 
 
 @app.post("/api/apps/process/returninbound/receiving/scan_device_id")
 async def mock_wms_recv_device(request: Request):
+    real_res = await forward_to_real_wms(request, request.url.path)
+    if real_res: return real_res
     return {"retcode": 0, "code": 0, "message": "success", "data": {"device_id": "rib00123"}}
 
 
 @app.post("/api/apps/process/returninbound/receiving/scan_sheet_id")
 @app.post("/api/apps/process/returninbound/receiving/select_receiving_asn")
 async def mock_wms_recv_select(request: Request):
+    real_res = await forward_to_real_wms(request, request.url.path)
+    if real_res: return real_res
     return {"retcode": 0, "code": 0, "message": "success", "data": {"inbound_id": "RIVNDL26100199"}}
 
 
 @app.post("/api/apps/process/returninbound/receiving/scan_sku_id")
 async def mock_wms_recv_scan_sku(request: Request):
+    real_res = await forward_to_real_wms(request, request.url.path)
+    if real_res: return real_res
     return {"retcode": 0, "code": 0, "message": "success", "data": {}}
 
 
 @app.get("/api/apps/process/returninbound/receiving/get_to_receive_item_list")
 async def mock_wms_recv_items(request: Request):
+    real_res = await forward_to_real_wms(request, request.url.path)
+    if real_res: return real_res
     return {
         "retcode": 0,
         "code": 0,
@@ -631,6 +982,8 @@ async def mock_wms_recv_items(request: Request):
 
 @app.post("/api/apps/process/returninbound/receiving/save_received_item")
 async def mock_wms_recv_save(request: Request):
+    real_res = await forward_to_real_wms(request, request.url.path)
+    if real_res: return real_res
     return {"retcode": 0, "code": 0, "message": "success", "data": {}}
 
 

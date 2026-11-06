@@ -8,3 +8,4 @@ __pycache__/
 wms_chrome_profile/
 python-portable/
 config.json
+scanned_orders_history.json

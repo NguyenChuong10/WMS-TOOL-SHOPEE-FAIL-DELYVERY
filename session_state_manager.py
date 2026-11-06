@@ -187,3 +187,4 @@ class SessionStateManager:
                     os.remove(self.temp_file)
             except Exception:
                 pass
+

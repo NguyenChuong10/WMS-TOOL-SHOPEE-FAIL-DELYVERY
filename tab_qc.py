@@ -16,6 +16,9 @@ import customtkinter as ctk
 from constants import PANDAS_OK, pd
 from sound_service import SoundService
 from wms_api_client import WMSApiClient
+from warehouse_coordinator import WarehouseCoordinator
+from scanned_history_manager import ScannedHistoryManager
+from scanned_history_dialog import ScannedOrdersHistoryDialog
 
 
 class QCTabMixin:
@@ -23,6 +26,11 @@ class QCTabMixin:
     # TAB 2: QC → JUDGE → RECEIVE (CustomTkinter UI)
     # ─────────────────────────────────────────────────────────────
     def _build_qc_tab(self, parent):
+        if not hasattr(self, 'history_mgr') or self.history_mgr is None:
+            self.history_mgr = ScannedHistoryManager(getattr(self, 'base_dir', None))
+        if not hasattr(self, 'coordinator') or self.coordinator is None:
+            self.coordinator = WarehouseCoordinator()
+            self.coordinator.on_queue_ready_callback = lambda b_id, wh, box: self.root.after(0, lambda: self._on_tabqc_queue_ready(b_id, wh, box))
         parent.columnconfigure(0, weight=1)
         parent.rowconfigure(0, weight=0)
         parent.rowconfigure(1, weight=0)
@@ -32,112 +40,121 @@ class QCTabMixin:
         if not hasattr(self, "alias_to_tracking"):
             self.alias_to_tracking: dict = {}
 
-        # ── Frame tổng (top): Bên trái Config + Giữa Ảnh Preview + Bên phải SKU Block ─
+        # ── Frame tổng (top): Bên trái Config + Giữa Ảnh Preview TO RÕ + Bên phải SKU Block ─
         frm_top = ctk.CTkFrame(parent, fg_color="transparent")
         frm_top.grid(row=0, column=0, sticky="ew", pady=(0, 6))
         frm_top.columnconfigure(0, weight=1)
         frm_top.columnconfigure(1, weight=0)
         frm_top.columnconfigure(2, weight=0)
 
-        # ── Frame config bên trái ─────────────────────────────────
+        # ── Frame config bên trái (Gọn gàng, dồn nút sang trái để nhường không gian cho Ảnh Sản Phẩm) ──
         card_cfg = ctk.CTkFrame(frm_top, corner_radius=10, fg_color="#ffffff", border_width=1, border_color="#e2e8f0")
         card_cfg.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
         card_cfg.columnconfigure(3, weight=1)
 
-        # Row 0: Box ID & Bắn mã QC
+        # Row 0: Box ID & Nút Khóa rổ & Bắn mã QC
         ctk.CTkLabel(card_cfg, text="Mã Box ID:", font=("Segoe UI", 11, "bold"), text_color="#1e293b").grid(
-            row=0, column=0, sticky="w", padx=(14, 4), pady=(12, 6))
-        self.ent_box = ctk.CTkEntry(card_cfg, font=("Arial", 11, "bold"), width=120, height=36, corner_radius=6)
-        self.ent_box.grid(row=0, column=1, sticky="w", padx=(0, 14), pady=(12, 6))
+            row=0, column=0, sticky="w", padx=(12, 4), pady=(10, 5))
+
+        frm_box_wrapper = ctk.CTkFrame(card_cfg, fg_color="transparent")
+        frm_box_wrapper.grid(row=0, column=1, sticky="w", padx=(0, 10), pady=(10, 5))
+
+        self.ent_box = ctk.CTkEntry(frm_box_wrapper, font=("Arial", 11, "bold"), width=105, height=35, corner_radius=6)
+        self.ent_box.pack(side="left", padx=(0, 4))
+
+        self.btn_lock_box = ctk.CTkButton(
+            frm_box_wrapper, text="🔓 Khóa", width=66, height=35, corner_radius=6,
+            fg_color="#f1f5f9", hover_color="#e2e8f0", text_color="#334155",
+            font=("Segoe UI", 10, "bold"), command=self._toggle_lock_box
+        )
+        self.btn_lock_box.pack(side="left")
 
         ctk.CTkLabel(card_cfg, text="⌕  BẮN MÃ QC TẠI ĐÂY:", font=("Segoe UI", 11, "bold"), text_color="#1e293b").grid(
-            row=0, column=2, sticky="w", padx=(0, 6), pady=(12, 6))
-        self.ent_scan = ctk.CTkEntry(card_cfg, font=("Arial", 14, "bold"), height=36, corner_radius=6,
+            row=0, column=2, sticky="w", padx=(0, 6), pady=(10, 5))
+        self.ent_scan = ctk.CTkEntry(card_cfg, font=("Arial", 14, "bold"), height=35, corner_radius=6,
                                      border_width=1, border_color="#3b82f6")
-        self.ent_scan.grid(row=0, column=3, sticky="ew", padx=(0, 14), pady=(12, 6))
+        self.ent_scan.grid(row=0, column=3, sticky="ew", padx=(0, 12), pady=(10, 5))
         self.ent_scan.bind("<Return>", self._on_scan)
 
-        # Row 1: Buttons Tải File / Xóa data & Switch Auto QC
+        # Row 1: Buttons Tải File / Xóa data & Switch Auto QC (Căn trái gọn gàng)
         frm_btns2 = ctk.CTkFrame(card_cfg, fg_color="transparent")
-        frm_btns2.grid(row=1, column=0, columnspan=4, sticky="ew", padx=14, pady=4)
+        frm_btns2.grid(row=1, column=0, columnspan=4, sticky="ew", padx=12, pady=3)
 
         self.btn_web_sync = ctk.CTkButton(frm_btns2, text="🌐  MỞ WEB QC & BẮT ĐƠN (SYNC)",
-                                          command=self._start_capture, width=230, height=34,
+                                          command=self._start_capture, width=215, height=34,
                                           fg_color="#8b5cf6", hover_color="#7c3aed",
-                                          font=("Segoe UI", 11, "bold"), corner_radius=6)
-        self.btn_web_sync.pack(side="left", padx=(0, 6))
+                                          font=("Segoe UI", 10, "bold"), corner_radius=6)
+        self.btn_web_sync.pack(side="left", padx=(0, 5))
 
-        self.btn_load = ctk.CTkButton(frm_btns2, text="↑  TẢI FILE IN-TRANSIT (TÙY CHỌN)",
-                                      command=self._upload_file, width=210, height=34,
+        self.btn_load = ctk.CTkButton(frm_btns2, text="↑  TẢI FILE IN-TRANSIT",
+                                      command=self._upload_file, width=165, height=34,
                                       fg_color="#0284c7", hover_color="#0369a1",
-                                      font=("Segoe UI", 11, "bold"), corner_radius=6)
-        self.btn_load.pack(side="left", padx=4)
+                                      font=("Segoe UI", 10, "bold"), corner_radius=6)
+        self.btn_load.pack(side="left", padx=3)
 
         self.btn_clear_data = ctk.CTkButton(frm_btns2, text="✕  XÓA DATA",
-                                            command=self._clear_data, width=110, height=34,
+                                            command=self._clear_data, width=98, height=34,
                                             fg_color="#ef4444", hover_color="#dc2626",
-                                            font=("Segoe UI", 11, "bold"), corner_radius=6)
-        self.btn_clear_data.pack(side="left", padx=4)
+                                            font=("Segoe UI", 10, "bold"), corner_radius=6)
+        self.btn_clear_data.pack(side="left", padx=3)
 
-        self.lbl_load = ctk.CTkLabel(frm_btns2, text="Chế độ: Quét Vận Đơn → Quét kiểm từng SKU",
-                                     font=("Segoe UI", 10), text_color="#059669")
-        self.lbl_load.pack(side="left", padx=10)
+        self.btn_history = ctk.CTkButton(
+            frm_btns2, text="📋  ĐƠN ĐÃ QUÉT",
+            command=self._show_scanned_history_modal, width=148, height=34,
+            fg_color="#0f766e", hover_color="#115e59", text_color="#ffffff",
+            font=("Segoe UI", 10, "bold"), corner_radius=6)
+        self.btn_history.pack(side="left", padx=3)
 
         self.sw_auto_qty = ctk.CTkSwitch(
             frm_btns2,
-            text="⚡ Tự động nhận đủ SL khi quét hộp (Bỏ qua quét SKU)",
+            text="⚡ Tự động nhận đủ SL (Bỏ qua quét SKU)",
             font=("Segoe UI", 10, "bold"),
-            text_color="#475569",
+            text_color="#334155",
             progress_color="#10b981",
             command=self._on_toggle_auto_qty
         )
         # Mặc định TẮT để khi quét mã vận đơn của hộp sẽ hiện danh sách SKU + Số lượng (Receive=0) chờ quét kiểm từng SKU
         self.sw_auto_qty.deselect()
-        self.sw_auto_qty.pack(side="right", padx=(10, 0))
+        self.sw_auto_qty.pack(side="left", padx=(8, 0))
 
-        # Row 2: Run WMS & Dừng & Nhận đủ đơn này
-        frm_run = ctk.CTkFrame(card_cfg, fg_color="transparent")
-        frm_run.grid(row=2, column=0, columnspan=4, sticky="ew", padx=14, pady=4)
+        # Row 2: Header Nhật Ký WMS + Nhãn trạng thái chế độ quét
+        frm_log_hdr = ctk.CTkFrame(card_cfg, fg_color="transparent")
+        frm_log_hdr.grid(row=2, column=0, columnspan=4, sticky="ew", padx=12, pady=(4, 0))
 
-        self.btn_wms = ctk.CTkButton(frm_run, text="▶  RUN WMS (QC→RECEIVE)",
-                                     command=self._start_wms_thread, width=240, height=36,
-                                     fg_color="#2563eb", hover_color="#1d4ed8",
-                                     font=("Segoe UI", 11, "bold"), corner_radius=6)
-        self.btn_wms.pack(side="right")
+        ctk.CTkLabel(frm_log_hdr, text="NHẬT KÝ WMS", font=("Segoe UI", 9, "bold"),
+                     text_color="#64748b").pack(side="left")
 
-        self.btn_stop = ctk.CTkButton(frm_run, text="■  DỪNG",
-                                      command=self._stop_wms, width=110, height=36,
-                                      fg_color="#94a3b8", hover_color="#64748b",
-                                      font=("Segoe UI", 11, "bold"), corner_radius=6,
-                                      state="disabled")
-        self.btn_stop.pack(side="right", padx=(0, 6))
+        self.lbl_load = ctk.CTkLabel(frm_log_hdr, text="Chế độ: Quét Vận Đơn → Quét kiểm từng SKU",
+                                     font=("Segoe UI", 10, "bold"), text_color="#059669")
+        self.lbl_load.pack(side="right")
 
-        self.btn_fill_curr = ctk.CTkButton(
-            frm_run, text="✓  NHẬN ĐỦ ĐƠN NÀY",
-            command=self._set_current_order_full, width=170, height=36,
-            fg_color="#10b981", hover_color="#059669",
-            font=("Segoe UI", 11, "bold"), corner_radius=6)
-        self.btn_fill_curr.pack(side="right", padx=(0, 6))
-
-        # Row 3: WMS Log
-        ctk.CTkLabel(card_cfg, text="NHẬT KÝ WMS", font=("Segoe UI", 9, "bold"),
-                     text_color="#64748b").grid(row=3, column=0, columnspan=4, sticky="w", padx=14, pady=(4, 0))
-
-        self.txt_wms_log = ctk.CTkTextbox(card_cfg, height=65, corner_radius=6,
+        self.txt_wms_log = ctk.CTkTextbox(card_cfg, height=78, corner_radius=6,
                                           font=("Consolas", 10), fg_color="#0f172a", text_color="#34d399")
-        self.txt_wms_log.grid(row=4, column=0, columnspan=4, sticky="ew", padx=14, pady=(2, 12))
+        self.txt_wms_log.grid(row=3, column=0, columnspan=4, sticky="ew", padx=12, pady=(2, 10))
 
-        # ── Frame Xem Trước Ảnh SKU (Giữa) ────────────────────────
-        card_img = ctk.CTkFrame(frm_top, corner_radius=10, fg_color="#ffffff", border_width=1, border_color="#e2e8f0", width=180)
+        # ── Frame Xem Trước Ảnh SKU (Giữa - Mở rộng TO & RÕ RÀNG 300px) ────────
+        card_img = ctk.CTkFrame(frm_top, corner_radius=10, fg_color="#ffffff", border_width=1, border_color="#cbd5e1", width=300)
         card_img.grid(row=0, column=1, sticky="nsew", padx=(0, 8))
         card_img.pack_propagate(False)
 
-        ctk.CTkLabel(card_img, text="🖼 ẢNH SẢN PHẨM", font=("Segoe UI", 10, "bold"), text_color="#1e293b").pack(anchor="w", padx=10, pady=(6, 2))
-        self.lbl_sku_img = ctk.CTkLabel(card_img, text="Chưa có ảnh\n(Quét đơn để tải)", font=("Segoe UI", 9), text_color="#94a3b8")
-        self.lbl_sku_img.pack(fill="both", expand=True, padx=6, pady=(0, 6))
+        frm_img_hdr = ctk.CTkFrame(card_img, fg_color="transparent")
+        frm_img_hdr.pack(fill="x", padx=10, pady=(6, 2))
+        ctk.CTkLabel(frm_img_hdr, text="🖼 ẢNH SẢN PHẨM", font=("Segoe UI", 11, "bold"), text_color="#1e293b").pack(side="left")
+        ctk.CTkLabel(frm_img_hdr, text="(Click để phóng to)", font=("Segoe UI", 9), text_color="#64748b").pack(side="right")
+
+        self.lbl_sku_img = ctk.CTkLabel(
+            card_img,
+            text="Chưa có ảnh sản phẩm\n(Quét đơn để hiển thị ảnh lớn)",
+            font=("Segoe UI", 10),
+            text_color="#94a3b8",
+            fg_color="#f8fafc",
+            corner_radius=8
+        )
+        self.lbl_sku_img.pack(fill="both", expand=True, padx=8, pady=(0, 8))
+        self.lbl_sku_img.bind("<Button-1>", lambda e: self._open_large_sku_image())
 
         # ── Frame SKU Block bên phải ──────────────────────────────
-        card_block = ctk.CTkFrame(frm_top, corner_radius=10, fg_color="#ffffff", border_width=1, border_color="#e2e8f0", width=220)
+        card_block = ctk.CTkFrame(frm_top, corner_radius=10, fg_color="#ffffff", border_width=1, border_color="#e2e8f0", width=210)
         card_block.grid(row=0, column=2, sticky="nsew")
 
         ctk.CTkLabel(card_block, text="⊘ SKU BLOCK (CHẶN)", font=("Segoe UI", 11, "bold"), text_color="#1e293b").pack(anchor="w", padx=12, pady=(10, 2))
@@ -203,9 +220,9 @@ class QCTabMixin:
         self._plus_tab_frame = ttk.Frame(self.batch_notebook)
         self.batch_notebook.add(self._plus_tab_frame, text="  + Lô Mới  ")
 
-        # ── Bottom Status Bar ────────────────────────────────────
+        # ── Bottom Status Bar & Action Buttons (Nhận đủ / Dừng / Run WMS / Xuất Báo Cáo) ──
         frm_bot = ctk.CTkFrame(parent, fg_color="transparent")
-        frm_bot.grid(row=3, column=0, sticky="ew")
+        frm_bot.grid(row=3, column=0, sticky="ew", pady=(2, 0))
 
         self.lbl_stat_ord = ctk.CTkLabel(frm_bot, text="Đơn đã scan: 0",
                                         font=("Segoe UI", 11, "bold"), text_color="#2563eb")
@@ -220,17 +237,43 @@ class QCTabMixin:
         self.lbl_stat_data.pack(side="left", padx=14)
 
         btn_exp = ctk.CTkButton(frm_bot, text="↓  XUẤT BÁO CÁO (EXCEL)",
-                                command=self._export_excel, width=190, height=34,
+                                command=self._export_excel, width=190, height=36,
                                 fg_color="#0284c7", hover_color="#0369a1",
                                 font=("Segoe UI", 11, "bold"), corner_radius=6)
-        btn_exp.pack(side="right", padx=4)
+        btn_exp.pack(side="right", padx=(4, 0))
+
+        self.btn_wms = ctk.CTkButton(
+            frm_bot, text="▶  RUN WMS (QC→RECEIVE)",
+            command=self._start_wms_thread, width=220, height=36,
+            fg_color="#2563eb", hover_color="#1d4ed8",
+            font=("Segoe UI", 11, "bold"), corner_radius=6)
+        self.btn_wms.pack(side="right", padx=4)
+
+        self.btn_stop = ctk.CTkButton(
+            frm_bot, text="■  DỪNG",
+            command=self._stop_wms, width=100, height=36,
+            fg_color="#94a3b8", hover_color="#64748b",
+            font=("Segoe UI", 11, "bold"), corner_radius=6,
+            state="disabled")
+        self.btn_stop.pack(side="right", padx=4)
+
+        self.btn_fill_curr = ctk.CTkButton(
+            frm_bot, text="✓  NHẬN ĐỦ ĐƠN NÀY",
+            command=self._set_current_order_full, width=170, height=36,
+            fg_color="#10b981", hover_color="#059669",
+            font=("Segoe UI", 11, "bold"), corner_radius=6)
+        self.btn_fill_curr.pack(side="right", padx=4)
 
     def _load_sku_image_async(self, img_url: str):
-        """Tải ảnh sản phẩm trong background thread và hiển thị lên khung preview."""
+        """Tải ảnh sản phẩm trong background thread và hiển thị TO RÕ lên khung preview."""
         if not hasattr(self, "lbl_sku_img") or not img_url:
             return
         if not hasattr(self, "_img_cache"):
             self._img_cache = {}
+        if not hasattr(self, "_pil_img_cache"):
+            self._pil_img_cache = {}
+
+        self._current_img_url = img_url
 
         if img_url in self._img_cache:
             try:
@@ -246,8 +289,10 @@ class QCTabMixin:
                 from PIL import Image
                 resp = requests.get(img_url, timeout=5)
                 if resp.status_code == 200:
-                    pil_img = Image.open(io.BytesIO(resp.content)).convert("RGB")
-                    pil_img.thumbnail((160, 160))
+                    full_pil = Image.open(io.BytesIO(resp.content)).convert("RGB")
+                    self._pil_img_cache[img_url] = full_pil.copy()
+                    pil_img = full_pil.copy()
+                    pil_img.thumbnail((256, 215), Image.Resampling.LANCZOS)
                     ctk_img = ctk.CTkImage(light_image=pil_img, dark_image=pil_img, size=pil_img.size)
                     self._img_cache[img_url] = ctk_img
                     self.root.after(0, lambda: self.lbl_sku_img.configure(image=ctk_img, text=""))
@@ -255,6 +300,31 @@ class QCTabMixin:
                 pass
 
         threading.Thread(target=_worker, daemon=True).start()
+
+    def _open_large_sku_image(self):
+        """Mở cửa sổ phóng to ảnh sản phẩm (600x600) khi người dùng click vào khung ảnh."""
+        img_url = getattr(self, "_current_img_url", "")
+        pil_cache = getattr(self, "_pil_img_cache", {})
+        if not img_url or img_url not in pil_cache:
+            return
+        try:
+            from PIL import Image
+            top = ctk.CTkToplevel(self.root)
+            top.title("🔍 Phóng To Ảnh Sản Phẩm (SKU Preview)")
+            top.geometry("620x640")
+            top.lift()
+            top.attributes("-topmost", True)
+            top.after(300, lambda: top.attributes("-topmost", False))
+            top.focus_force()
+
+            big_pil = pil_cache[img_url].copy()
+            big_pil.thumbnail((580, 580), Image.Resampling.LANCZOS)
+            big_ctk = ctk.CTkImage(light_image=big_pil, dark_image=big_pil, size=big_pil.size)
+            lbl = ctk.CTkLabel(top, image=big_ctk, text="")
+            lbl.image = big_ctk
+            lbl.pack(fill="both", expand=True, padx=12, pady=12)
+        except Exception:
+            pass
 
     # =========================================================================
     # TAB 2: SKU BLOCK LIST
@@ -327,6 +397,7 @@ class QCTabMixin:
         self.error_trackings.discard(tracking)
         self._refresh_table()
         self._alert(f"✓ Đã nhận đủ toàn bộ ({count} SKU) cho đơn {tracking}!", "SUCCESS")
+        self._sync_order_to_history(tracking)
         SoundService.beep_success()
 
     def _set_item_full(self, iid: str):
@@ -1018,8 +1089,10 @@ class QCTabMixin:
             SoundService.speak("Không có data")
             SoundService.beep_error()
 
+        self._sync_order_to_history(val)
         self._refresh_table()
 
+        self._sync_order_to_history(self.current_tracking)
         if last_iid:
             try:
                 self.tree.see(last_iid)
@@ -1097,7 +1170,7 @@ class QCTabMixin:
                         self.upc_map[val_clean] = real_sku
                         self.upc_map[val_clean.upper()] = real_sku
                         # Xóa bỏ dòng lỗi sai món 'Lỗi/SKU lạ' trước đó của mã này nếu người dùng đã quét trước đó
-                        self.order_rows = [
+                        self.order_rows[:] = [
                             r for r in self.order_rows
                             if not (r["tracking"] == self.current_tracking and r["sku"] == val_clean and "Lỗi" in r["check"])
                         ]
@@ -1212,6 +1285,7 @@ class QCTabMixin:
                     pass
             return
 
+        self._sync_order_to_history(self.current_tracking)
         if last_iid:
             try:
                 self.tree.see(last_iid)
@@ -1257,48 +1331,52 @@ class QCTabMixin:
     # =========================================================================
     # TAB 2: TABLE & BATCH LOGIC
     # =========================================================================
-    def _refresh_table(self):
-        for item in self.tree.get_children():
-            self.tree.delete(item)
+    def _refresh_batch_table(self, batch_idx: int):
+        if not hasattr(self, "_batch_states") or not self._batch_states:
+            return
+        if batch_idx < 0 or batch_idx >= len(self._batch_states):
+            return
+        state = self._batch_states[batch_idx]
+        if batch_idx == self._active_batch:
+            state["order_rows"] = self.order_rows
+            state["scanned_trackings"] = self.scanned_trackings
+            state["error_trackings"] = self.error_trackings
+            state["current_tracking"] = self.current_tracking
+        tree = state.get("tree")
+        rows = state.get("order_rows", [])
+        if not tree:
+            return
+
+        for item in tree.get_children():
+            tree.delete(item)
 
         total_recv = 0
-        for idx, row in enumerate(self.order_rows):
-            status   = row["wms_status"]
-            check    = row["check"]
-            rq       = row["receive_qty"]
-            eq       = row["return_qty"]
+        for idx, row in enumerate(rows):
+            status   = row.get("wms_status", "")
+            check    = row.get("check", "")
+            rq       = row.get("receive_qty", 0)
+            eq       = row.get("return_qty", 1)
             is_combo = row.get("is_combo", False)
             total_recv += rq if isinstance(rq, int) else 0
 
             sl = check.lower()
             st_lower = status.lower()
 
-            # 1. Không có data -> MÀU VÀNG
             if "không có data" in sl or "ko có data" in sl or "nodata" in sl or "chưa có" in sl or "lỗi data" in sl:
                 tag = "nodata"
                 action_text = "✕ Xóa"
-
-            # 2. Lỗi -> MÀU ĐỎ
             elif "lỗi" in sl or "lỗi" in st_lower or "dư" in sl or "thiếu" in sl or "sai" in sl or "error" in sl:
                 tag = "error"
                 action_text = "✕ Xóa"
-
-            # 3. WMS hoàn tất -> MÀU XANH DƯƠNG (WMS OK)
             elif "wms" in st_lower and "ok" in st_lower:
                 tag = "wms_ok"
                 action_text = "---"
-
-            # 4. Quét đủ số lượng (Receive Qty == Return Qty) -> MÀU XANH LÁ + Trạng thái "Đủ ✓"
             elif "đủ" in sl or (isinstance(eq, int) and eq > 0 and rq == eq):
                 tag = "complete"
                 action_text = "---" if "OK" in status else "✕ Xóa"
-
-            # 5. Đang kiểm dở dang (0 < Receive Qty < Return Qty) -> MÀU XANH NHẠT / VÀNG NHẠT ĐANG KIỂM
             elif isinstance(rq, int) and isinstance(eq, int) and 0 < rq < eq:
                 tag = "partial"
                 action_text = "✕ Xóa"
-
-            # 6. Chưa quét / Chờ kiểm (Receive Qty == 0) -> MÀU XÁM
             else:
                 tag = "pending"
                 action_text = "✕ Xóa"
@@ -1308,16 +1386,23 @@ class QCTabMixin:
             if row.get("item_name"):
                 sku_display = f"{row['sku']} ({row['item_name']})"
 
-            self.tree.insert(
+            tree.insert(
                 "", tk.END, iid=row["iid"],
                 values=(idx + 1, badge_tracking, sku_display,
                         eq, rq, check, status, action_text),
                 tags=(tag,))
 
-        self.lbl_stat_ord.configure(text=f"Đơn đã scan: {len(self.scanned_trackings)}")
-        self.lbl_stat_sku.configure(text=f"SKU nhận: {total_recv}")
-        self._update_tab_title()
+        if batch_idx == self._active_batch:
+            if hasattr(self, "lbl_stat_ord"):
+                self.lbl_stat_ord.configure(text=f"Đơn đã scan: {len(state.get('scanned_trackings', set()))}")
+            if hasattr(self, "lbl_stat_sku"):
+                self.lbl_stat_sku.configure(text=f"SKU nhận: {total_recv}")
+
+        self._update_tab_title_for_batch(batch_idx)
         self._update_batch_label()
+
+    def _refresh_table(self):
+        self._refresh_batch_table(self._active_batch)
 
     def _add_batch_tab(self, batch_num: int):
         tab_frame = ttk.Frame(self.batch_notebook)
@@ -1347,24 +1432,24 @@ class QCTabMixin:
 
         font_family = "Segoe UI" if platform.system() == "Windows" else ".AppleSystemUIFont"
 
-        # 1. Quét ĐỦ -> MÀU XANH LÁ NỔI BẬT
-        tree.tag_configure("complete", background="#bbf7d0", foreground="#15803d", font=(font_family, 10, "bold"))
+        # 1. Quét ĐỦ -> MÀU XANH LÁ ĐẬM RÕ NÉT
+        tree.tag_configure("complete", background="#4ade80", foreground="#052e16", font=(font_family, 10, "bold"))
 
-        # 2. Đang kiểm dở (0 < Receive < Return) -> MÀU XANH DƯƠNG NHẠT
-        tree.tag_configure("partial",  background="#e0f2fe", foreground="#0369a1", font=(font_family, 10, "bold"))
+        # 2. Đang kiểm dở (0 < Receive < Return) -> MÀU XANH DƯƠNG ĐẬM
+        tree.tag_configure("partial",  background="#60a5fa", foreground="#0f172a", font=(font_family, 10, "bold"))
 
-        # 3. Chưa quét / Chờ kiểm -> MÀU XÁM
-        tree.tag_configure("pending",  background="#f1f5f9", foreground="#475569", font=(font_family, 10))
-        tree.tag_configure("combo",    background="#f1f5f9", foreground="#475569", font=(font_family, 10))
+        # 3. Đơn vừa quét / Chờ kiểm SKU -> MÀU XANH LAM SÁNG ĐẬM CHỮ ĐẬM RÕ RÀNG
+        tree.tag_configure("pending",  background="#93c5fd", foreground="#0f172a", font=(font_family, 10, "bold"))
+        tree.tag_configure("combo",    background="#93c5fd", foreground="#0f172a", font=(font_family, 10, "bold"))
 
-        # 4. Lỗi -> MÀU ĐỎ
-        tree.tag_configure("error",    background="#fee2e2", foreground="#b91c1c", font=(font_family, 10, "bold"))
+        # 4. Lỗi -> MÀU ĐỎ ĐẬM NỔI BẬT
+        tree.tag_configure("error",    background="#f87171", foreground="#450a0a", font=(font_family, 10, "bold"))
 
-        # 5. Không có data -> MÀU VÀNG
-        tree.tag_configure("nodata",   background="#fef9c3", foreground="#854d0e", font=(font_family, 10, "bold"))
+        # 5. Không có data -> MÀU VÀNG CAM ĐẬM RÕ NÉT
+        tree.tag_configure("nodata",   background="#facc15", foreground="#422006", font=(font_family, 10, "bold"))
 
-        # 6. WMS Hoàn tất -> MÀU XANH LÁ ĐẬM
-        tree.tag_configure("wms_ok",   background="#bbf7d0", foreground="#15803d", font=(font_family, 10, "bold"))
+        # 6. WMS Hoàn tất -> MÀU XANH LỤC ĐẬM CHỮ TRẮNG NỔI BẬT
+        tree.tag_configure("wms_ok",   background="#16a34a", foreground="#ffffff", font=(font_family, 10, "bold"))
 
         tree.bind("<Button-1>",  self._tree_click)
         tree.bind("<Double-1>",  self._on_tree_double_click)
@@ -1382,6 +1467,7 @@ class QCTabMixin:
             "error_trackings":   self.error_trackings   if not self._batch_states else set(),
             "_row_counter":      self._row_counter      if not self._batch_states else 0,
             "current_tracking":  self.current_tracking  if not self._batch_states else "",
+            "is_box_locked":     False,
             "tree":              tree,
             "frame":             tab_frame,
         }
@@ -1403,8 +1489,30 @@ class QCTabMixin:
         self._row_counter      = state["_row_counter"]
         self.current_tracking  = state["current_tracking"]
 
+    def _toggle_lock_box(self):
+        curr_state = self._batch_states[self._active_batch] if hasattr(self, "_batch_states") and self._batch_states else {}
+        is_locked = curr_state.get("is_box_locked", False)
+
+        if not is_locked:
+            box_val = self.ent_box.get().strip()
+            if not box_val:
+                self._alert("⚠️ Vui lòng nhập Mã Box ID trước khi khóa rổ!", "WARN")
+                return
+            curr_state["is_box_locked"] = True
+            curr_state["box_id"] = box_val
+            self.ent_box.configure(state="disabled")
+            self.btn_lock_box.configure(text="🔒 Đã khóa", fg_color="#059669", hover_color="#047857", text_color="#ffffff")
+            self._append_wms_log(f"🔒 [KHÓA RỔ] Đã khóa mã rổ '{box_val}' cho Lô {curr_state.get('batch_num', self._active_batch+1)}. Rổ được bảo vệ chống nhập/quét nhầm!")
+            self._alert(f"🔒 Đã khóa mã rổ: {box_val} (Chống nhập/quét nhầm)", "SUCCESS")
+        else:
+            curr_state["is_box_locked"] = False
+            self.ent_box.configure(state="normal")
+            self.btn_lock_box.configure(text="🔓 Khóa", fg_color="#f1f5f9", hover_color="#e2e8f0", text_color="#334155")
+            self._append_wms_log(f"🔓 [MỞ KHÓA RỔ] Đã mở khóa mã rổ Lô {curr_state.get('batch_num', self._active_batch+1)}.")
+            self._alert("🔓 Đã mở khóa mã rổ – Bạn có thể chỉnh sửa", "INFO")
+
     def _save_active_batch_state(self):
-        if not self._batch_states:
+        if not self._batch_states or self._active_batch >= len(self._batch_states):
             return
         s = self._batch_states[self._active_batch]
         s["order_rows"]        = self.order_rows
@@ -1412,8 +1520,15 @@ class QCTabMixin:
         s["error_trackings"]   = self.error_trackings
         s["_row_counter"]      = self._row_counter
         s["current_tracking"]  = self.current_tracking
+        if hasattr(self, "ent_box"):
+            s["box_id"] = self.ent_box.get().strip()
+        s["is_box_locked"] = s.get("is_box_locked", False)
+        if hasattr(self, "cmb_wh"):
+            s["wh_code"] = self.cmb_wh.get().strip()
 
     def _restore_batch_state(self, idx: int):
+        if idx < 0 or idx >= len(self._batch_states):
+            return
         s = self._batch_states[idx]
         self._active_batch     = idx
         self.tree              = s["tree"]
@@ -1422,6 +1537,40 @@ class QCTabMixin:
         self.error_trackings   = s["error_trackings"]
         self._row_counter      = s["_row_counter"]
         self.current_tracking  = s["current_tracking"]
+
+        # 1. Phục hồi Box ID và Kho cho Lô này
+        is_locked = s.get("is_box_locked", False)
+        if hasattr(self, "ent_box"):
+            self.ent_box.configure(state="normal")
+            self.ent_box.delete(0, tk.END)
+            if s.get("box_id"):
+                self.ent_box.insert(0, s["box_id"])
+            if is_locked:
+                self.ent_box.configure(state="disabled")
+
+        if hasattr(self, "btn_lock_box"):
+            if is_locked:
+                self.btn_lock_box.configure(text="🔒 Đã khóa", fg_color="#059669", hover_color="#047857", text_color="#ffffff")
+            else:
+                self.btn_lock_box.configure(text="🔓 Khóa", fg_color="#f1f5f9", hover_color="#e2e8f0", text_color="#334155")
+
+        if hasattr(self, "cmb_wh") and s.get("wh_code"):
+            self.cmb_wh.set(s["wh_code"])
+
+        # 2. Cập nhật nút bấm RUN / DỪNG / QUÉT độc lập cho từng Lô
+        is_running = s.get("is_running", False)
+        b_num = s.get("batch_num", idx + 1)
+        if hasattr(self, "btn_wms") and hasattr(self, "btn_stop"):
+            if is_running:
+                self.btn_wms.configure(state="disabled", text=f"⏳  Lô {b_num} đang chạy WMS...")
+                self.btn_stop.configure(state="normal")
+                if hasattr(self, "ent_qc_scan"):
+                    self.ent_qc_scan.configure(state="disabled")
+            else:
+                self.btn_wms.configure(state="normal", text="▶  RUN WMS (QC→RECEIVE)")
+                self.btn_stop.configure(state="disabled")
+                if hasattr(self, "ent_qc_scan"):
+                    self.ent_qc_scan.configure(state="normal")
 
     def _on_batch_tab_change(self, event=None):
         if getattr(self, "_is_deleting_batch", False):
@@ -1468,13 +1617,30 @@ class QCTabMixin:
         except Exception:
             pass
 
-    def _update_tab_title(self):
-        if not self._batch_states:
+    def _update_tab_title_for_batch(self, batch_idx: int):
+        if not hasattr(self, "_batch_states") or not self._batch_states:
             return
-        batch_num = self._batch_states[self._active_batch]["batch_num"]
-        n = len(self.scanned_trackings)
-        title = f" Lô {batch_num} ({n}) " if n > 0 else f" Lô {batch_num} "
-        self.batch_notebook.tab(self._active_batch, text=title)
+        if batch_idx < 0 or batch_idx >= len(self._batch_states):
+            return
+        s = self._batch_states[batch_idx]
+        b_num = s.get("batch_num", batch_idx + 1)
+        n = len(s.get("scanned_trackings", set()))
+        is_running = s.get("is_running", False)
+
+        if is_running:
+            title = f" Lô {b_num} ({n}) [⏳ Đang chạy] "
+        elif "Chờ kho" in s.get("status_text", ""):
+            title = f" Lô {b_num} ({n}) [⏳ Chờ kho] "
+        else:
+            title = f" Lô {b_num} ({n}) " if n > 0 else f" Lô {b_num} "
+
+        try:
+            self.batch_notebook.tab(batch_idx, text=title)
+        except Exception:
+            pass
+
+    def _update_tab_title(self):
+        self._update_tab_title_for_batch(self._active_batch)
 
     def _update_batch_label(self):
         if not self._batch_states:
@@ -1498,15 +1664,11 @@ class QCTabMixin:
             messagebox.showwarning("Giới hạn Lô", "Tối đa 5 lô! Hãy xuất báo cáo trước khi tạo lô mới.")
             return
 
+        # 1. Lưu lại Lô đang chạy/đang chọn hiện tại an toàn tuyệt đối
         self._save_active_batch_state()
         self.current_batch_num += 1
 
-        self.order_rows        = []
-        self.scanned_trackings = set()
-        self.error_trackings   = set()
-        self._row_counter      = 0
-        self.current_tracking  = ""
-
+        # 2. Tạo tab mới (không can thiệp biến self.order_rows trước khi chuyển tab)
         self._add_batch_tab(self.current_batch_num)
         self._update_batch_label()
         self._alert(f"Đã tạo Lô {self.current_batch_num} – Sẵn sàng scan!", "SUCCESS")
@@ -1654,11 +1816,23 @@ class QCTabMixin:
         if not messagebox.askyesno("Xác nhận xóa đơn", f"Bạn có chắc chắn muốn xóa đơn {tracking} không?"):
             return
 
-        self.order_rows = [r for r in self.order_rows if r["tracking"] != tracking]
+        # Xóa in-place trên cùng danh sách để đồng bộ tuyệt đối với _batch_states
+        self.order_rows[:] = [r for r in self.order_rows if r["tracking"] != tracking]
+        if hasattr(self, "_batch_states") and self._batch_states and 0 <= self._active_batch < len(self._batch_states):
+            self._batch_states[self._active_batch]["order_rows"] = self.order_rows
         self.scanned_trackings.discard(tracking)
         self.error_trackings.discard(tracking)
         if self.current_tracking == tracking:
             self.current_tracking = ""
+
+        # Xóa khỏi lịch sử đơn chờ nếu đơn này bị xóa thủ công khỏi bảng
+        try:
+            if hasattr(self, "history_mgr") and self.history_mgr:
+                self.history_mgr.delete_order(tracking)
+                self._update_history_button_badge()
+                self._refresh_history_dialog_if_open()
+        except Exception:
+            pass
 
         self._refresh_table()
         self._alert(f"Đã xóa đơn {tracking}.", "SUCCESS")
@@ -1726,13 +1900,26 @@ class QCTabMixin:
     # TAB 2: RUN WMS THREAD
     # =========================================================================
     def _stop_wms(self):
-        self.is_stopped = True
-        self.btn_stop.configure(state="disabled")
-        try:
-            self.btn_arr_stop.configure(state="disabled")
-        except Exception:
-            pass
-        self._append_wms_log("\n[DỪNG] Đang yêu cầu dừng thao tác...")
+        if not self._batch_states:
+            return
+        curr = self._batch_states[self._active_batch]
+        b_num = curr.get("batch_num", self._active_batch + 1)
+        if curr.get("is_running", False):
+            curr["is_stopped"] = True
+            self.coordinator.release_batch(b_num)
+            self._append_wms_log(f"🛑 [Lô {b_num}] Đã gửi lệnh dừng!")
+            self.btn_stop.configure(state="disabled")
+            self.btn_wms.configure(state="normal", text="▶  RUN WMS (QC→RECEIVE)")
+        else:
+            self._append_wms_log(f"ℹ️ [Lô {b_num}] Hiện không trong tiến trình chạy WMS.")
+
+    def _on_tabqc_queue_ready(self, batch_num: int, wh_code: str, box_id: str):
+        target_state = next((s for s in self._batch_states if s.get("batch_num") == batch_num), None)
+        if target_state and not target_state.get("is_running", False):
+            self._append_wms_log(f"🚀 [KHO ĐÃ SẴN SÀNG] Tự động kích hoạt Lô {batch_num} (Kho {wh_code}, Box {box_id})!")
+            target_state["is_running"] = True
+            target_state["is_stopped"] = False
+            threading.Thread(target=self._run_wms_worker, args=(box_id, wh_code, target_state), daemon=True).start()
 
     def _start_wms_thread(self):
         if not self._has_valid_session():
@@ -1740,66 +1927,102 @@ class QCTabMixin:
                 "Chưa có Session Shopee WMS",
                 "Tool chưa có Session đăng nhập Shopee WMS (hoặc Session đã hết hạn).\n\n"
                 "👉 Bạn có muốn mở Chrome để ĐĂNG NHẬP & KẾT NỐI ngay bây giờ không?\n\n"
-                "• Chọn 'Yes' để mở Chrome kết nối tự động.\n"
-                "• Chọn 'No' nếu bạn muốn bật công tắc 'Fake API (Demo)' để chạy thử nghiệm."
+                "  Chọn 'Yes' để mở Chrome kết nối tự động.\n"
+                "  Chọn 'No' nếu bạn muốn bật công tắc 'Fake API (Demo)' để chạy thử nghiệm."
             )
             if ans:
                 self._start_capture()
             return
 
-        valid = [r for r in self.order_rows if r["tracking"] not in self.error_trackings and "Lỗi" not in r["check"]]
-        if not valid:
-            messagebox.showwarning("Thông báo", "Không có đơn hàng hợp lệ để xử lý!")
+        self._save_active_batch_state()
+        current_state = self._batch_states[self._active_batch]
+        if current_state.get("is_running", False):
+            messagebox.showinfo("Đang chạy", f"Lô {current_state.get('batch_num', 1)} đang chạy WMS!")
             return
-        if self.error_trackings:
-            if not messagebox.askyesno("Cảnh báo", f"Còn {len(self.error_trackings)} đơn lỗi chưa xóa.\nTiếp tục xử lý các đơn HỢP LỆ?"):
+
+        valid = [r for r in current_state["order_rows"] if r["tracking"] not in current_state["error_trackings"] and "Lỗi" not in r["check"]]
+        if not valid:
+            messagebox.showwarning("Thông báo", "Không có đơn hàng hợp lệ để xử lý trong Lô này!")
+            return
+        if current_state["error_trackings"]:
+            if not messagebox.askyesno("Cảnh báo", f"Còn {len(current_state['error_trackings'])} đơn lỗi chưa xóa.\nTiếp tục xử lý các đơn HỢP LỆ?"):
                 return
 
         box_id = self.ent_box.get().strip().upper()
-        if not box_id:
+        if not box_id and not self.is_fake_mode:
             messagebox.showwarning("Thiếu Box ID", "Vui lòng nhập Mã Box ID!")
             return
 
-        wh_code = self.cmb_wh.get()
+        wh_code = self.cmb_wh.get().strip() or "VNDL"
+        b_num = current_state.get("batch_num", self._active_batch + 1)
+        current_state["box_id"] = box_id
+        current_state["wh_code"] = wh_code
         self._save_config()
-        self._clear_wms_log()
+
+        # Kiểm tra điều phối Kho & Box ID qua WarehouseCoordinator
+        can_run, status = self.coordinator.can_start_batch(b_num, wh_code, box_id)
+        if not can_run:
+            if status == "QUEUED":
+                self._append_wms_log(f"⏳ [Lô {b_num}] Khác kho đang chạy ({self.coordinator.active_wh}) -> Tự động đưa vào hàng đợi thông minh!")
+                messagebox.showinfo(
+                    "Đã xếp hàng đợi",
+                    f"Lô {b_num} ({wh_code}) đã được xếp vào hàng đợi! Khi Lô đang chạy kho {self.coordinator.active_wh} hoàn tất, hệ thống sẽ tự động chuyển kho sang {wh_code} và kích hoạt Lô {b_num}."
+                )
+                return
+            elif "ERROR_BOX_COLLISION" in status:
+                messagebox.showerror("Trùng Mã Box ID", status)
+                return
+            else:
+                messagebox.showwarning("Không thể bắt đầu", f"Trạng thái: {status}")
+                return
+
+        current_state["is_running"] = True
+        current_state["is_stopped"] = False
         self.btn_wms.configure(state="disabled", text="⏳  Đang chạy WMS...")
-        self.is_stopped = False
         self.btn_stop.configure(state="normal")
 
-        threading.Thread(target=self._run_wms_worker, args=(box_id, wh_code), daemon=True).start()
+        threading.Thread(target=self._run_wms_worker, args=(box_id, wh_code, current_state), daemon=True).start()
 
-    def _run_wms_worker(self, box_id: str, wh_code: str):
-        log = self._append_wms_log
+    def _run_wms_worker(self, box_id: str, wh_code: str, batch_state: dict = None):
+        if batch_state is None:
+            batch_state = self._batch_states[self._active_batch]
+
+        b_num = batch_state.get("batch_num", 1)
+        rows = batch_state["order_rows"]
+        err_trackings = batch_state["error_trackings"]
+
+        log = lambda m: self._append_wms_log(f"[Lô {b_num}] {m}")
         log(f"Bắt đầu chạy WMS: Box={box_id} | Kho={wh_code}")
 
         valid_trackings = []
         seen = set()
-        for r in self.order_rows:
+        for r in rows:
             t = r["tracking"]
-            if t not in seen and t not in self.error_trackings and "Lỗi" not in r["check"] and "OK" not in r["wms_status"]:
+            if t not in seen and t not in err_trackings and "Lỗi" not in r["check"] and "OK" not in r["wms_status"]:
                 seen.add(t)
                 valid_trackings.append(t)
 
         if not valid_trackings:
             log("Không có đơn mới cần xử lý.")
-            self._finish_wms()
+            batch_state["is_running"] = False
+            self.coordinator.release_batch(b_num)
+            self._finish_wms(batch_state)
             return
 
         client = WMSApiClient(self.session_cookies, self.session_csrf, self.api_patterns, wh_code, is_fake=self.is_fake_mode)
         success_cnt = fail_cnt = 0
 
         for idx, trk in enumerate(valid_trackings):
-            if self.is_stopped:
-                log("\nĐã dừng theo yêu cầu!")
+            if batch_state.get("is_stopped", False):
+                log("Đã dừng theo yêu cầu người dùng!")
                 break
 
             items_for_order = [
                 {"sku": r["sku"], "qty": r["receive_qty"] if r["receive_qty"] > 0 else r["return_qty"]}
-                for r in self.order_rows if r["tracking"] == trk and "Lỗi" not in r["check"] and not r["sku"].startswith("---")
+                for r in rows if r["tracking"] == trk and "Lỗi" not in r["check"] and not r["sku"].startswith("---")
             ]
             if not items_for_order:
-                log(f"\n--- Đơn {trk}: Chưa có dữ liệu SKU (hãy bấm 'Mở Web QC & Bắt đơn Sync' để lấy data trước) ---")
+                log(f"--- Đơn {trk}: Chưa có dữ liệu SKU ---")
                 continue
             known_asn = getattr(self, "tracking_to_asn", {}).get(trk, "")
             order_wh = getattr(self, "tracking_to_wh", {}).get(trk) or getattr(self, "tracking_to_wh", {}).get(known_asn)
@@ -1810,22 +2033,252 @@ class QCTabMixin:
             ok, msg = client.auto_process_order(trk, items_for_order, box_id, log_func=log, known_asn=known_asn)
             if ok:
                 success_cnt += 1
-                for r in self.order_rows:
+                for r in rows:
                     if r["tracking"] == trk:
                         r["wms_status"] = "WMS Hoàn tất (OK)"
+                if hasattr(self, "history_mgr") and self.history_mgr:
+                    try:
+                        self._sync_order_to_history(trk, batch_state=batch_state)
+                        self.history_mgr.mark_order_done(trk, wms_status="WMS Hoàn tất (OK)")
+                        self.root.after(0, self._update_history_button_badge)
+                        self.root.after(0, self._refresh_history_dialog_if_open)
+                    except Exception:
+                        pass
             else:
                 fail_cnt += 1
-                for r in self.order_rows:
+                for r in rows:
                     if r["tracking"] == trk:
                         r["wms_status"] = f"Lỗi WMS ({msg[:20]})"
+                if hasattr(self, "history_mgr") and self.history_mgr:
+                    try:
+                        self._sync_order_to_history(trk, batch_state=batch_state)
+                        self.root.after(0, self._update_history_button_badge)
+                        self.root.after(0, self._refresh_history_dialog_if_open)
+                    except Exception:
+                        pass
 
-            self.root.after(0, self._refresh_table)
+            b_idx = self._batch_states.index(batch_state) if batch_state in self._batch_states else self._active_batch
+            self.root.after(0, lambda idx=b_idx: self._refresh_batch_table(idx))
             time.sleep(0.4)
 
         log("=" * 50)
-        log(f"KẾT THÚC! Thành công: {success_cnt}/{len(valid_trackings)}  |  Thất bại: {fail_cnt}")
-        self._finish_wms()
+        log(f"KẾT THÚC Lô {b_num}! Thành công: {success_cnt}/{len(valid_trackings)}  |  Thất bại: {fail_cnt}")
+        batch_state["is_running"] = False
+        self.coordinator.release_batch(b_num)
+        self._finish_wms(batch_state)
 
-    def _finish_wms(self):
-        self.root.after(0, lambda: self.btn_wms.configure(state="normal", text="▶  RUN WMS (QC→RECEIVE)"))
-        self.root.after(0, lambda: self.btn_stop.configure(state="disabled"))
+    def _finish_wms(self, batch_state: dict = None):
+        def _ui():
+            if batch_state and batch_state in self._batch_states:
+                b_idx = self._batch_states.index(batch_state)
+                self._update_tab_title_for_batch(b_idx)
+            curr = self._batch_states[self._active_batch] if self._batch_states else None
+            if curr == batch_state or (curr and not curr.get("is_running", False)):
+                self.btn_wms.configure(state="normal", text="▶  RUN WMS (QC→RECEIVE)")
+                self.btn_stop.configure(state="disabled")
+                if hasattr(self, "ent_qc_scan"):
+                    self.ent_qc_scan.configure(state="normal")
+            self._update_batch_label()
+        self.root.after(0, _ui)
+
+    def _update_history_button_badge(self):
+        """Cập nhật số lượng đơn đã quét trực tiếp lên nút ĐƠN ĐÃ QUÉT."""
+        try:
+            if hasattr(self, "btn_history") and hasattr(self, "history_mgr") and self.history_mgr:
+                all_cnt = len(self.history_mgr.get_all_orders())
+                self.btn_history.configure(text=f"📋  ĐƠN ĐÃ QUÉT ({all_cnt})" if all_cnt > 0 else "📋  ĐƠN ĐÃ QUÉT")
+        except Exception:
+            pass
+
+    def _refresh_history_dialog_if_open(self):
+        """Nếu cửa sổ Danh Sách Đơn Đã Quét đang mở thì tự động làm mới dữ liệu ngay."""
+        try:
+            dlg = getattr(self, "_history_dialog", None)
+            if dlg is not None and dlg.winfo_exists():
+                dlg.refresh_data()
+        except Exception:
+            pass
+
+    def _sync_order_to_history(self, tracking: str, batch_state: dict = None):
+        """Đồng bộ trạng thái mới nhất của 1 đơn hàng vào ScannedHistoryManager."""
+        if not tracking:
+            return
+        try:
+            if not hasattr(self, "history_mgr") or not self.history_mgr:
+                self.history_mgr = ScannedHistoryManager(getattr(self, "base_dir", None))
+
+            if batch_state is None and getattr(self, "_batch_states", None):
+                batch_state = self._batch_states[self._active_batch]
+
+            rows = (batch_state.get("order_rows") if batch_state else None)
+            if rows is None:
+                rows = self.order_rows
+            ord_rows = [r for r in rows if r.get("tracking") == tracking]
+
+            b_num = batch_state.get("batch_num", self._active_batch + 1) if batch_state else (getattr(self, "_active_batch", 0) + 1)
+            wh_code = (batch_state.get("wh_code") if batch_state else None) or (self.cmb_wh.get().strip().upper() if hasattr(self, "cmb_wh") else "VNDL")
+            box_id = (batch_state.get("box_id") if batch_state else None) or (self.ent_box.get().strip() if hasattr(self, "ent_box") else "")
+
+            skus = []
+            for r in ord_rows:
+                sku_val = str(r.get("sku", ""))
+                if sku_val and "Chưa có data" not in sku_val and "Đơn phục hồi" not in sku_val:
+                    skus.append({
+                        "sku": sku_val,
+                        "item_name": r.get("item_name", ""),
+                        "return_qty": int(r.get("return_qty", 1) or 1),
+                        "receive_qty": int(r.get("receive_qty", 0) or 0),
+                        "barcodes": r.get("barcodes", []),
+                        "image": r.get("image", ""),
+                    })
+            if not skus and tracking in getattr(self, "expected_data", {}):
+                skus = self.expected_data[tracking]
+
+            wms_st = ""
+            chk_st = "Chờ kiểm"
+            is_done = False
+            if ord_rows:
+                wms_list = [r.get("wms_status", "") for r in ord_rows if r.get("wms_status")]
+                if wms_list:
+                    wms_st = wms_list[0]
+                if any("OK" in str(r.get("wms_status", "")) for r in ord_rows):
+                    is_done = True
+                    wms_st = "WMS Hoàn tất (OK)"
+                    chk_st = "Đủ ✓"
+                else:
+                    real_rows = [r for r in ord_rows if "Chưa có data" not in str(r.get("sku", ""))]
+                    if real_rows:
+                        tot_e = sum(int(r.get("return_qty", 0) or 0) for r in real_rows)
+                        tot_r = sum(int(r.get("receive_qty", 0) or 0) for r in real_rows)
+                        if tot_e > 0 and tot_r >= tot_e and all("Lỗi" not in str(r.get("check", "")) for r in real_rows):
+                            chk_st = "Đủ ✓"
+                        elif tot_r > 0:
+                            chk_st = f"Đang kiểm ({tot_r}/{tot_e})"
+                        else:
+                            chk_st = f"Chờ kiểm (0/{tot_e})"
+                    else:
+                        chk_st = ord_rows[0].get("check", "Không có data ⚠️")
+
+            self.history_mgr.record_order(
+                tracking=tracking,
+                batch_num=b_num,
+                wh_code=wh_code,
+                box_id=box_id,
+                skus=skus,
+                is_done=is_done,
+                wms_status=wms_st or ("WMS Hoàn tất (OK)" if is_done else "⏳ Chờ chạy WMS"),
+                check_status=chk_st
+            )
+            self._update_history_button_badge()
+            self._refresh_history_dialog_if_open()
+        except Exception as e:
+            print(f"[Sync Order History Error]: {e}")
+
+    def _sync_all_batches_to_history(self):
+        """Đồng bộ toàn bộ các đơn đang có trên tất cả các Lô vào ScannedHistoryManager."""
+        try:
+            if not hasattr(self, "_batch_states") or not self._batch_states:
+                return
+            self._save_active_batch_state()
+            for b_state in self._batch_states:
+                seen_trks = set()
+                for r in b_state.get("order_rows", []):
+                    t = r.get("tracking")
+                    if t and t not in seen_trks:
+                        seen_trks.add(t)
+                        self._sync_order_to_history(t, batch_state=b_state)
+        except Exception as e:
+            print(f"[Sync All Batches History Error]: {e}")
+
+    def _show_scanned_history_modal(self):
+        """Hiển thị dialog Lịch sử quét đơn (Đơn đã chạy & Đơn chưa chạy)."""
+        if not hasattr(self, "history_mgr") or not self.history_mgr:
+            self.history_mgr = ScannedHistoryManager(getattr(self, "base_dir", None))
+        # Đồng bộ toàn bộ đơn hiện có trên tất cả các Lô vào lịch sử trước khi mở
+        self._sync_all_batches_to_history()
+        dlg = getattr(self, "_history_dialog", None)
+        if dlg is not None and dlg.winfo_exists():
+            dlg.refresh_data()
+            dlg.lift()
+            dlg.focus_force()
+            return
+        self._history_dialog = ScannedOrdersHistoryDialog(
+            self.root,
+            self.history_mgr,
+            on_restore_pending=self._restore_pending_orders_into_batch,
+            on_delete_order=self._on_history_dialog_delete_order
+        )
+
+    def _on_history_dialog_delete_order(self, tracking: str):
+        """Đồng bộ xóa đơn trên bảng QC chính khi người dùng bấm '✕ Xóa' trong cửa sổ Đơn Đã Quét."""
+        if not tracking:
+            return
+        self.order_rows[:] = [r for r in self.order_rows if r.get("tracking") != tracking]
+        self.scanned_trackings.discard(tracking)
+        self.error_trackings.discard(tracking)
+        if self.current_tracking == tracking:
+            self.current_tracking = ""
+        if hasattr(self, "_batch_states") and self._batch_states:
+            for b_state in self._batch_states:
+                if "order_rows" in b_state:
+                    b_state["order_rows"][:] = [r for r in b_state["order_rows"] if r.get("tracking") != tracking]
+                if "scanned_trackings" in b_state:
+                    b_state["scanned_trackings"].discard(tracking)
+                if "error_trackings" in b_state:
+                    b_state["error_trackings"].discard(tracking)
+                if b_state.get("current_tracking") == tracking:
+                    b_state["current_tracking"] = ""
+        self._update_history_button_badge()
+        self._refresh_table()
+
+    def _restore_pending_orders_into_batch(self, pending_list: list):
+        """Khôi phục các đơn chưa chạy vào Lô hiện tại khi bật lại app."""
+        if not pending_list:
+            self._alert("Không có đơn chờ nào để khôi phục!", "WARN")
+            return
+
+        restored_count = 0
+        current_scanned = self.scanned_trackings
+
+        for ord_info in pending_list:
+            trk = ord_info.get("tracking")
+            if not trk or trk in current_scanned:
+                continue
+
+            skus = ord_info.get("skus", [])
+            if not skus and trk in getattr(self, "expected_data", {}):
+                skus = self.expected_data[trk]
+
+            total_skus = len(skus)
+            total_qty = sum(int(it.get("return_qty", 1)) for it in skus) if skus else 0
+            is_combo = (total_skus > 1) or (total_qty > 1)
+
+            chk_status = ord_info.get("check_status", "Chờ kiểm")
+            is_full = ("Đủ" in chk_status) or bool(getattr(self, "sw_auto_qty", None) and self.sw_auto_qty.get())
+
+            if skus:
+                for item in skus:
+                    sku_badge = item.get("sku", "")
+                    item_name = item.get("item_name", "")
+                    ret_q = int(item.get("return_qty", 1))
+                    barcodes = list(item.get("barcodes", []))
+                    recv_q = ret_q if is_full else 0
+                    c_st = "Đủ ✓" if is_full else f"Chờ kiểm (0/{ret_q})"
+                    self._add_row(
+                        trk, sku_badge, ret_q, recv_q, c_st, "",
+                        is_combo=is_combo, item_name=item_name, barcodes=barcodes,
+                        image=item.get("image", "")
+                    )
+            else:
+                self._add_row(trk, "— Đơn phục hồi (Chờ sync WMS) —", 0, 0, "Chờ kiểm", "")
+
+            self.scanned_trackings.add(trk)
+            restored_count += 1
+
+        self._refresh_table()
+        if restored_count > 0:
+            self._alert(f"🚀 Đã khôi phục thành công {restored_count} đơn chưa chạy vào Lô {self._active_batch + 1}!", "SUCCESS")
+            SoundService.beep_success()
+        else:
+            self._alert("Tất cả đơn chờ đã có trong bảng hiện tại!", "INFO")
+

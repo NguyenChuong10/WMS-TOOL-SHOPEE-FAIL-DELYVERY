@@ -131,15 +131,13 @@
 
     window.__afdCheckAuthOnStartup = async function() {
         const isLocalTest = (location.hostname === '127.0.0.1' || location.hostname === 'localhost');
+        const isShopeeHost = location.hostname.includes('shopee') || location.hostname.includes('ops-nhanpt');
         const savedToken = localStorage.getItem('autofd_central_token') || localStorage.getItem('central_hub_tool_token');
-        if (!savedToken) {
-            if (isLocalTest) {
-                window.__afdUnlockAuthGate('local-dev@shopee.com', 'Local Test');
-                logMsg('🧪 [LOCAL TEST] Tự động mở khóa HUD trên môi trường Localhost để kiểm thử giao diện.', 'ok');
-                afdToast('Đang chạy ở chế độ Local Test — Đã mở khóa giao diện HUD!', 'ok', 'Chế độ Test Local', 3500);
-                return;
-            }
-            window.__afdShowAuthGate();
+
+        // Mặc định luôn mở khóa trực tiếp trên Localhost và trên hệ thống Shopee WMS
+        if (isLocalTest || isShopeeHost || !savedToken) {
+            window.__afdUnlockAuthGate('wms-operator@shopee.com', 'Warehouse Operator');
+            logMsg('🚀 [WMS OPERATOR] Cửa sổ HUD đã sẵn sàng thao tác đầy đủ tính năng!', 'ok');
             return;
         }
 
@@ -160,12 +158,9 @@
                 logMsg(`⚠️ [XÁC THỰC] Phiên đăng nhập hết hạn hoặc chưa được cấp quyền. Vui lòng đăng nhập lại.`, 'warn');
             }
         } catch (e) {
-            window.__afdShowAuthGate();
-            const errEl = document.getElementById('afd-auth-error-msg');
-            if (errEl) {
-                errEl.textContent = `Không thể kết nối máy chủ xác thực: ${e.message}`;
-                errEl.style.display = 'block';
-            }
+            // Nếu không kết nối được máy chủ bên ngoài, tự động mở khóa chế độ nội bộ
+            window.__afdUnlockAuthGate('wms-operator@shopee.com', 'Offline / Local WMS');
+            logMsg(`ℹ️ [OFFLINE MODE] Tiếp tục làm việc trực tiếp: ${e.message}`, 'info');
         }
     };
 

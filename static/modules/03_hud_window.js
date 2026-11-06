@@ -273,14 +273,67 @@
         line.className = `afd-log-line ${type}`;
         const time = new Date().toTimeString().split(' ')[0];
         line.textContent = `[${time}] ${text}`;
-        logBox.appendChild(line);
-        logBox.scrollTop = logBox.scrollHeight;
+        if (logBox) {
+            logBox.appendChild(line);
+            logBox.scrollTop = logBox.scrollHeight;
+        }
+        const ticker = document.getElementById('afd-log-ticker-preview');
+        if (ticker) {
+            ticker.textContent = `[${time}] ${text}`;
+            ticker.title = `[${time}] ${text}`;
+            if (type === 'err' || text.includes('❌') || text.includes('Lỗi') || text.includes('DỪNG')) {
+                ticker.style.color = '#ef4444';
+            } else if (type === 'ok' || text.includes('✅') || text.includes('Thành công')) {
+                ticker.style.color = '#059669';
+            } else if (type === 'warn' || text.includes('⚠️')) {
+                ticker.style.color = '#d97706';
+            } else {
+                ticker.style.color = '#475569';
+            }
+        }
     }
 
-    document.getElementById('afd-btn-clear-log').addEventListener('click', () => {
-        logBox.innerHTML = '';
+    const _btnClearLog = document.getElementById('afd-btn-clear-log');
+    if (_btnClearLog) _btnClearLog.addEventListener('click', () => {
+        if (logBox) logBox.innerHTML = '';
         logMsg('[SYS] Đã làm sạch toàn bộ log console.');
         afdToast('Đã xóa sạch nhật ký hoạt động.', 'info', 'Log Console', 2500);
+    });
+
+    // Wire up Modal Nhật Ký WMS
+    const modalWmsLog = document.getElementById('afd-modal-wms-log');
+    const btnOpenLog1 = document.getElementById('afd-qc-btn-open-log');
+    const btnOpenLog2 = document.getElementById('afd-qc-btn-open-log-bar');
+    const tickerPreview = document.getElementById('afd-log-ticker-preview');
+    const btnCloseLogX = document.getElementById('afd-btn-close-log-modal');
+    const btnCloseLogBtn = document.getElementById('afd-btn-close-log-modal-btn');
+
+    function openWmsLogModal() {
+        if (!modalWmsLog) return;
+        modalWmsLog.style.display = 'flex';
+        if (logBox) logBox.scrollTop = logBox.scrollHeight;
+    }
+    function closeWmsLogModal() {
+        if (!modalWmsLog) return;
+        modalWmsLog.style.display = 'none';
+    }
+
+    if (btnOpenLog1) btnOpenLog1.addEventListener('click', openWmsLogModal);
+    if (btnOpenLog2) btnOpenLog2.addEventListener('click', openWmsLogModal);
+    if (tickerPreview) tickerPreview.addEventListener('click', openWmsLogModal);
+    if (btnCloseLogX) btnCloseLogX.addEventListener('click', closeWmsLogModal);
+    if (btnCloseLogBtn) btnCloseLogBtn.addEventListener('click', closeWmsLogModal);
+
+    if (modalWmsLog) {
+        modalWmsLog.addEventListener('click', (e) => {
+            if (e.target === modalWmsLog) closeWmsLogModal();
+        });
+    }
+
+    window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && modalWmsLog && modalWmsLog.style.display !== 'none') {
+            closeWmsLogModal();
+        }
     });
 
     const btnCopyApis = document.getElementById('afd-btn-copy-apis');
@@ -410,7 +463,7 @@
         }
     }
 
-    btnMax.addEventListener('click', toggleMaximize);
+    if (btnMax) btnMax.addEventListener('click', toggleMaximize);
     dragHeader.addEventListener('dblclick', (e) => {
         if (e.target.tagName !== 'BUTTON') toggleMaximize();
     });
@@ -418,7 +471,7 @@
     // Minimize Toggle
     let isMinimized = false;
     let savedHeightBeforeMin = '';
-    btnMin.addEventListener('click', () => {
+    if (btnMin) btnMin.addEventListener('click', () => {
         isMinimized = !isMinimized;
         if (isMinimized) {
             savedHeightBeforeMin = hud.style.height || '';
@@ -443,7 +496,7 @@
     let logStartY = 0;
     let logStartHeight = 0;
 
-    logResizer.addEventListener('mousedown', (e) => {
+    if (logResizer) logResizer.addEventListener('mousedown', (e) => {
         isResizingLog = true;
         logStartY = e.clientY;
         logStartHeight = logBox.offsetHeight;
@@ -465,20 +518,24 @@
         }
     });
 
-    // Theme Toggle (Dark / Light)
+    // Theme Toggle (Mặc định Light Mode chuẩn Desktop App v4)
     const btnTheme = document.getElementById('afd-btn-theme');
-    let currentTheme = localStorage.getItem('autofd_theme') || 'dark';
+    let currentTheme = localStorage.getItem('autofd_theme_v4') || 'light';
     function applyTheme(theme, isInit = false) {
         if (theme === 'light') {
             hud.classList.add('afd-theme-light');
-            btnTheme.textContent = '☀️';
-            btnTheme.title = 'Đang dùng giao diện Sáng. Bấm để đổi sang Tối';
+            if (btnTheme) {
+                btnTheme.textContent = '☀️';
+                btnTheme.title = 'Đang dùng giao diện Sáng (Chuẩn Desktop v4). Bấm để đổi sang Tối';
+            }
         } else {
             hud.classList.remove('afd-theme-light');
-            btnTheme.textContent = '🌙';
-            btnTheme.title = 'Đang dùng giao diện Tối. Bấm để đổi sang Sáng';
+            if (btnTheme) {
+                btnTheme.textContent = '🌙';
+                btnTheme.title = 'Đang dùng giao diện Tối. Bấm để đổi sang Sáng';
+            }
         }
-        try { localStorage.setItem('autofd_theme', theme); } catch (e) {}
+        try { localStorage.setItem('autofd_theme_v4', theme); } catch (e) {}
         if (!isInit) {
             try { if (typeof renderArriveTable === 'function') renderArriveTable(); } catch (e) {}
             try { if (typeof renderQcTable === 'function') renderQcTable(); } catch (e) {}
@@ -491,15 +548,28 @@
         }
     }
     applyTheme(currentTheme, true);
-    btnTheme.addEventListener('click', () => {
+    if (btnTheme) btnTheme.addEventListener('click', () => {
         currentTheme = currentTheme === 'dark' ? 'light' : 'dark';
         applyTheme(currentTheme);
         logMsg(`🎨 [GIAO DIỆN] Đã chuyển sang giao diện ${currentTheme === 'light' ? 'Sáng (Light Mode)' : 'Tối (Dark Mode)'}`);
     });
 
-    document.getElementById('afd-btn-close').addEventListener('click', () => {
-        hud.style.display = 'none';
-    });
+    const _btnCloseHud = document.getElementById('afd-btn-close');
+    if (_btnCloseHud) {
+        _btnCloseHud.addEventListener('click', () => {
+            hud.style.display = 'none';
+        });
+    }
+
+    // Tự động mở toàn màn hình khi ở Trang Hub (/hub hoặc __AFD_DESKTOP_WEB_MODE__)
+    if (window.__AFD_DESKTOP_WEB_MODE__ || window.location.pathname.includes('/hub') || window.location.pathname.includes('/app')) {
+        isMaximized = true;
+        hud.classList.add('afd-maximized');
+        if (btnMax) {
+            btnMax.textContent = '🗗';
+            btnMax.title = 'Thu về kích thước cửa sổ nổi';
+        }
+    }
 
     // Tab Switching
     window.__afdSwitchTab = function (tab) {
@@ -507,10 +577,12 @@
         const btnQc = document.getElementById('afd-tabbtn-qc');
         const panelArr = document.getElementById('afd-panel-arr');
         const panelQc = document.getElementById('afd-panel-qc');
+        const topTaskSel = document.getElementById('afd-top-task');
         if (btnArr) btnArr.classList.toggle('active', tab === 'arr');
         if (btnQc) btnQc.classList.toggle('active', tab === 'qc');
         if (panelArr) panelArr.classList.toggle('active', tab === 'arr');
         if (panelQc) panelQc.classList.toggle('active', tab === 'qc');
+        if (topTaskSel) topTaskSel.value = (tab === 'arr' ? 'Arriving' : 'QC-Judge-Receive');
         if (tab === 'arr') {
             const inp = document.getElementById('afd-arr-input');
             if (inp) inp.focus();

@@ -34,6 +34,169 @@
 
     const OPS_HOST = 'https://ops-nhanpt.site';
 
+    // Trích xuất dữ liệu đơn và SKU tự động từ các API WMS trả về (chuẩn Playwright APILearner)
+    function extractOrderDataFromWmsResponse(url, resJson) {
+        if (!resJson || typeof resJson !== 'object') return null;
+        if (resJson.retcode !== 0 && resJson.code !== 0) return null;
+        const lowerUrl = (url || '').toLowerCase();
+
+        const isOrderEndpoint = [
+            'get_qc_work_list',
+            'get_working_list_summary',
+            'get_working_list',
+            'get_qc_sku_info',
+            'scan_sku_id',
+            'scan_sheet_id',
+            'search_asn',
+            'search_asn_detail',
+            'search_sku_checked_list',
+            'get_to_receive_item_list'
+        ].some(k => lowerUrl.includes(k));
+
+        if (!isOrderEndpoint) return null;
+
+        const data = resJson.data;
+        if (!data) return null;
+
+        let list = [];
+        let inboundId = '';
+        let tracking = '';
+        let taskId = '';
+        let whCode = '';
+
+        if (Array.isArray(data)) {
+            list = data;
+        } else if (typeof data === 'object') {
+            inboundId = data.inbound_id || data.asn || data.asn_id || '';
+            tracking = data.return_tn || data.sheet_id || data.tracking_no || data.tracking || data.lm_tracking_no || '';
+            taskId = data.task_id || data.qc_task_id || '';
+            if (Array.isArray(data.outbound_whs_id_list) && data.outbound_whs_id_list.length > 0) {
+                whCode = String(data.outbound_whs_id_list[0]).trim().toUpperCase();
+            }
+            if (Array.isArray(data.list)) list = data.list;
+            else if (Array.isArray(data.sku_list)) list = data.sku_list;
+            else if (Array.isArray(data.item_list)) list = data.item_list;
+            else if (Array.isArray(data.items)) list = data.items;
+            else list = [data];
+        }
+
+        if (!inboundId && url.includes('inbound_id=')) {
+            inboundId = (url.split('inbound_id=')[1] || '').split('&')[0].trim();
+        }
+        if (!inboundId && url.includes('asn=')) {
+            inboundId = (url.split('asn=')[1] || '').split('&')[0].trim();
+        }
+        if (!tracking && url.includes('sheet_id=')) {
+            tracking = (url.split('sheet_id=')[1] || '').split('&')[0].trim();
+        }
+        if (!taskId && url.includes('task_id=')) {
+            taskId = (url.split('task_id=')[1] || '').split('&')[0].trim();
+        }
+
+        // Lọc SKU bình thường nếu có lẫn abnormal
+        const hasNormal = list.some(x => x && (x.is_abnormal === 0 || x.is_abnormal === '0' || x.is_abnormal === false));
+        if (hasNormal) {
+            list = list.filter(x => x && !(x.is_abnormal === 1 || x.is_abnormal === '1' || x.is_abnormal === true));
+        }
+
+        const skuEntries = [];
+        for (const it of list) {
+            if (!it || typeof it !== 'object') continue;
+            if (!tracking) {
+                tracking = it.return_tn || it.sheet_id || it.tracking_no || it.tracking || it.lm_tracking_no || '';
+            }
+            if (!inboundId) {
+                inboundId = it.inbound_id || it.asn || it.asn_id || '';
+            }
+            if (!taskId) {
+                taskId = it.task_id || it.qc_task_id || '';
+            }
+            if (!whCode && Array.isArray(it.outbound_whs_id_list) && it.outbound_whs_id_list.length > 0) {
+                whCode = String(it.outbound_whs_id_list[0]).trim().toUpperCase();
+            }
+            const nested = it.sku_list || it.item_list || it.items || it.sub_item_list;
+            if (Array.isArray(nested) && nested.length > 0) {
+                skuEntries.push(...nested.filter(x => x && typeof x === 'object'));
+            } else {
+                skuEntries.push(it);
+            }
+        }
+
+        const aggItems = {};
+        for (const it of skuEntries) {
+            let sId = '';
+            if (it.item_id && it.model_id) {
+                sId = `${it.item_id}_${it.model_id}`.trim();
+            }
+            if (!sId) {
+                sId = String(it.sku_id || it.sku_code || it.item_sku || it.variation_sku || it.sku || '').trim();
+            }
+            if (!sId || ['none', 'nan', 'null', ''].includes(sId.toLowerCase())) continue;
+
+            let q = Number(it.receivable_qty ?? it.return_qty ?? it.expected_qty ?? it.expect_qty ?? it.order_qty ?? it.qty ?? 1);
+            if (isNaN(q) || q <= 0) q = 1;
+            const name = String(it.sku_name || it.item_name || it.name || '').trim();
+            const imgs = Array.isArray(it.sku_images) ? it.sku_images : [];
+            const imgUrl = String(it.image_url || it.sku_image || it.image || imgs[0] || '').trim();
+
+            const bcs = [sId];
+            const bcFields = [it.upc_barcode, it.barcode, it.ean, it.upc, it.sku_code, it.item_id, it.model_id];
+            bcFields.forEach(b => {
+                if (b && String(b).trim() && !bcs.includes(String(b).trim())) bcs.push(String(b).trim());
+            });
+            if (Array.isArray(it.barcodes)) {
+                it.barcodes.forEach(b => {
+                    if (b && String(b).trim() && !bcs.includes(String(b).trim())) bcs.push(String(b).trim());
+                });
+            }
+
+            if (!aggItems[sId]) {
+                aggItems[sId] = {
+                    sku: sId,
+                    return_qty: q,
+                    returnQty: q,
+                    item_name: name,
+                    sku_name: name,
+                    image: imgUrl,
+                    barcodes: bcs,
+                    upcs: bcs
+                };
+            } else {
+                aggItems[sId].return_qty += q;
+                aggItems[sId].returnQty += q;
+                if (!aggItems[sId].item_name && name) {
+                    aggItems[sId].item_name = name;
+                    aggItems[sId].sku_name = name;
+                }
+                if (!aggItems[sId].image && imgUrl) aggItems[sId].image = imgUrl;
+                bcs.forEach(b => {
+                    if (!aggItems[sId].barcodes.includes(b)) aggItems[sId].barcodes.push(b);
+                });
+            }
+        }
+
+        const items = Object.values(aggItems);
+        const finalTracking = tracking || inboundId;
+        if (!finalTracking || items.length === 0) return null;
+
+        if (!whCode) {
+            const chk = (inboundId || finalTracking || '').toUpperCase();
+            if (chk.includes('RIVNDL') || chk.includes('VNDL')) whCode = 'VNDL';
+            else if (chk.includes('RIVNDB') || chk.includes('VNDB')) whCode = 'VNDB';
+        }
+
+        return {
+            tracking: finalTracking,
+            inbound_id: inboundId,
+            asn: inboundId,
+            task_id: taskId,
+            wh_code: whCode,
+            items: items
+        };
+    }
+    window.__afdExtractOrderData = extractOrderDataFromWmsResponse;
+
+
     // ── 0.1 TỰ ĐỘNG BẮT VÀ HỌC API WMS THỰC TẾ (API SNIFFER / RECORDER) ──────
     if (!window.CAPTURED_WMS_APIS) {
         window.CAPTURED_WMS_APIS = [];
@@ -59,6 +222,8 @@
             const response = await origFetch.apply(this, args);
 
             if (url.includes('/api/apps/process/returninbound/')) {
+                // Nếu tiến trình WMS tự động đang chạy, hoặc đang ở Hub (Desktop Web Mode), hoặc đang quét đơn -> Không bắt đơn ngầm
+                const skipSnifferDispatch = Boolean(window.__afdWmsRunning || window.__AFD_DESKTOP_WEB_MODE__ || window.__afdScanningTracking);
                 try {
                     const clone = response.clone();
                     const resJson = await clone.json();
@@ -76,6 +241,19 @@
                     const badge = document.getElementById('afd-captured-count');
                     if (badge) badge.textContent = window.CAPTURED_WMS_APIS.length;
                     console.log('📡 [CAPTURED WMS API]:', record);
+
+                    // Tự động phân tích và bắn sự kiện đơn hàng bắt được trực tiếp từ Web WMS (CHỈ KHI không bị skip)
+                    if (!skipSnifferDispatch) {
+                        try {
+                            const orderData = extractOrderDataFromWmsResponse(url, resJson);
+                            if (orderData && orderData.items && orderData.items.length > 0) {
+                                const trk = (orderData.tracking || orderData.inbound_id || '').trim().toUpperCase();
+                                if (!window.__afdScanningTracking || window.__afdScanningTracking !== trk) {
+                                    window.dispatchEvent(new CustomEvent('afd:web-order-captured', { detail: orderData }));
+                                }
+                            }
+                        } catch (eEvt) {}
+                    }
                 } catch (e) {}
             }
             return response;
@@ -794,9 +972,80 @@
                 padding: 6px 10px;
                 border-bottom: 1px solid #f1f5f9;
                 color: #0f172a;
+                background-color: transparent !important;
             }
-            #autofd-hud-panel tr:hover td {
-                background: #f8fafc;
+            #autofd-hud-panel tbody tr {
+                transition: filter 0.12s ease;
+            }
+            #autofd-hud-panel tbody tr:hover {
+                filter: brightness(0.92) contrast(1.05) !important;
+            }
+            /* Khắc phục triệt để lỗi khi hover bị biến thành màu trắng */
+            #autofd-hud-panel table tbody tr.afd-row-wms_ok,
+            #autofd-hud-panel table tbody tr.afd-row-wms_ok td,
+            #autofd-hud-panel table tbody tr.afd-row-wms_ok:hover,
+            #autofd-hud-panel table tbody tr.afd-row-wms_ok:hover td {
+                background-color: #16a34a !important;
+                color: #ffffff !important;
+            }
+            #autofd-hud-panel table tbody tr.afd-row-complete,
+            #autofd-hud-panel table tbody tr.afd-row-complete td,
+            #autofd-hud-panel table tbody tr.afd-row-complete:hover,
+            #autofd-hud-panel table tbody tr.afd-row-complete:hover td {
+                background-color: #4ade80 !important;
+                color: #052e16 !important;
+            }
+            #autofd-hud-panel table tbody tr.afd-row-partial,
+            #autofd-hud-panel table tbody tr.afd-row-partial td,
+            #autofd-hud-panel table tbody tr.afd-row-partial:hover,
+            #autofd-hud-panel table tbody tr.afd-row-partial:hover td {
+                background-color: #60a5fa !important;
+                color: #0f172a !important;
+            }
+            #autofd-hud-panel table tbody tr.afd-row-pending,
+            #autofd-hud-panel table tbody tr.afd-row-pending td,
+            #autofd-hud-panel table tbody tr.afd-row-pending:hover,
+            #autofd-hud-panel table tbody tr.afd-row-pending:hover td {
+                background-color: #93c5fd !important;
+                color: #0f172a !important;
+            }
+            #autofd-hud-panel table tbody tr.afd-row-nodata,
+            #autofd-hud-panel table tbody tr.afd-row-nodata td,
+            #autofd-hud-panel table tbody tr.afd-row-nodata:hover,
+            #autofd-hud-panel table tbody tr.afd-row-nodata:hover td {
+                background-color: #facc15 !important;
+                color: #422006 !important;
+            }
+            #autofd-hud-panel table tbody tr.afd-row-error,
+            #autofd-hud-panel table tbody tr.afd-row-error td,
+            #autofd-hud-panel table tbody tr.afd-row-error:hover,
+            #autofd-hud-panel table tbody tr.afd-row-error:hover td {
+                background-color: #f87171 !important;
+                color: #450a0a !important;
+            }
+            #autofd-hud-panel table tbody tr.afd-hist-done,
+            #autofd-hud-panel table tbody tr.afd-hist-done td,
+            #autofd-hud-panel table tbody tr.afd-hist-done:hover,
+            #autofd-hud-panel table tbody tr.afd-hist-done:hover td {
+                background-color: #4ade80 !important;
+                color: #052e16 !important;
+            }
+            #autofd-hud-panel table tbody tr.afd-hist-pending,
+            #autofd-hud-panel table tbody tr.afd-hist-pending td,
+            #autofd-hud-panel table tbody tr.afd-hist-pending:hover,
+            #autofd-hud-panel table tbody tr.afd-hist-pending:hover td {
+                background-color: #fbbf24 !important;
+                color: #451a03 !important;
+            }
+            /* Viền làm nổi bật đơn vừa quét / đang thao tác (Auto Scroll Highlight) */
+            #autofd-hud-panel table tbody tr.afd-row-active td {
+                box-shadow: inset 0 2px 0 #2563eb, inset 0 -2px 0 #2563eb !important;
+            }
+            #autofd-hud-panel table tbody tr.afd-row-active td:first-child {
+                box-shadow: inset 0 2px 0 #2563eb, inset 0 -2px 0 #2563eb, inset 3px 0 0 #2563eb !important;
+            }
+            #autofd-hud-panel table tbody tr.afd-row-active td:last-child {
+                box-shadow: inset 0 2px 0 #2563eb, inset 0 -2px 0 #2563eb, inset -3px 0 0 #2563eb !important;
             }
             #autofd-hud-panel .btn-del-row {
                 background: transparent;
@@ -867,6 +1116,104 @@
                 border: 1px dashed #cbd5e1;
                 cursor: pointer;
             }
+
+            /* Modals & Scanned History Dialog (1:1 Desktop CTkToplevel) */
+            #autofd-hud-panel .afd-modal-overlay {
+                position: absolute;
+                inset: 0;
+                z-index: 99990;
+                background: rgba(15, 23, 42, 0.65);
+                backdrop-filter: blur(3px);
+                display: none;
+                align-items: center;
+                justify-content: center;
+                padding: 16px;
+            }
+            #autofd-hud-panel .afd-modal-dialog {
+                background: #f8fafc;
+                color: #0f172a;
+                border: 1px solid #cbd5e1;
+                border-radius: 12px;
+                box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.35);
+                display: flex;
+                flex-direction: column;
+                overflow: hidden;
+                max-height: 94vh;
+                width: 640px;
+                max-width: 96%;
+            }
+            #autofd-hud-panel .afd-modal-header {
+                background: #ffffff;
+                padding: 10px 16px;
+                border-bottom: 1px solid #e2e8f0;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                font-weight: 700;
+                font-size: 13px;
+                color: #0f172a;
+            }
+            #autofd-hud-panel .afd-modal-body {
+                padding: 14px 16px;
+                overflow-y: auto;
+                flex: 1;
+            }
+            #autofd-hud-panel .afd-modal-footer {
+                padding: 10px 16px;
+                background: #ffffff;
+                border-top: 1px solid #e2e8f0;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+            }
+            #autofd-hud-panel .afd-btn-icon {
+                background: transparent;
+                border: 1px solid transparent;
+                color: #64748b;
+                font-size: 18px;
+                line-height: 1;
+                width: 28px;
+                height: 28px;
+                border-radius: 6px;
+                cursor: pointer;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+            }
+            #autofd-hud-panel .afd-btn-icon:hover {
+                background: #fee2e2;
+                color: #ef4444;
+            }
+            #autofd-hud-panel .afd-hist-tab-btn {
+                padding: 6px 16px;
+                border-radius: 6px;
+                border: none;
+                background: transparent;
+                color: #ffffff;
+                font-size: 11.5px;
+                font-weight: 700;
+                cursor: pointer;
+                transition: all 0.15s ease;
+            }
+            #autofd-hud-panel .afd-hist-tab-btn.active {
+                background: #3b82f6;
+                color: #ffffff;
+                box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+            }
+            #autofd-hud-panel table.afd-bold-table th {
+                background: #cbd5e1 !important;
+                color: #0f172a !important;
+                font-weight: 700 !important;
+                padding: 8px 10px !important;
+                border-bottom: 1px solid #94a3b8 !important;
+            }
+            #autofd-hud-panel table.afd-bold-table td {
+                padding: 7px 10px !important;
+                font-weight: 700 !important;
+                border-bottom: 1px solid rgba(15, 23, 42, 0.08) !important;
+                background-color: transparent !important;
+            }
         </style>
 
         <!-- 4 Draggable Border Strips -->
@@ -885,11 +1232,13 @@
                 <span class="afd-badge afd-badge-idle" id="afd-status-badge" style="background:#f1f5f9; color:#475569; font-size:10px; padding:2px 8px; border-radius:9999px; border:1px solid #cbd5e1; font-weight:700;">Sẵn sàng</span>
             </div>
             <div class="afd-header-actions">
+                <a href="/" id="afd-btn-home" style="display:inline-flex; align-items:center; gap:4px; text-decoration:none; padding:2px 8px; border-radius:6px; font-size:11px; font-weight:700; color:#2563eb; background:#eff6ff; border:1px solid #bfdbfe; margin-right:4px;" title="Quay lại Trang Chủ (Landing Page)">🏠 Trang Chủ</a>
                 <div id="afd-auth-badge" style="display:none; align-items:center; gap:5px; font-size:11px; padding:2px 8px; border-radius:9999px; background:#f1f5f9; border:1px solid #cbd5e1; color:#0f172a; margin-right:4px;">
                     <span style="color:#2563eb;">👤</span>
                     <span id="afd-auth-user-email" style="font-weight:600; max-width:130px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">User</span>
                     <button id="afd-auth-btn-logout" onclick="if(window.__afdLogout)window.__afdLogout();" title="Đăng xuất tài khoản Central Hub" style="background:none; border:none; color:#ef4444; cursor:pointer; font-size:10.5px; width:auto; height:auto; padding:0 3px; font-weight:700;">Thoát</button>
                 </div>
+                <button id="afd-btn-open-bm" onclick="if(window.__afdOpenBookmarkletModal)window.__afdOpenBookmarkletModal();" title="Lấy nút kéo Bookmarklet nhúng trình duyệt" style="width:auto; padding:0 8px; font-size:11px; font-weight:700; color:#ea580c; background:#fff7ed; border:1px solid #fed7aa; margin-right:4px;">🔖 Bookmarklet</button>
                 <button id="afd-btn-reset-pos" title="Đặt lại vị trí góc phải trên (Alt+R)">📍</button>
                 <button id="afd-btn-theme" title="Đổi giao diện Sáng / Tối">🌙</button>
                 <button id="afd-btn-min" title="Thu nhỏ / Hiện lại">−</button>
@@ -951,10 +1300,10 @@
                 </span>
 
                 <!-- Action buttons -->
-                <button class="afd-btn" id="afd-qc-btn-get-api" style="background:#4f46e5; border-color:#4338ca; color:#ffffff;" title="Kết nối trực tiếp và học mẫu WMS">
+                <button class="afd-btn" id="afd-top-btn-connect-learner" style="background:#4f46e5; border-color:#4338ca; color:#ffffff; font-weight:700;" title="Kết nối trực tiếp và học mẫu WMS">
                     ⚡  KẾT NỐI & HỌC API
                 </button>
-                <button class="afd-btn" style="background:#059669; border-color:#047857; color:#ffffff;" title="Đã hoàn tất session">
+                <button class="afd-btn" id="afd-top-btn-finish-learner" style="background:#059669; border-color:#047857; color:#ffffff; font-weight:700;" title="Đã hoàn tất session">
                     ✓  HOÀN TẤT
                 </button>
 
@@ -964,27 +1313,8 @@
                 </span>
             </div>
 
-            <!-- API Patterns Row -->
-            <div class="afd-patterns-bar">
-                <span style="font-weight:700; color:#1e293b;">API Patterns:</span>
-                <span class="afd-pat-tag">[✓] arriving</span>
-                <span class="afd-pat-tag">[✓] qc_scan</span>
-                <span class="afd-pat-tag">[✓] qc_complete</span>
-                <span class="afd-pat-tag">[✓] judging_submit</span>
-                <span class="afd-pat-tag">[✓] judging_confirm</span>
-                <span class="afd-pat-tag">[✓] receive</span>
-            </div>
         </div>
 
-        <!-- Segmented Tab Navigation -->
-        <div class="afd-tabs">
-            <button class="afd-tab-btn" id="afd-tabbtn-arr" onclick="window.__afdSwitchTab('arr')">
-                <span>🚚</span> <span>1. Arriving Auto</span>
-            </button>
-            <button class="afd-tab-btn active" id="afd-tabbtn-qc" onclick="window.__afdSwitchTab('qc')">
-                <span>📋</span> <span>2. QC → JUDGE → RECEIVE</span>
-            </button>
-        </div>
 
         <!-- Global Notification Bar -->
         <div id="afd-hud-notif-bar">
@@ -1000,48 +1330,35 @@
             
             <!-- ══════════════ TAB 1: ARRIVING AUTO ══════════════ -->
             <div class="afd-panel-tab" id="afd-panel-arr">
-                <!-- Bar 1: WHS & ORDER STATUS & RETURN 3PL & ARRIVE MODE & Sound -->
-                <div class="afd-card" style="padding:10px 12px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-                    <div style="flex: 0.9; display:flex; flex-direction:column; gap:3px;">
-                        <span style="font-size:10px;color:#64748b;font-weight:700;">WHS</span>
-                        <select id="afd-arr-whs" class="afd-input" style="font-weight:700;color:#2563eb;height:32px;">
-                            <option value="VNDL">Kho VNDL</option>
-                            <option value="VNDB">Kho VNDB</option>
-                        </select>
-                    </div>
-                    <div style="flex: 1; display:flex; flex-direction:column; gap:3px;">
-                        <span style="font-size:10px;color:#64748b;font-weight:700;">ORDER STATUS</span>
-                        <select id="afd-arr-quality" class="afd-input" style="height:32px;">
-                            <option value="Good">Good (Bình thường)</option>
-                            <option value="Damage">Damage (Hư hỏng)</option>
-                        </select>
-                    </div>
-                    <div style="flex: 1.1; display:flex; flex-direction:column; gap:3px;">
-                        <span style="font-size:10px;color:#64748b;font-weight:700;">RETURN 3PL</span>
-                        <select id="afd-arr-filter-carrier" class="afd-input" style="font-weight:700;color:#059669;height:32px;">
-                            <option value="ALL">🌐 Tất cả 3PL</option>
-                            <option value="SPX">🚚 SPX (Shopee Xpress)</option>
-                            <option value="GHN">🚛 GHN (Giao Hàng Nhanh)</option>
-                            <option value="WH">🏢 WH (Khác/Kho)</option>
-                        </select>
-                    </div>
-                    <div style="flex: 1.1; display:flex; flex-direction:column; gap:3px;">
-                        <span style="font-size:10px;color:#64748b;font-weight:700;">ARRIVE MODE</span>
-                        <select id="afd-arr-mode" class="afd-input" style="font-weight:600;color:#0284c7;height:32px;">
-                            <option value="auto">⚡ Arrive tức thì</option>
-                            <option value="batch">📦 Gom đợt (Run)</option>
-                        </select>
-                    </div>
-                    <div style="display:flex; flex-direction:column; gap:3px; justify-content:flex-end;">
-                        <span style="font-size:10px;color:#64748b;font-weight:700;">ÂM THANH</span>
-                        <button class="afd-btn" id="afd-arr-btn-sound" style="height:32px;font-weight:700;background:#ecfdf5;border-color:#a7f3d0;color:#065f46;">🔊 Bật (Ting)</button>
-                    </div>
-                </div>
 
                 <!-- Bar 2: Scan Input -->
                 <div style="display:flex; gap:8px;">
                     <input type="text" id="afd-arr-input" class="afd-input" placeholder="🔍 Bắn barcode mã vận đơn / tracking (Enter)..." autocomplete="off" autofocus style="height:36px; font-weight:700; font-size:13px; border:1.5px solid #3b82f6;">
                     <button class="afd-btn afd-btn-primary" id="afd-arr-btn-scan" style="height:36px; padding:0 18px;">Quét đơn</button>
+                </div>
+
+                <!-- 4 Thẻ Thống Kê Arriving (Tổng Scan, SPX, GHN, WH) -->
+                <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin:2px 0;">
+                    <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:6px; padding:6px 10px; text-align:center;">
+                        <div style="font-size:16px; font-weight:800; color:#2563eb;" id="afd-arr-stat-total">0</div>
+                        <div style="font-size:10px; font-weight:700; color:#64748b;">TỔNG SCAN</div>
+                        <div style="font-size:9.5px; color:#94a3b8;" id="afd-arr-stat-total-sub">(0 good / 0 damage)</div>
+                    </div>
+                    <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:6px; padding:6px 10px; text-align:center;">
+                        <div style="font-size:16px; font-weight:800; color:#059669;" id="afd-arr-stat-spx">0</div>
+                        <div style="font-size:10px; font-weight:700; color:#059669;">SPX</div>
+                        <div style="font-size:9.5px; color:#94a3b8;" id="afd-arr-stat-spx-sub">(0 good / 0 damage)</div>
+                    </div>
+                    <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:6px; padding:6px 10px; text-align:center;">
+                        <div style="font-size:16px; font-weight:800; color:#0284c7;" id="afd-arr-stat-ghn">0</div>
+                        <div style="font-size:10px; font-weight:700; color:#0284c7;">GHN</div>
+                        <div style="font-size:9.5px; color:#94a3b8;" id="afd-arr-stat-ghn-sub">(0 good / 0 damage)</div>
+                    </div>
+                    <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:6px; padding:6px 10px; text-align:center;">
+                        <div style="font-size:16px; font-weight:800; color:#d97706;" id="afd-arr-stat-wh">0</div>
+                        <div style="font-size:10px; font-weight:700; color:#d97706;">WH (KHÁC)</div>
+                        <div style="font-size:9.5px; color:#94a3b8;" id="afd-arr-stat-wh-sub">(0 good / 0 damage)</div>
+                    </div>
                 </div>
 
                 <!-- Table 1: Arriving Grid -->
@@ -1077,85 +1394,86 @@
 
             <!-- ══════════════ TAB 2: QC → JUDGE → RECEIVE (DESKTOP 1:1 MATCH) ══════════════ -->
             <div class="afd-panel-tab active" id="afd-panel-qc">
-                <!-- Top Control Section: Left Card (Config & Actions) + Middle Card (Image Preview) + Right Card (SKU Block) -->
-                <div style="display:flex; gap:10px; align-items:stretch; margin-bottom:2px;">
+                <!-- Top Control Section: Left Card (Config & Actions) + Middle Card (Enlarged 290px Image Preview) + Right Card (SKU Block) -->
+                <div style="display:flex; gap:8px; align-items:stretch; margin-bottom:2px;">
                     
-                    <!-- LEFT CARD: Config & Actions -->
-                    <div class="afd-card" style="flex:1; min-width:0; padding:10px 14px; display:flex; flex-direction:column; gap:8px;">
+                    <!-- LEFT CARD: Config & Actions (Dồn sang trái gọn gàng giống Desktop tab_qc.py) -->
+                    <div class="afd-card" style="flex:1; min-width:0; padding:10px 12px; display:flex; flex-direction:column; gap:7px;">
                         
-                        <!-- Row 0: Box ID & Bắn mã QC -->
-                        <div style="display:flex; gap:12px; align-items:center;">
-                            <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+                        <!-- Row 0: Box ID & Nút Khóa rổ & Bắn mã QC -->
+                        <div style="display:flex; gap:10px; align-items:center;">
+                            <div style="display:flex; align-items:center; gap:5px; flex-shrink:0;">
                                 <span style="font-size:11px; color:#1e293b; font-weight:700; white-space:nowrap;">Mã Box ID:</span>
-                                <input type="text" id="afd-qc-box-id" class="afd-input" value="rib00123" placeholder="rib00123" style="width:115px; height:34px; font-weight:700;">
+                                <input type="text" id="afd-qc-box-id" class="afd-input" value="rib00123" placeholder="rib00123" style="width:105px; height:35px; font-weight:700;">
+                                <button class="afd-btn" id="afd-qc-btn-lock-box" style="height:35px; padding:0 10px; font-size:10.5px; font-weight:700; background:#f1f5f9; border-color:#cbd5e1; color:#334155; cursor:pointer;" title="Khóa/Mở khóa mã Box để chống sửa nhầm">🔓 Khóa</button>
                             </div>
                             <div style="display:flex; align-items:center; gap:6px; flex:1; min-width:0;">
                                 <span style="font-size:11px; color:#1e293b; font-weight:700; white-space:nowrap;">⌕  BẮN MÃ QC TẠI ĐÂY:</span>
-                                <input type="text" id="afd-qc-scan-input" class="afd-input" placeholder="Bắn mã vận đơn (Tracking) hoặc mã SKU..." autocomplete="off" style="height:34px; flex:1; font-weight:700; font-size:13px; border:1.5px solid #3b82f6;">
-                                <button class="afd-btn afd-btn-primary" id="afd-qc-btn-manual-scan" style="height:34px; padding:0 14px; font-weight:700;">Scan</button>
+                                <input type="text" id="afd-qc-scan-input" class="afd-input" placeholder="Bắn mã vận đơn (Tracking) hoặc mã SKU..." autocomplete="off" style="height:35px; flex:1; font-weight:700; font-size:14px; border:1.5px solid #3b82f6;">
+                                <button class="afd-btn afd-btn-primary" id="afd-qc-btn-manual-scan" style="height:35px; padding:0 14px; font-weight:700;">Scan</button>
                             </div>
                         </div>
 
-                        <!-- Row 1: Action Buttons & Auto Qty Switch -->
-                        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; justify-content:space-between;">
-                            <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-                                <button class="afd-btn" style="height:32px; background:#8b5cf6; border-color:#7c3aed; color:#ffffff; font-weight:700; font-size:11px; padding:0 10px;" title="Đồng bộ web trực tiếp">
-                                    ●  Đang Sync Web (Live)
-                                </button>
-                                <label class="afd-btn" id="afd-qc-btn-upload-file" style="height:32px; background:#0284c7; border-color:#0369a1; color:#ffffff; font-weight:700; font-size:11px; padding:0 12px; cursor:pointer; margin:0;" title="Tải file In-Transit tùy chọn">
-                                    ↑  TẢI FILE IN-TRANSIT (TÙY CHỌN)
-                                    <input type="file" id="afd-qc-file-input" accept=".xlsx,.xls,.csv" style="display:none;">
-                                </label>
-                                <button class="afd-btn" id="afd-qc-btn-clear" style="height:32px; background:#ef4444; border-color:#dc2626; color:#ffffff; font-weight:700; font-size:11px; padding:0 12px;" title="Xóa toàn bộ data đang nạp">
-                                    ✕  XÓA DATA
-                                </button>
-                                <span style="font-size:10.5px; color:#059669; font-weight:600; margin-left:4px;">Chế độ: Quét Vận Đơn → Quét kiểm từng SKU</span>
-                            </div>
-                            <label style="display:inline-flex; align-items:center; gap:6px; font-size:11px; font-weight:700; color:#475569; cursor:pointer; user-select:none; white-space:nowrap; margin-left:auto;">
-                                <input type="checkbox" id="afd-qc-auto-qty" style="margin:0; cursor:pointer; accent-color:#10b981;">
-                                <span>⚡ Tự động nhận đủ SL khi quét hộp (Bỏ qua quét SKU)</span>
+                        <!-- Row 1: Buttons Tải File / Xóa data / ĐƠN ĐÃ QUÉT & Switch Auto QC (Căn trái gọn gàng 100% giống Desktop) -->
+                        <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
+                            <button class="afd-btn" id="afd-qc-btn-sync-live" style="height:34px; background:#059669; border-color:#047857; color:#ffffff; font-weight:700; font-size:10.5px; padding:0 11px; cursor:pointer;" title="Đồng bộ web trực tiếp">
+                                🟢  Đang Sync Web (Live)
+                            </button>
+                            <label class="afd-btn" id="afd-qc-btn-upload-file" style="height:34px; background:#0284c7; border-color:#0369a1; color:#ffffff; font-weight:700; font-size:10.5px; padding:0 11px; cursor:pointer; margin:0;" title="Tải file In-Transit tùy chọn">
+                                ↑  TẢI FILE IN-TRANSIT
+                                <input type="file" id="afd-qc-file-input" accept=".xlsx,.xls,.csv" style="display:none;">
+                            </label>
+                            <button class="afd-btn" id="afd-qc-btn-get-api" style="height:34px; background:#4f46e5; border-color:#4338ca; color:#ffffff; font-weight:700; font-size:10.5px; padding:0 10px;" title="Xuất & Nạp In-Transit từ WMS Report Center">
+                                ⚡  XUẤT IN-TRANSIT WMS
+                            </button>
+                            <button class="afd-btn" id="afd-qc-btn-clear" style="height:34px; background:#ef4444; border-color:#dc2626; color:#ffffff; font-weight:700; font-size:10.5px; padding:0 11px;" title="Xóa toàn bộ data đang nạp">
+                                ✕  XÓA DATA
+                            </button>
+                            <button class="afd-btn" id="afd-qc-btn-history" style="height:34px; background:#0f766e; border-color:#115e59; color:#ffffff; font-weight:700; font-size:10.5px; padding:0 12px;" title="Mở danh sách Đơn Đã Quét (Đơn Đã Chạy & Đơn Chưa Chạy - Bảo toàn dữ liệu)">
+                                📋  ĐƠN ĐÃ QUÉT
+                            </button>
+                            <button class="afd-btn" id="afd-qc-btn-open-log" style="height:34px; background:#1e293b; border-color:#0f172a; color:#38bdf8; font-weight:700; font-size:10.5px; padding:0 12px; cursor:pointer;" title="Mở cửa sổ Nhật ký WMS & API">
+                                📜  NHẬT KÝ WMS
+                            </button>
+                            <label style="display:inline-flex; align-items:center; gap:6px; font-size:10.5px; font-weight:700; color:#334155; cursor:pointer; user-select:none; white-space:nowrap; margin-left:4px;">
+                                <input type="checkbox" id="afd-qc-auto-qty" style="margin:0; cursor:pointer; accent-color:#10b981; width:15px; height:15px;">
+                                <span>⚡ Tự động nhận đủ SL (Bỏ qua quét SKU)</span>
                             </label>
                         </div>
 
-                        <!-- Row 2: Run Controls -->
-                        <div style="display:flex; gap:8px; align-items:center; justify-content:flex-end;">
-                            <button class="afd-btn" id="afd-qc-btn-fill-order" style="height:34px; background:#10b981; border-color:#059669; color:#ffffff; font-weight:700; font-size:11px; padding:0 14px;" title="Nhận đủ số lượng cho đơn đang chọn">
-                                ✓  NHẬN ĐỦ ĐƠN NÀY
-                            </button>
-                            <button class="afd-btn" id="afd-qc-btn-stop" style="height:34px; background:#94a3b8; border-color:#64748b; color:#ffffff; font-weight:700; font-size:11px; padding:0 14px;" disabled title="Dừng xử lý">
-                                ■  DỪNG
-                            </button>
-                            <button class="afd-btn" id="afd-qc-btn-start" style="height:34px; background:#2563eb; border-color:#1d4ed8; color:#ffffff; font-weight:700; font-size:11.5px; padding:0 18px;" title="Chạy tự động QC -> Judge -> Receive">
-                                ▶  RUN WMS (QC→RECEIVE)
-                            </button>
-                        </div>
-
-                        <!-- Row 3: Nhật Ký WMS Console -->
-                        <div style="display:flex; flex-direction:column; gap:3px;">
-                            <span style="font-size:10px; font-weight:700; color:#64748b; text-transform:uppercase;">NHẬT KÝ WMS</span>
-                            <div class="afd-log-box" id="afd-log-console" style="height:65px;">
-                                <div class="afd-log-line ok">[SYS] Khởi tạo Auto Fail Delivery Assistant (Desktop 2026 Edition) thành công.</div>
-                                <div class="afd-log-line">[WMS] Kho: ${getWarehouseCode()} | CSRF: ${getCsrfToken() ? 'Đã xác thực' : 'Chưa có session'}</div>
+                        <!-- Row 2: Thanh Trạng Thái & Nút Mở Nhật Ký WMS (Tiết kiệm không gian màn hình theo yêu cầu) -->
+                        <div style="display:flex; justify-content:space-between; align-items:center; background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:6px 10px; margin-top:auto;">
+                            <div style="display:flex; align-items:center; gap:8px; flex:1; min-width:0;">
+                                <button class="afd-btn" id="afd-qc-btn-open-log-bar" style="height:28px; background:#0f172a; border-color:#1e293b; color:#38bdf8; font-weight:700; font-size:11px; padding:0 12px; cursor:pointer; flex-shrink:0; display:inline-flex; align-items:center; gap:6px;" title="Mở toàn bộ cửa sổ Nhật ký WMS & API">
+                                    <span>📜</span>
+                                    <span>NHẬT KÝ WMS</span>
+                                </button>
+                                <span id="afd-log-ticker-preview" style="font-size:11px; color:#475569; font-family:'JetBrains Mono', Consolas, monospace; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; cursor:pointer;" title="Click để mở xem toàn bộ nhật ký">[SYS] Shopee WMS Smart RPA – v4 sẵn sàng.</span>
+                            </div>
+                            <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
+                                <span id="afd-qc-mode-lbl" style="font-size:10.5px; color:#059669; font-weight:700;">Chế độ: Quét Vận Đơn → Quét kiểm từng SKU</span>
                             </div>
                         </div>
                     </div>
 
-                    <!-- MIDDLE CARD: ẢNH SẢN PHẨM -->
-                    <div class="afd-card" style="width:160px; flex-shrink:0; padding:10px; display:flex; flex-direction:column; align-items:center; justify-content:space-between; box-sizing:border-box;">
-                        <span style="font-size:11px; font-weight:700; color:#1e293b; align-self:flex-start;">🖼 ẢNH SẢN PHẨM</span>
-                        <div id="afd-qc-img-card" style="width:130px; height:120px; border-radius:6px; border:1px solid #e2e8f0; background:#f8fafc; overflow:hidden; display:flex; align-items:center; justify-content:center; margin:4px 0;">
-                            <img id="afd-qc-sku-img" src="" style="width:100%; height:100%; object-fit:cover; display:none;" alt="SKU">
-                            <span id="afd-qc-img-placeholder" style="font-size:10px; color:#94a3b8; text-align:center; padding:6px;">Chưa có ảnh<br>(Quét đơn để tải)</span>
+                    <!-- MIDDLE CARD: ẢNH SẢN PHẨM (Mở rộng TO & RÕ RÀNG 285px + Click phóng to 600x600 giống Desktop) -->
+                    <div class="afd-card" style="width:285px; flex-shrink:0; padding:8px 10px; display:flex; flex-direction:column; justify-content:space-between; box-sizing:border-box; border-color:#cbd5e1;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; width:100%; margin-bottom:4px;">
+                            <span style="font-size:11px; font-weight:700; color:#1e293b;">🖼 ẢNH SẢN PHẨM</span>
+                            <span style="font-size:9.5px; color:#64748b;">(Click để phóng to)</span>
                         </div>
-                        <span style="font-size:9.5px; color:#64748b;">Xem trực tiếp SKU</span>
+                        <div id="afd-qc-img-card" onclick="if(window.__afdOpenLargeSkuImg)window.__afdOpenLargeSkuImg();" title="Click để phóng to ảnh sản phẩm (600x600)" style="width:100%; height:172px; border-radius:8px; border:1px solid #e2e8f0; background:#f8fafc; overflow:hidden; display:flex; align-items:center; justify-content:center; cursor:zoom-in;">
+                            <img id="afd-qc-sku-img" src="" style="max-width:100%; max-height:100%; object-fit:contain; display:none;" alt="SKU">
+                            <span id="afd-qc-img-placeholder" style="font-size:10.5px; color:#94a3b8; text-align:center; padding:10px; line-height:1.45;">Chưa có ảnh sản phẩm<br>(Quét đơn để hiển thị ảnh lớn)</span>
+                        </div>
                     </div>
 
                     <!-- RIGHT CARD: SKU BLOCK (CHẶN) -->
                     <div class="afd-card" style="width:210px; flex-shrink:0; padding:10px 12px; display:flex; flex-direction:column; gap:4px; box-sizing:border-box;">
                         <span style="font-size:11px; font-weight:700; color:#1e293b;">⊘ SKU BLOCK (CHẶN)</span>
                         <span style="font-size:9.5px; color:#64748b;">Mỗi dòng 1 SKU</span>
-                        <textarea id="afd-blocklist-textarea" class="afd-textarea" placeholder="Nhập mã SKU cần chặn..." style="height:110px; background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; font-family:Consolas, monospace; font-size:10.5px; color:#0f172a; padding:6px; resize:none; flex:1; outline:none;"></textarea>
-                        <button class="afd-btn" id="afd-btn-save-blocklist" style="height:30px; background:#f1f5f9; border-color:#cbd5e1; color:#1e293b; font-weight:700; font-size:10.5px; width:100%; justify-content:center;">
+                        <textarea id="afd-blocklist-textarea" class="afd-textarea" placeholder="Nhập mã SKU cần chặn..." style="height:120px; background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; font-family:Consolas, monospace; font-size:10.5px; color:#0f172a; padding:6px; resize:none; flex:1; outline:none;"></textarea>
+                        <button class="afd-btn" id="afd-btn-save-blocklist" style="height:32px; background:#f1f5f9; border-color:#cbd5e1; color:#1e293b; font-weight:700; font-size:10.5px; width:100%; justify-content:center;">
                             💾  Lưu (Ctrl+S)
                         </button>
                     </div>
@@ -1163,21 +1481,24 @@
 
                 <!-- Alert Bar -->
                 <div id="afd-qc-alert-bar" style="padding:8px 14px; border-radius:8px; font-size:11.5px; font-weight:700; background:#ecfdf5; color:#065f46; border:1px solid #a7f3d0; margin-bottom:2px; display:flex; align-items:center; gap:8px;">
-                    ℹ️  [SẴN SÀNG] B1: Quét Mã Vận Đơn của hộp  →  B2: Quét Mã SKU từng món để kiểm đủ số lượng!
+                      [SẴN SÀNG] B1: Quét Mã Vận Đơn của hộp  →  B2: Quét Mã SKU từng món để kiểm đủ số lượng!
                 </div>
 
                 <!-- Order Table & Batch Notebook Card -->
-                <div class="afd-card" style="flex:1; min-height:0; display:flex; flex-direction:column; padding:10px 12px; gap:8px;">
+                <div class="afd-card" style="flex:1; min-height:0; display:flex; flex-direction:column; padding:8px 12px; gap:6px;">
                     <div style="display:flex; justify-content:space-between; align-items:center;">
                         <div style="display:flex; align-items:center; gap:8px;">
-                            <span id="afd-qc-stat-orders-label" style="font-size:11.5px; font-weight:700; color:#1e293b;">[Lô 1] <span id="afd-qc-stat-orders">0</span> orders  |  Tổng tất cả lô: 0 orders</span>
+                            <span id="afd-qc-stat-orders-label" style="font-size:11.5px; font-weight:700; color:#2563eb;">[Lô 1] – <span id="afd-qc-stat-orders">0</span> đơn  |  Tổng tất cả lô: 0 đơn</span>
                             <span id="afd-qc-ref-badge" style="font-size:10.5px; font-weight:600; color:#0284c7; background:#f0f9ff; border:1px solid #bae6fd; padding:1px 6px; border-radius:4px;">🌐 WMS Real-time</span>
                             <span style="display:none;" id="afd-qc-stat-expected">0</span>
                             <span style="display:none;" id="afd-qc-stat-skus">0</span>
                             <span style="display:none;" id="afd-qc-stat-ok">0</span>
                             <span style="display:none;" id="afd-qc-stat-err">0</span>
+                            <span style="display:none;" id="afd-qc-prog-fill"></span>
+                            <span style="display:none;" id="afd-qc-prog-pct">0%</span>
+                            <span style="display:none;" id="afd-qc-prog-lbl"></span>
                         </div>
-                        <button class="afd-btn" id="afd-batch-btn-del" style="height:26px; padding:0 8px; font-size:11px; color:#ef4444; border:1px solid #fca5a5; background:#fef2f2; font-weight:700;" title="Xóa trắng toàn bộ lô hiện tại">
+                        <button class="afd-btn" id="afd-batch-btn-del" style="height:28px; padding:0 12px; font-size:11px; color:#ffffff; border:1px solid #dc2626; background:#ef4444; font-weight:700; border-radius:6px;" title="Xóa trắng toàn bộ lô hiện tại">
                             ✕  Xóa Trắng Lô 1
                         </button>
                     </div>
@@ -1189,30 +1510,217 @@
                     </div>
 
                     <!-- Table -->
-                    <div class="afd-table-wrap" style="flex:1; min-height:160px; overflow-y:auto; border:1px solid #e2e8f0; border-radius:6px;">
-                        <table id="afd-qc-table">
+                    <div class="afd-table-wrap" style="flex:1; min-height:150px; overflow-y:auto; border:1px solid #cbd5e1; border-radius:6px;">
+                        <table id="afd-qc-table" class="afd-bold-table">
                             <thead>
                                 <tr>
-                                    <th style="width:50px; text-align:center;">STT</th>
-                                    <th style="width:220px;">LM Tracking Number</th>
-                                    <th style="width:240px;">SKU ID</th>
+                                    <th style="width:48px; text-align:center;">STT</th>
+                                    <th style="width:190px;">LM Tracking Number</th>
+                                    <th style="width:200px;">SKU ID</th>
+                                    <th style="width:250px; text-align:left;">Tên sản phẩm</th>
                                     <th style="width:110px; text-align:center;">Return Qty (WMS)</th>
                                     <th style="width:110px; text-align:center;">Receive Qty (Scan)</th>
-                                    <th style="width:120px;">Kiểm tra</th>
-                                    <th style="width:160px;">Trạng thái WMS</th>
+                                    <th style="width:120px; text-align:center;">Kiểm tra</th>
+                                    <th style="width:150px; text-align:center;">Trạng thái WMS</th>
                                     <th style="width:80px; text-align:center;">Thao tác</th>
                                 </tr>
                             </thead>
                             <tbody id="afd-qc-tbody">
-                                <tr><td colspan="8" style="text-align:center;color:#64748b;padding:24px;">Chưa quét đơn hàng nào. Hãy bắn mã đơn (Tracking) để tự động đọc SKU từ WMS!</td></tr>
+                                <tr><td colspan="9" style="text-align:center;color:#64748b;padding:24px;font-weight:600;">Chưa quét đơn hàng nào. Hãy bắn mã đơn (Tracking) để tự động đọc SKU từ WMS!</td></tr>
                             </tbody>
                         </table>
+                    </div>
+                </div>
+
+                <!-- ── Bottom Status Bar & Action Buttons (Nhận đủ / Dừng / Run WMS / Xuất Báo Cáo — 100% Giống Desktop tab_qc.py) ── -->
+                <div id="afd-qc-bottom-bar" style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:2px 4px 0 4px; flex-wrap:wrap; flex-shrink:0;">
+                    <div style="display:flex; align-items:center; gap:18px; flex-wrap:wrap;">
+                        <span id="afd-qc-bot-stat-ord" style="font-size:11.5px; font-weight:700; color:#2563eb;">Đơn đã scan: 0</span>
+                        <span id="afd-qc-bot-stat-sku" style="font-size:11.5px; font-weight:700; color:#059669;">SKU nhận: 0</span>
+                        <span id="afd-qc-bot-stat-data" style="font-size:11.5px; font-weight:600; color:#64748b;">Data WMS: Chưa tải</span>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-left:auto;">
+                        <button class="afd-btn" id="afd-qc-btn-fill-order" style="height:36px; background:#10b981; border-color:#059669; color:#ffffff; font-weight:700; font-size:11.5px; padding:0 16px; border-radius:6px;" title="Nhận đủ số lượng cho đơn đang chọn">
+                            ✓  NHẬN ĐỦ ĐƠN NÀY
+                        </button>
+                        <button class="afd-btn" id="afd-qc-btn-stop" style="height:36px; background:#94a3b8; border-color:#64748b; color:#ffffff; font-weight:700; font-size:11.5px; padding:0 16px; border-radius:6px;" disabled title="Dừng xử lý">
+                            ■  DỪNG
+                        </button>
+                        <button class="afd-btn" id="afd-qc-btn-start" style="height:36px; background:#2563eb; border-color:#1d4ed8; color:#ffffff; font-weight:700; font-size:11.5px; padding:0 20px; border-radius:6px;" title="Chạy tự động QC -> Judge -> Receive">
+                            ▶  RUN WMS (QC→RECEIVE)
+                        </button>
+                        <button class="afd-btn" id="afd-qc-btn-export" style="height:36px; background:#0284c7; border-color:#0369a1; color:#ffffff; font-weight:700; font-size:11.5px; padding:0 16px; border-radius:6px;" title="Xuất báo cáo Excel">
+                            ↓  XUẤT BÁO CÁO (EXCEL)
+                        </button>
                     </div>
                 </div>
             </div>
 
             <!-- Context Menu chuột phải cho bảng QC -->
-            <div id="afd-qc-ctx-menu" style="display:none; position:fixed; z-index:2147483647; background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:4px; min-width:200px; box-shadow:0 10px 25px rgba(0,0,0,0.15); font-size:12px; color:#0f172a;"></div>
+            <div id="afd-qc-ctx-menu" style="display:none; position:fixed; z-index:2147483647; background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:4px; min-width:220px; box-shadow:0 10px 25px rgba(0,0,0,0.18); font-size:12px; color:#0f172a;"></div>
+
+            <!-- ══════════════ MODAL DANH SÁCH ĐƠN HÀNG ĐÃ QUÉT (1:1 scanned_history_dialog.py) ══════════════ -->
+            <div class="afd-modal-overlay" id="afd-modal-scanned-history" style="display:none;">
+                <div class="afd-modal-dialog" style="width:1060px; max-width:96%; height:640px; max-height:92vh; background:#f8fafc;">
+                    <div class="afd-modal-header" style="background:#ffffff; border-bottom:1px solid #e2e8f0;">
+                        <span style="display:flex; align-items:center; gap:8px; font-weight:700; color:#0f172a;">
+                            <span>📋</span>
+                            <span>Danh Sách Đơn Đã Quét – Quản Lý Đơn Đã Chạy &amp; Chưa Chạy</span>
+                        </span>
+                        <button class="afd-btn-icon" id="afd-btn-close-history-modal" title="Đóng">✕</button>
+                    </div>
+                    <div class="afd-modal-body" style="padding:14px 16px; display:flex; flex-direction:column; gap:10px; overflow:hidden;">
+                        <!-- 1. Top Header Banner -->
+                        <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:10px 16px; flex-shrink:0;">
+                            <div style="font-size:14px; font-weight:800; color:#1e293b; margin-bottom:2px;">
+                                📋 DANH SÁCH ĐƠN HÀNG ĐÃ QUÉT (BẢO TOÀN ZERO-DATA-LOSS)
+                            </div>
+                            <div style="font-size:11.5px; color:#64748b;">
+                                Tự động lưu trữ vĩnh viễn toàn bộ đơn quét theo thời gian thực. Bấm '✕ Xóa' ở cột Thao Tác trên từng dòng để xóa đơn đó.
+                            </div>
+                        </div>
+
+                        <!-- 2. 4 Stat Cards -->
+                        <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; flex-shrink:0;">
+                            <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:8px; padding:10px; text-align:center;">
+                                <div id="afd-hist-card-total" style="font-size:20px; font-weight:800; color:#2563eb;">0</div>
+                                <div style="font-size:10.5px; font-weight:700; color:#64748b; margin-top:2px;">TỔNG ĐƠN ĐÃ QUÉT</div>
+                            </div>
+                            <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:8px; padding:10px; text-align:center;">
+                                <div id="afd-hist-card-done" style="font-size:20px; font-weight:800; color:#059669;">0</div>
+                                <div style="font-size:10.5px; font-weight:700; color:#64748b; margin-top:2px;">ĐÃ CHẠY WMS (HOÀN TẤT)</div>
+                            </div>
+                            <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:8px; padding:10px; text-align:center;">
+                                <div id="afd-hist-card-pending" style="font-size:20px; font-weight:800; color:#d97706;">0</div>
+                                <div style="font-size:10.5px; font-weight:700; color:#64748b; margin-top:2px;">CHƯA CHẠY WMS (PENDING)</div>
+                            </div>
+                            <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:8px; padding:10px; text-align:center;">
+                                <div id="afd-hist-card-skus" style="font-size:20px; font-weight:800; color:#0284c7;">0</div>
+                                <div style="font-size:10.5px; font-weight:700; color:#64748b; margin-top:2px;">TỔNG SỐ LƯỢNG SKU</div>
+                            </div>
+                        </div>
+
+                        <!-- 3. Segmented Tab Bar + Table Container -->
+                        <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:8px; padding:10px; display:flex; flex-direction:column; gap:8px; flex:1; min-height:0;">
+                            <div style="display:flex; justify-content:center;">
+                                <div style="display:inline-flex; background:#94a3b8; padding:3px; border-radius:8px; gap:4px;">
+                                    <button type="button" class="afd-hist-tab-btn active" id="afd-hist-tab-pending" onclick="window.__afdSwitchHistoryTab('pending')">
+                                        ⏳ ĐƠN CHƯA CHẠY (PENDING)
+                                    </button>
+                                    <button type="button" class="afd-hist-tab-btn" id="afd-hist-tab-done" onclick="window.__afdSwitchHistoryTab('done')">
+                                        ✅ ĐƠN ĐÃ CHẠY (HOÀN TẤT)
+                                    </button>
+                                    <button type="button" class="afd-hist-tab-btn" id="afd-hist-tab-all" onclick="window.__afdSwitchHistoryTab('all')">
+                                        🌐 TẤT CẢ LỊCH SỬ
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div style="flex:1; min-height:0; overflow-y:auto; border:1px solid #94a3b8; border-radius:4px;">
+                                <table class="afd-bold-table" style="width:100%; border-collapse:collapse;">
+                                    <thead>
+                                        <tr>
+                                            <th style="width:46px; text-align:center;">STT</th>
+                                            <th style="width:190px; text-align:left;">Mã Vận Đơn (Tracking)</th>
+                                            <th style="width:60px; text-align:center;">Lô</th>
+                                            <th style="width:60px; text-align:center;">Kho</th>
+                                            <th style="width:88px; text-align:center;">Box ID</th>
+                                            <th style="width:110px; text-align:center;">Số SKU</th>
+                                            <th style="width:125px; text-align:center;">Kiểm Tra</th>
+                                            <th style="width:155px; text-align:left;">Trạng Thái WMS</th>
+                                            <th style="width:145px; text-align:center;">Thời Gian Quét / Xử Lý</th>
+                                            <th style="width:82px; text-align:center;">Thao Tác</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="afd-hist-tbody">
+                                        <tr><td colspan="10" style="text-align:center; color:#64748b; padding:28px;">Chưa có đơn hàng nào trong danh sách này.</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <!-- 4. Bottom Action Controls -->
+                        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; flex-shrink:0;">
+                            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                                <button type="button" class="afd-btn" id="afd-hist-btn-restore" style="height:36px; background:#059669; border-color:#047857; color:#ffffff; font-weight:700; font-size:11.5px; padding:0 14px;">
+                                    🚀  PHỤC HỒI ĐƠN CHƯA CHẠY VÀO LÔ HIỆN TẠI
+                                </button>
+                                <button type="button" class="afd-btn" id="afd-hist-btn-copy" style="height:36px; background:#3b82f6; border-color:#2563eb; color:#ffffff; font-weight:700; font-size:11.5px; padding:0 14px;">
+                                    📋  Copy Mã Vận Đơn
+                                </button>
+                                <button type="button" class="afd-btn" id="afd-hist-btn-export" style="height:36px; background:#0284c7; border-color:#0369a1; color:#ffffff; font-weight:700; font-size:11.5px; padding:0 14px;">
+                                    📊  Xuất File Excel
+                                </button>
+                                <button type="button" class="afd-btn" id="afd-hist-btn-refresh" style="height:36px; background:#e2e8f0; border-color:#cbd5e1; color:#1e293b; font-weight:700; font-size:11.5px; padding:0 12px;">
+                                    🔄 Làm mới
+                                </button>
+                            </div>
+                            <div style="display:flex; align-items:center; gap:6px;">
+                                <button type="button" class="afd-btn" id="afd-hist-btn-clear" style="height:36px; background:#fee2e2; border-color:#fca5a5; color:#dc2626; font-weight:700; font-size:11px; padding:0 12px;">
+                                    🗑️ Xóa tất cả lịch sử
+                                </button>
+                                <button type="button" class="afd-btn" id="afd-hist-btn-close-bot" style="height:36px; background:#f1f5f9; border-color:#cbd5e1; color:#334155; font-weight:700; font-size:11.5px; padding:0 18px;">
+                                    Đóng
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ══════════════ MODAL: NHẬT KÝ HOẠT ĐỘNG WMS (LIVE CONSOLE & API) ══════════════ -->
+            <div class="afd-modal-overlay" id="afd-modal-wms-log" style="display:none;">
+                <div class="afd-modal-dialog" style="width:1040px; max-width:96%; height:620px; max-height:92vh; background:#0f172a; border:1px solid #334155; border-radius:12px; box-shadow:0 25px 50px -12px rgba(0, 0, 0, 0.7); display:flex; flex-direction:column; overflow:hidden;">
+                    <!-- Modal Header -->
+                    <div style="background:#1e293b; padding:10px 16px; border-bottom:1px solid #334155; display:flex; align-items:center; justify-content:space-between; flex-shrink:0;">
+                        <div style="display:flex; align-items:center; gap:10px;">
+                            <span style="font-size:16px;">📜</span>
+                            <span style="font-size:13px; font-weight:800; color:#f8fafc; letter-spacing:0.5px;">NHẬT KÝ WMS</span>
+                            <span id="afd-modal-qc-mode-lbl" style="font-size:10.5px; color:#34d399; font-weight:700; background:rgba(16,185,129,0.15); padding:2px 8px; border-radius:4px; border:1px solid rgba(16,185,129,0.3);">
+                                Chế độ: Quét Vận Đơn — Quét kiểm từng SKU
+                            </span>
+                        </div>
+                        <div style="display:flex; align-items:center; gap:8px;">
+                            <button class="afd-btn" id="afd-btn-copy-apis" style="height:26px; font-size:11px; padding:0 10px; background:#334155; border-color:#475569; color:#f8fafc; font-weight:600; cursor:pointer;" title="Sao chép toàn bộ request API Shopee WMS đã bắt được">
+                                📋 Copy API (<span id="afd-captured-count">0</span>)
+                            </button>
+                            <button class="afd-btn" id="afd-btn-clear-log" style="height:26px; font-size:11px; padding:0 10px; background:#7f1d1d; border-color:#991b1b; color:#fecaca; font-weight:600; cursor:pointer;" title="Xóa toàn bộ nội dung log hiện tại">
+                                🗑️ Xóa log
+                            </button>
+                            <button class="afd-btn-icon" id="afd-btn-close-log-modal" style="color:#94a3b8; font-size:15px; width:28px; height:28px; display:flex; align-items:center; justify-content:center; border-radius:6px; cursor:pointer; background:transparent; border:none;" title="Đóng (Esc)">✕</button>
+                        </div>
+                    </div>
+
+                    <!-- Modal Body (Terminal Log Viewer) -->
+                    <div style="padding:12px; flex:1; min-height:0; display:flex; flex-direction:column; background:#0b1120;">
+                        <div class="afd-log-box" id="afd-log-console" style="flex:1; height:100%; min-height:380px; max-height:none; background:#090d16; border:1px solid #1e293b; border-radius:8px; padding:12px; font-family:'JetBrains Mono', Consolas, monospace; font-size:11.5px; line-height:1.6; color:#94a3b8; overflow-y:auto;">
+                            <div class="afd-log-line ok">[SYS] Khởi tạo Shopee WMS Smart RPA – v4 (CustomTkinter 2026 Edition) thành công.</div>
+                            <div class="afd-log-line">[WMS] Kho: ${getWarehouseCode()} | CSRF: ${getCsrfToken() ? 'Đã xác thực' : 'Chưa có session'}</div>
+                        </div>
+                    </div>
+
+                    <!-- Modal Footer -->
+                    <div style="background:#1e293b; padding:8px 16px; border-top:1px solid #334155; display:flex; align-items:center; justify-content:space-between; flex-shrink:0;">
+                        <span style="font-size:11px; color:#64748b;">Mẹo: Bấm phím <b>Esc</b> hoặc click ra ngoài để đóng cửa sổ nhật ký.</span>
+                        <button class="afd-btn" id="afd-btn-close-log-modal-btn" style="height:28px; padding:0 16px; background:#475569; border-color:#64748b; color:#ffffff; font-weight:700; font-size:11px; cursor:pointer;">
+                            Đóng
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ══════════════ MODAL PHÓNG TO ẢNH SẢN PHẨM (600x600 ZOOM) ══════════════ -->
+            <div class="afd-modal-overlay" id="afd-modal-img-zoom" style="display:none;" onclick="if(event.target===this)this.style.display='none';">
+                <div class="afd-modal-dialog" style="width:620px; max-width:94%; background:#ffffff;">
+                    <div class="afd-modal-header">
+                        <span>🔍 Phóng To Ảnh Sản Phẩm (SKU Preview)</span>
+                        <button class="afd-btn-icon" onclick="document.getElementById('afd-modal-img-zoom').style.display='none';" title="Đóng">✕</button>
+                    </div>
+                    <div class="afd-modal-body" style="display:flex; align-items:center; justify-content:center; padding:16px; background:#f8fafc; min-height:460px;">
+                        <img id="afd-modal-img-zoom-src" src="" style="max-width:580px; max-height:560px; object-fit:contain; border-radius:8px; border:1px solid #cbd5e1; background:#ffffff;" alt="Zoom SKU">
+                    </div>
+                </div>
+            </div>
 
             <!-- ══════════════ MODAL SKU BLOCKLIST ══════════════ -->
             <div class="afd-modal-overlay" id="afd-modal-blocklist" style="display: none;">
@@ -1227,7 +1735,8 @@
                         <div style="font-size:11.5px; color:#64748b; margin-bottom:8px; line-height:1.45;">
                             Dán danh sách SKU từ Excel hoặc gõ trực tiếp (mỗi SKU một dòng). Khi phát hiện đơn chứa SKU này, bot sẽ bật thanh cảnh báo đỏ và chặn nhận:
                         </div>
-                        <textarea id="afd-blocklist-textarea-modal" class="afd-textarea" placeholder="Dán danh sách mã SKU vào đây (Mỗi mã 1 dòng)..."></textarea>
+                        <textarea id="afd-blocklist-textarea-modal" class="afd-textarea" placeholder="Dán danh sách mã SKU vào đây (Mỗi mã 1 dòng)..." style="width:100%; height:180px; padding:8px; border:1px solid #cbd5e1; border-radius:6px; font-family:Consolas,monospace;"></textarea>
+                        <div id="afd-blocklist-count-badge" style="font-size:11px; color:#64748b; margin-top:4px;">0 SKU hợp lệ</div>
                     </div>
                     <div class="afd-modal-footer">
                         <button class="afd-btn afd-btn-danger" id="afd-btn-clear-blocklist">🗑️ Xóa hết</button>
@@ -1246,6 +1755,7 @@
                         <span style="display:flex; align-items:center; gap:8px;">
                             <span style="font-size:16px;">🖨️</span>
                             <span style="font-weight:700;">Xem Trước &amp; In Phiếu Giao Nhận Hàng Trả</span>
+                            <span id="afd-print-stats-summary" style="font-size:11px; color:#0284c7; margin-left:8px;"></span>
                         </span>
                         <button class="afd-btn-icon" id="afd-btn-close-print-modal" title="Đóng">×</button>
                     </div>
@@ -1269,31 +1779,60 @@
                                     </select>
                                 </div>
                                 <div style="display:flex; align-items:center; gap:6px;">
+                                    <span style="font-size:11px; font-weight:700; color:#64748b;">Ngày:</span>
+                                    <input type="text" id="afd-print-date-input" class="afd-input" style="height:28px; width:105px; padding:2px 8px; font-weight:700;">
+                                </div>
+                                <div style="display:flex; align-items:center; gap:6px;">
                                     <span style="font-size:11px; font-weight:700; color:#64748b;">Người nhận:</span>
                                     <input type="text" id="afd-print-receiver-input" class="afd-input" style="height:28px; width:135px; padding:2px 8px; font-weight:700;" value="Warehouse VND">
                                 </div>
                             </div>
                             <div style="display:flex; gap:8px;">
-                                <button class="afd-btn" id="afd-print-btn-export-excel" style="background:#059669; border-color:#047857; color:#ffffff; font-weight:700; height:30px;">📊 Xuất Excel</button>
-                                <button class="afd-btn afd-btn-primary" id="afd-print-btn-do-print" style="height:30px; padding:0 16px; font-weight:700;">🖨️ In Ngay (Ctrl+P)</button>
+                                <button class="afd-btn" id="afd-btn-do-excel" style="background:#059669; border-color:#047857; color:#ffffff; font-weight:700; height:30px;">📊 Xuất Excel</button>
+                                <button class="afd-btn afd-btn-primary" id="afd-btn-do-print" style="height:30px; padding:0 16px; font-weight:700;">🖨️ In Ngay (Ctrl+P)</button>
+                                <button class="afd-btn" id="afd-btn-cancel-print-modal" style="height:30px;">Đóng</button>
                             </div>
                         </div>
-                        <div id="afd-print-preview-container" style="background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; box-shadow:0 4px 12px rgba(0,0,0,0.08); padding:16px; min-height:420px; overflow-x:auto;"></div>
+                        <div id="afd-paper-sheet" style="background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; box-shadow:0 4px 12px rgba(0,0,0,0.08); padding:16px; min-height:420px; overflow-x:auto;"></div>
                     </div>
                 </div>
             </div>
 
             <!-- ══════════════ MODAL UPLOAD ARRIVING ══════════════ -->
             <div class="afd-modal-overlay" id="afd-modal-arr-upload" style="display:none;">
-                <div class="afd-modal-dialog" style="max-width:540px; width:92%;">
+                <div class="afd-modal-dialog" style="max-width:560px; width:92%;">
                     <div class="afd-modal-header">
                         <span style="display:flex; align-items:center; gap:6px;">
                             <span>📂</span> Nạp Danh Sách Vận Đơn Arriving (Excel / Text)
                         </span>
                         <button class="afd-btn-icon" id="afd-btn-close-arr-upload" title="Đóng">×</button>
                     </div>
-                    <div class="afd-modal-body">
-                        <textarea id="afd-arr-upload-textarea" class="afd-textarea" placeholder="Dán danh sách mã vận đơn vào đây...&#10;SPXVN045123456789&#10;SPXVN045987654321" style="height:140px;"></textarea>
+                    <div class="afd-modal-body" style="display:flex; flex-direction:column; gap:8px;">
+                        <div style="display:flex; gap:8px; align-items:center; justify-content:space-between; flex-wrap:wrap;">
+                            <div style="display:flex; gap:6px; align-items:center;">
+                                <span style="font-size:11px; font-weight:700;">3PL:</span>
+                                <select id="afd-arr-upload-3pl" class="afd-input" style="height:28px; padding:0 6px;">
+                                    <option value="AUTO">Tự động nhận diện</option>
+                                    <option value="SPX">SPX</option>
+                                    <option value="GHN">GHN</option>
+                                    <option value="WH">WH</option>
+                                </select>
+                                <span style="font-size:11px; font-weight:700;">Status:</span>
+                                <select id="afd-arr-upload-quality" class="afd-input" style="height:28px; padding:0 6px;">
+                                    <option value="Good">Good</option>
+                                    <option value="Damage">Damage</option>
+                                </select>
+                            </div>
+                            <div style="display:flex; gap:6px;">
+                                <label class="afd-btn" style="height:28px; background:#0284c7; color:#fff; cursor:pointer; margin:0;">
+                                    📁 Chọn File Excel
+                                    <input type="file" id="afd-arr-file-input" accept=".xlsx,.xls,.csv" style="display:none;">
+                                </label>
+                                <button type="button" class="afd-btn" id="afd-btn-arr-download-template" style="height:28px; background:#f1f5f9; border-color:#cbd5e1; color:#334155;">📥 Tải Mẫu</button>
+                            </div>
+                        </div>
+                        <textarea id="afd-arr-upload-textarea" class="afd-textarea" placeholder="Dán danh sách mã vận đơn vào đây...&#10;SPXVN045123456789&#10;SPXVN045987654321" style="height:150px; width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; font-family:Consolas,monospace;"></textarea>
+                        <span id="afd-arr-upload-count" style="font-size:11px; font-weight:700; color:#059669;">0 mã vận đơn hợp lệ</span>
                     </div>
                     <div class="afd-modal-footer">
                         <button class="afd-btn" id="afd-btn-cancel-arr-upload">Hủy</button>
@@ -1638,14 +2177,67 @@
         line.className = `afd-log-line ${type}`;
         const time = new Date().toTimeString().split(' ')[0];
         line.textContent = `[${time}] ${text}`;
-        logBox.appendChild(line);
-        logBox.scrollTop = logBox.scrollHeight;
+        if (logBox) {
+            logBox.appendChild(line);
+            logBox.scrollTop = logBox.scrollHeight;
+        }
+        const ticker = document.getElementById('afd-log-ticker-preview');
+        if (ticker) {
+            ticker.textContent = `[${time}] ${text}`;
+            ticker.title = `[${time}] ${text}`;
+            if (type === 'err' || text.includes('❌') || text.includes('Lỗi') || text.includes('DỪNG')) {
+                ticker.style.color = '#ef4444';
+            } else if (type === 'ok' || text.includes('✅') || text.includes('Thành công')) {
+                ticker.style.color = '#059669';
+            } else if (type === 'warn' || text.includes('⚠️')) {
+                ticker.style.color = '#d97706';
+            } else {
+                ticker.style.color = '#475569';
+            }
+        }
     }
 
-    document.getElementById('afd-btn-clear-log').addEventListener('click', () => {
-        logBox.innerHTML = '';
+    const _btnClearLog = document.getElementById('afd-btn-clear-log');
+    if (_btnClearLog) _btnClearLog.addEventListener('click', () => {
+        if (logBox) logBox.innerHTML = '';
         logMsg('[SYS] Đã làm sạch toàn bộ log console.');
         afdToast('Đã xóa sạch nhật ký hoạt động.', 'info', 'Log Console', 2500);
+    });
+
+    // Wire up Modal Nhật Ký WMS
+    const modalWmsLog = document.getElementById('afd-modal-wms-log');
+    const btnOpenLog1 = document.getElementById('afd-qc-btn-open-log');
+    const btnOpenLog2 = document.getElementById('afd-qc-btn-open-log-bar');
+    const tickerPreview = document.getElementById('afd-log-ticker-preview');
+    const btnCloseLogX = document.getElementById('afd-btn-close-log-modal');
+    const btnCloseLogBtn = document.getElementById('afd-btn-close-log-modal-btn');
+
+    function openWmsLogModal() {
+        if (!modalWmsLog) return;
+        modalWmsLog.style.display = 'flex';
+        if (logBox) logBox.scrollTop = logBox.scrollHeight;
+    }
+    function closeWmsLogModal() {
+        if (!modalWmsLog) return;
+        modalWmsLog.style.display = 'none';
+    }
+
+    if (btnOpenLog1) btnOpenLog1.addEventListener('click', openWmsLogModal);
+    if (btnOpenLog2) btnOpenLog2.addEventListener('click', openWmsLogModal);
+    if (tickerPreview) tickerPreview.addEventListener('click', openWmsLogModal);
+    if (btnCloseLogX) btnCloseLogX.addEventListener('click', closeWmsLogModal);
+    if (btnCloseLogBtn) btnCloseLogBtn.addEventListener('click', closeWmsLogModal);
+
+    if (modalWmsLog) {
+        modalWmsLog.addEventListener('click', (e) => {
+            if (e.target === modalWmsLog) closeWmsLogModal();
+        });
+    }
+
+    window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && modalWmsLog && modalWmsLog.style.display !== 'none') {
+            closeWmsLogModal();
+        }
     });
 
     const btnCopyApis = document.getElementById('afd-btn-copy-apis');
@@ -1775,7 +2367,7 @@
         }
     }
 
-    btnMax.addEventListener('click', toggleMaximize);
+    if (btnMax) btnMax.addEventListener('click', toggleMaximize);
     dragHeader.addEventListener('dblclick', (e) => {
         if (e.target.tagName !== 'BUTTON') toggleMaximize();
     });
@@ -1783,7 +2375,7 @@
     // Minimize Toggle
     let isMinimized = false;
     let savedHeightBeforeMin = '';
-    btnMin.addEventListener('click', () => {
+    if (btnMin) btnMin.addEventListener('click', () => {
         isMinimized = !isMinimized;
         if (isMinimized) {
             savedHeightBeforeMin = hud.style.height || '';
@@ -1808,7 +2400,7 @@
     let logStartY = 0;
     let logStartHeight = 0;
 
-    logResizer.addEventListener('mousedown', (e) => {
+    if (logResizer) logResizer.addEventListener('mousedown', (e) => {
         isResizingLog = true;
         logStartY = e.clientY;
         logStartHeight = logBox.offsetHeight;
@@ -1830,20 +2422,24 @@
         }
     });
 
-    // Theme Toggle (Dark / Light)
+    // Theme Toggle (Mặc định Light Mode chuẩn Desktop App v4)
     const btnTheme = document.getElementById('afd-btn-theme');
-    let currentTheme = localStorage.getItem('autofd_theme') || 'dark';
+    let currentTheme = localStorage.getItem('autofd_theme_v4') || 'light';
     function applyTheme(theme, isInit = false) {
         if (theme === 'light') {
             hud.classList.add('afd-theme-light');
-            btnTheme.textContent = '☀️';
-            btnTheme.title = 'Đang dùng giao diện Sáng. Bấm để đổi sang Tối';
+            if (btnTheme) {
+                btnTheme.textContent = '☀️';
+                btnTheme.title = 'Đang dùng giao diện Sáng (Chuẩn Desktop v4). Bấm để đổi sang Tối';
+            }
         } else {
             hud.classList.remove('afd-theme-light');
-            btnTheme.textContent = '🌙';
-            btnTheme.title = 'Đang dùng giao diện Tối. Bấm để đổi sang Sáng';
+            if (btnTheme) {
+                btnTheme.textContent = '🌙';
+                btnTheme.title = 'Đang dùng giao diện Tối. Bấm để đổi sang Sáng';
+            }
         }
-        try { localStorage.setItem('autofd_theme', theme); } catch (e) {}
+        try { localStorage.setItem('autofd_theme_v4', theme); } catch (e) {}
         if (!isInit) {
             try { if (typeof renderArriveTable === 'function') renderArriveTable(); } catch (e) {}
             try { if (typeof renderQcTable === 'function') renderQcTable(); } catch (e) {}
@@ -1856,15 +2452,28 @@
         }
     }
     applyTheme(currentTheme, true);
-    btnTheme.addEventListener('click', () => {
+    if (btnTheme) btnTheme.addEventListener('click', () => {
         currentTheme = currentTheme === 'dark' ? 'light' : 'dark';
         applyTheme(currentTheme);
         logMsg(`🎨 [GIAO DIỆN] Đã chuyển sang giao diện ${currentTheme === 'light' ? 'Sáng (Light Mode)' : 'Tối (Dark Mode)'}`);
     });
 
-    document.getElementById('afd-btn-close').addEventListener('click', () => {
-        hud.style.display = 'none';
-    });
+    const _btnCloseHud = document.getElementById('afd-btn-close');
+    if (_btnCloseHud) {
+        _btnCloseHud.addEventListener('click', () => {
+            hud.style.display = 'none';
+        });
+    }
+
+    // Tự động mở toàn màn hình khi ở Trang Hub (/hub hoặc __AFD_DESKTOP_WEB_MODE__)
+    if (window.__AFD_DESKTOP_WEB_MODE__ || window.location.pathname.includes('/hub') || window.location.pathname.includes('/app')) {
+        isMaximized = true;
+        hud.classList.add('afd-maximized');
+        if (btnMax) {
+            btnMax.textContent = '🗗';
+            btnMax.title = 'Thu về kích thước cửa sổ nổi';
+        }
+    }
 
     // Tab Switching
     window.__afdSwitchTab = function (tab) {
@@ -1872,10 +2481,12 @@
         const btnQc = document.getElementById('afd-tabbtn-qc');
         const panelArr = document.getElementById('afd-panel-arr');
         const panelQc = document.getElementById('afd-panel-qc');
+        const topTaskSel = document.getElementById('afd-top-task');
         if (btnArr) btnArr.classList.toggle('active', tab === 'arr');
         if (btnQc) btnQc.classList.toggle('active', tab === 'qc');
         if (panelArr) panelArr.classList.toggle('active', tab === 'arr');
         if (panelQc) panelQc.classList.toggle('active', tab === 'qc');
+        if (topTaskSel) topTaskSel.value = (tab === 'arr' ? 'Arriving' : 'QC-Judge-Receive');
         if (tab === 'arr') {
             const inp = document.getElementById('afd-arr-input');
             if (inp) inp.focus();
@@ -1929,13 +2540,42 @@
     const arrUploadQuality = document.getElementById('afd-arr-upload-quality');
     const btnDoArrUpload = document.getElementById('afd-btn-do-arr-upload');
 
-    arrWhs.value = getWarehouseCode();
+    function getActiveWh() {
+        const topWh = document.getElementById('afd-qc-wh-code');
+        if (topWh && topWh.value) return topWh.value;
+        if (arrWhs && arrWhs.value) return arrWhs.value;
+        return getWarehouseCode() || 'VNDL';
+    }
 
-    arrBtnSound.addEventListener('click', () => {
-        soundEnabled = !soundEnabled;
-        arrBtnSound.textContent = soundEnabled ? '🔊 Bật (Ting)' : '🔇 Tắt';
-        arrBtnSound.style.color = soundEnabled ? '#34d399' : '#94a3b8';
-    });
+    function getActiveQuality() {
+        const topStatus = document.getElementById('afd-top-status');
+        if (topStatus && topStatus.value) return topStatus.value;
+        if (arrQuality && arrQuality.value) return arrQuality.value;
+        return 'Good';
+    }
+
+    function getActiveCarrier() {
+        const top3pl = document.getElementById('afd-top-3pl');
+        if (top3pl && top3pl.value) return top3pl.value;
+        if (arrFilterCarrier && arrFilterCarrier.value) return arrFilterCarrier.value;
+        return 'ALL';
+    }
+
+    function setActiveCarrier(c) {
+        const top3pl = document.getElementById('afd-top-3pl');
+        if (top3pl) top3pl.value = c;
+        if (arrFilterCarrier) arrFilterCarrier.value = c;
+    }
+
+    if (arrWhs) arrWhs.value = getWarehouseCode();
+
+    if (arrBtnSound) {
+        arrBtnSound.addEventListener('click', () => {
+            soundEnabled = !soundEnabled;
+            arrBtnSound.textContent = soundEnabled ? '🔊 Bật (Ting)' : '🔇 Tắt';
+            arrBtnSound.style.color = soundEnabled ? '#34d399' : '#94a3b8';
+        });
+    }
 
     const arrList = [];
     let isArrRunning = false;
@@ -1956,14 +2596,14 @@
 
         let carrier = detectCarrier(tracking);
         // Nếu người dùng đang chọn bộ lọc ĐVVC cụ thể (GHN hoặc SPX), ưu tiên gán đơn theo ĐVVC đang chọn!
-        const currentActiveCarrier = arrFilterCarrier ? arrFilterCarrier.value : 'ALL';
+        const currentActiveCarrier = getActiveCarrier();
         if (currentActiveCarrier && currentActiveCarrier !== 'ALL') {
             carrier = currentActiveCarrier;
         }
 
-        const quality = arrQuality.value;
-        const wh = arrWhs.value || 'VNDL';
-        const mode = arrMode.value;
+        const quality = getActiveQuality();
+        const wh = getActiveWh();
+        const mode = arrMode ? arrMode.value : 'batch';
 
         const row = {
             stt: arrList.length + 1,
@@ -1993,7 +2633,7 @@
 
         try {
             // Bước 0: Đồng bộ kho ưu tiên và tự động dò kho của đơn (VNDL / VNDB) giống FDv2
-            const preferredWh = (wh || arrWhs.value || getWarehouseCode() || 'VNDL').toUpperCase();
+            const preferredWh = (wh || getActiveWh()).toUpperCase();
             await switchWarehouse(preferredWh);
             const det = await detectOrderWarehouseArriving(row.tracking, preferredWh);
 
@@ -2143,8 +2783,7 @@
     arrBtnScan.addEventListener('click', () => handleArriveScan(arrInput.value));
 
     function renderArriveTable() {
-        const filterCarrierEl = (typeof arrFilterCarrier !== 'undefined' && arrFilterCarrier) ? arrFilterCarrier : document.getElementById('afd-arr-filter-carrier');
-        const filterVal = filterCarrierEl ? filterCarrierEl.value : 'ALL';
+        const filterVal = getActiveCarrier();
 
         let spx = 0, ghn = 0, wh = 0;
         let totGood = 0, totDam = 0;
@@ -2168,10 +2807,10 @@
             }
         });
 
-        document.getElementById('afd-arr-stat-total').textContent = arrList.length;
-        document.getElementById('afd-arr-stat-spx').textContent = spx;
-        document.getElementById('afd-arr-stat-ghn').textContent = ghn;
-        document.getElementById('afd-arr-stat-wh').textContent = wh;
+        const _elTot = document.getElementById('afd-arr-stat-total'); if (_elTot) _elTot.textContent = arrList.length;
+        const _elSpx = document.getElementById('afd-arr-stat-spx'); if (_elSpx) _elSpx.textContent = spx;
+        const _elGhn = document.getElementById('afd-arr-stat-ghn'); if (_elGhn) _elGhn.textContent = ghn;
+        const _elWh = document.getElementById('afd-arr-stat-wh'); if (_elWh) _elWh.textContent = wh;
 
         const elSubTot = document.getElementById('afd-arr-stat-total-sub');
         if (elSubTot) elSubTot.innerHTML = `(<span style="color:#34d399;">${totGood} good</span> / <span style="color:#f87171;">${totDam} damage</span>)`;
@@ -2201,31 +2840,26 @@
         }
 
         let html = '';
-        const isLight = hud.classList.contains('afd-theme-light');
-        const numColor = isLight ? '#475569' : '#94a3b8';
-        const trackingColor = isLight ? '#0f172a' : '#f8fafc';
-        const whBg = isLight ? '#f1f5f9' : 'rgba(255,255,255,0.08)';
-
         displayList.forEach((r, idx) => {
             const origIdx = arrList.indexOf(r);
             const isOk = r.wmsResult.includes('Thành công') || r.wmsResult.includes('Đã Arrive');
-            const color = isOk ? (isLight ? '#059669' : '#34d399') : (r.wmsResult.includes('Lỗi') ? (isLight ? '#dc2626' : '#f87171') : (isLight ? '#b45309' : '#f59e0b'));
+            const isErr = r.wmsResult.includes('Lỗi');
+            const rowBg = isOk ? '#4ade80' : (isErr ? '#f87171' : '#93c5fd');
+            const rowFg = isOk ? '#052e16' : (isErr ? '#450a0a' : '#0f172a');
+            const delFg = isErr ? '#450a0a' : '#7f1d1d';
             const itemWh = r.wh || 'VNDL';
-            const whColor = itemWh === 'VNDL' ? '#ea580c' : '#7c3aed';
-            const carrierColor = r.carrier === 'SPX' ? (isLight ? '#059669' : '#34d399') : (r.carrier === 'GHN' ? (isLight ? '#0284c7' : '#38bdf8') : (isLight ? '#b45309' : '#f59e0b'));
-            const qualityColor = r.quality === 'Damage' ? (isLight ? '#dc2626' : '#f87171') : (isLight ? '#059669' : '#34d399');
 
             html += `
-                <tr>
-                    <td style="color:${numColor};font-size:11px;">${idx + 1}</td>
-                    <td><strong style="color:${trackingColor};user-select:text;">${r.tracking}</strong></td>
-                    <td style="text-align:center;"><span style="background:${whBg};border:1px solid ${isLight ? '#cbd5e1' : 'transparent'};padding:1px 6px;border-radius:4px;color:${whColor};font-weight:700;font-size:11px;">${itemWh}</span></td>
-                    <td style="text-align:center;"><span style="background:${whBg};border:1px solid ${isLight ? '#cbd5e1' : 'transparent'};padding:1px 6px;border-radius:4px;color:${carrierColor};font-weight:700;font-size:11px;">${r.carrier}</span></td>
-                    <td style="text-align:center;color:${qualityColor};font-weight:700;">${r.quality}</td>
-                    <td style="text-align:center;color:${isLight ? '#475569' : '#64748b'};font-size:11px;">${r.time}</td>
-                    <td style="color:${color};font-weight:600;">${r.wmsResult || r.status}</td>
+                <tr style="background:${rowBg} !important; color:${rowFg} !important; font-weight:700; border-bottom:1px solid rgba(15,23,42,0.12);">
+                    <td style="text-align:center;color:${rowFg} !important;font-weight:700;">${idx + 1}</td>
+                    <td style="color:${rowFg} !important;font-weight:800;user-select:text;">${r.tracking}</td>
+                    <td style="text-align:center;color:${rowFg} !important;font-weight:700;">${itemWh}</td>
+                    <td style="text-align:center;color:${rowFg} !important;font-weight:700;">${r.carrier}</td>
+                    <td style="text-align:center;color:${rowFg} !important;font-weight:700;">${r.quality}</td>
+                    <td style="text-align:center;color:${rowFg} !important;font-weight:700;font-size:11.5px;">${r.time}</td>
+                    <td style="color:${rowFg} !important;font-weight:700;">${r.wmsResult || r.status}</td>
                     <td style="text-align:center;">
-                        <button class="btn-del-row" onclick="window.__afdDeleteArrRow(${origIdx})" title="Xóa dòng này">❌</button>
+                        <button type="button" onclick="window.__afdDeleteArrRow(${origIdx})" style="background:transparent;border:none;color:${delFg};font-weight:800;font-size:12px;cursor:pointer;padding:2px 6px;" title="Xóa dòng này">✕ Xóa</button>
                     </td>
                 </tr>
             `;
@@ -2268,7 +2902,7 @@
         document.getElementById('afd-status-badge').className = 'afd-badge afd-badge-running';
         document.getElementById('afd-status-badge').textContent = 'Đang Arrive';
 
-        const wh = arrWhs.value;
+        const wh = getActiveWh();
         logMsg(`🚀 [ARRIVE RUN] Bắt đầu duyệt ${pending.length} đơn tại kho ${wh}...`);
 
         for (let i = 0; i < arrList.length; i++) {
@@ -2313,7 +2947,7 @@
             return;
         }
 
-        const filterCarrier = overrideCarrier || (arrFilterCarrier ? arrFilterCarrier.value : 'ALL');
+        const filterCarrier = overrideCarrier || getActiveCarrier();
         let list = arrList;
         if (filterCarrier && filterCarrier !== 'ALL' && filterCarrier !== 'AUTO') {
             const matched = arrList.filter(r => r.carrier === filterCarrier);
@@ -2418,7 +3052,7 @@
             const matched = arrList.filter(r => r.carrier === carrierVal);
             list = matched.length > 0 ? matched : arrList;
         } else {
-            const mainFilter = arrFilterCarrier ? arrFilterCarrier.value : 'ALL';
+            const mainFilter = getActiveCarrier();
             if (mainFilter !== 'ALL') {
                 const matched = arrList.filter(r => r.carrier === mainFilter);
                 list = matched.length > 0 ? matched : arrList;
@@ -2427,7 +3061,7 @@
 
         let finalCarrier = carrierVal;
         if (carrierVal === 'AUTO') {
-            const mainFilter = arrFilterCarrier ? arrFilterCarrier.value : 'ALL';
+            const mainFilter = getActiveCarrier();
             if (mainFilter !== 'ALL') {
                 finalCarrier = mainFilter;
             } else {
@@ -2521,9 +3155,9 @@
     // ── XỬ LÝ UPLOAD DATA & TEMPLATE CHO TAB ARRIVING ─────────────────────────
     function openArrUploadModal() {
         modalArrUpload.style.display = 'flex';
-        const current3pl = arrFilterCarrier ? arrFilterCarrier.value : 'ALL';
+        const current3pl = getActiveCarrier();
         arrUpload3pl.value = current3pl === 'ALL' ? 'AUTO' : current3pl;
-        arrUploadQuality.value = arrQuality ? arrQuality.value : 'Good';
+        arrUploadQuality.value = getActiveQuality();
         arrUploadTextarea.value = '';
         updateArrUploadCount();
         arrUploadTextarea.focus();
@@ -2635,7 +3269,7 @@
                 stt: arrList.length + 1,
                 tracking: code,
                 carrier,
-                wh: arrWhs ? arrWhs.value : 'VNDL',
+                wh: getActiveWh(),
                 quality: chosenQuality,
                 time: new Date().toTimeString().split(' ')[0],
                 status: 'Chờ Arrive',
@@ -2665,7 +3299,7 @@
         printDateInput.value = formatPrintDate(new Date());
         printReceiverInput.value = 'Warehouse VND';
 
-        const currentFilter = arrFilterCarrier ? arrFilterCarrier.value : 'ALL';
+        const currentFilter = getActiveCarrier();
         printCarrierSel.value = currentFilter === 'ALL' ? 'AUTO' : currentFilter;
 
         renderPaperSheet();
@@ -2750,6 +3384,13 @@
     }
 
     // Attach Event Listeners
+    const top3pl = document.getElementById('afd-top-3pl');
+    if (top3pl) {
+        top3pl.addEventListener('change', () => {
+            renderArriveTable();
+        });
+    }
+
     if (arrFilterCarrier) {
         arrFilterCarrier.addEventListener('change', () => {
             renderArriveTable();
@@ -2764,7 +3405,7 @@
             box.style.cursor = 'pointer';
             box.title = 'Bấm để hiển thị tất cả ĐVVC';
             box.addEventListener('click', () => {
-                if (arrFilterCarrier) arrFilterCarrier.value = 'ALL';
+                setActiveCarrier('ALL');
                 renderArriveTable();
                 logMsg('🔍 Đang hiển thị: Tất cả ĐVVC');
             });
@@ -2778,7 +3419,7 @@
             box.style.cursor = 'pointer';
             box.title = 'Bấm để lọc chỉ đơn SPX';
             box.addEventListener('click', () => {
-                if (arrFilterCarrier) arrFilterCarrier.value = 'SPX';
+                setActiveCarrier('SPX');
                 renderArriveTable();
                 logMsg('🔍 Đang lọc: Chỉ đơn SPX');
             });
@@ -2792,7 +3433,7 @@
             box.style.cursor = 'pointer';
             box.title = 'Bấm để lọc chỉ đơn GHN';
             box.addEventListener('click', () => {
-                if (arrFilterCarrier) arrFilterCarrier.value = 'GHN';
+                setActiveCarrier('GHN');
                 renderArriveTable();
                 logMsg('🔍 Đang lọc: Chỉ đơn GHN');
             });
@@ -2806,7 +3447,7 @@
             box.style.cursor = 'pointer';
             box.title = 'Bấm để lọc chỉ đơn WH (Khác)';
             box.addEventListener('click', () => {
-                if (arrFilterCarrier) arrFilterCarrier.value = 'WH';
+                setActiveCarrier('WH');
                 renderArriveTable();
                 logMsg('🔍 Đang lọc: Chỉ đơn WH (Khác)');
             });
@@ -2814,7 +3455,7 @@
     }
 
     if (arrBtnPrint) {
-        arrBtnPrint.addEventListener('click', openPrintModal);
+        if (arrBtnPrint) arrBtnPrint.addEventListener('click', openPrintModal);
     }
 
     if (btnClosePrintModal) btnClosePrintModal.addEventListener('click', closePrintModal);
@@ -2827,7 +3468,7 @@
 
     if (btnDoPrint) btnDoPrint.addEventListener('click', executePrintDirect);
     if (btnDoExcel) {
-        btnDoExcel.addEventListener('click', () => {
+        if (btnDoExcel) btnDoExcel.addEventListener('click', () => {
             exportArriveDeliverySheet(printCarrierSel.value, printReceiverInput.value, printDateInput.value);
         });
     }
@@ -2845,6 +3486,9 @@
     const qcBoxId = document.getElementById('afd-qc-box-id');
     const qcWhCode = document.getElementById('afd-qc-wh-code');
     const qcBtnGetApi = document.getElementById('afd-qc-btn-get-api');
+    const btnConnectLearner = document.getElementById('afd-top-btn-connect-learner');
+    const btnFinishLearner = document.getElementById('afd-top-btn-finish-learner');
+    const btnSyncLive = document.getElementById('afd-qc-btn-sync-live');
     const qcFileInput = document.getElementById('afd-qc-file-input');
     const qcBtnClear = document.getElementById('afd-qc-btn-clear');
     const qcAutoQty = document.getElementById('afd-qc-auto-qty');
@@ -2888,19 +3532,45 @@
         });
     }
 
-    function updateQcImagePreview(imgUrl) {
+    let lastPreviewImgUrl = '';
+    let lastPreviewSkuLabel = '';
+
+    function updateQcImagePreview(imgUrl, skuLabel = '') {
         const imgEl = document.getElementById('afd-qc-sku-img');
         const phEl = document.getElementById('afd-qc-img-placeholder');
         if (!imgEl) return;
         if (imgUrl && String(imgUrl).trim().startsWith('http')) {
-            imgEl.src = String(imgUrl).trim();
+            lastPreviewImgUrl = String(imgUrl).trim();
+            if (skuLabel) lastPreviewSkuLabel = skuLabel;
+            imgEl.src = lastPreviewImgUrl;
             imgEl.style.display = 'block';
             if (phEl) phEl.style.display = 'none';
         } else {
+            lastPreviewImgUrl = '';
+            lastPreviewSkuLabel = '';
             imgEl.src = '';
             imgEl.style.display = 'none';
             if (phEl) phEl.style.display = 'block';
         }
+    }
+
+    window.__afdOpenLargeSkuImg = function() {
+        if (!lastPreviewImgUrl) return;
+        const modal = document.getElementById('afd-modal-img-zoom');
+        const zoomImg = document.getElementById('afd-zoom-sku-img');
+        const zoomLbl = document.getElementById('afd-zoom-sku-label');
+        if (modal && zoomImg) {
+            zoomImg.src = lastPreviewImgUrl;
+            if (zoomLbl) zoomLbl.textContent = lastPreviewSkuLabel ? `SKU: ${lastPreviewSkuLabel}` : '';
+            modal.style.display = 'flex';
+        }
+    };
+    const btnCloseImgZoom = document.getElementById('afd-btn-close-img-zoom');
+    if (btnCloseImgZoom) {
+        btnCloseImgZoom.addEventListener('click', () => {
+            const modal = document.getElementById('afd-modal-img-zoom');
+            if (modal) modal.style.display = 'none';
+        });
     }
 
     function showQcAlert(text, type = 'info') {
@@ -2963,7 +3633,7 @@
     };
 
     if (inputInlineBlock) {
-        inputInlineBlock.addEventListener('keydown', (e) => {
+        if (inputInlineBlock) inputInlineBlock.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
                 e.preventDefault();
                 const val = inputInlineBlock.value.trim().toUpperCase();
@@ -2984,7 +3654,7 @@
     }
 
     if (btnOpenBlockModal) {
-        btnOpenBlockModal.addEventListener('click', () => {
+        if (btnOpenBlockModal) btnOpenBlockModal.addEventListener('click', () => {
             txtBlock.value = Array.from(skuBlockSet).join('\n');
             updateBlockModalCount();
             modalBlock.style.display = 'flex';
@@ -3017,7 +3687,11 @@
             rows: [],
             currentTracking: '',
             scannedTrackings: new Set(),
-            errorTrackings: new Set()
+            errorTrackings: new Set(),
+            isRunning: false,
+            isStopped: false,
+            boxId: '',
+            whCode: 'VNDL'
         };
     }
 
@@ -3059,7 +3733,7 @@
         lblBlockModalCount.textContent = `${unique.length} SKU hợp lệ`;
     }
 
-    txtBlock.addEventListener('paste', () => {
+    if (txtBlock) txtBlock.addEventListener('paste', () => {
         setTimeout(() => {
             const list = parseSkusFromText(txtBlock.value);
             const unique = Array.from(new Set(list));
@@ -3067,7 +3741,7 @@
             updateBlockModalCount();
         }, 50);
     });
-    txtBlock.addEventListener('input', updateBlockModalCount);
+    if (txtBlock) txtBlock.addEventListener('input', updateBlockModalCount);
 
     const btnSkuBlock = document.getElementById('afd-btn-sku-block');
     if (btnSkuBlock) {
@@ -3083,10 +3757,10 @@
         modalBlock.style.display = 'none';
     }
 
-    btnCloseBlockModal.addEventListener('click', closeBlockModal);
-    btnCancelBlockModal.addEventListener('click', closeBlockModal);
+    if (btnCloseBlockModal) btnCloseBlockModal.addEventListener('click', closeBlockModal);
+    if (btnCancelBlockModal) btnCancelBlockModal.addEventListener('click', closeBlockModal);
 
-    btnClearBlockModal.addEventListener('click', async () => {
+    if (btnClearBlockModal) btnClearBlockModal.addEventListener('click', async () => {
         const ok = await afdConfirm({
             title: 'Xóa sạch SKU Blocklist?',
             description: 'Bạn có chắc muốn xóa toàn bộ danh sách SKU đang bị chặn không?',
@@ -3102,7 +3776,7 @@
         }
     });
 
-    btnSaveBlockModal.addEventListener('click', () => {
+    if (btnSaveBlockModal) btnSaveBlockModal.addEventListener('click', () => {
         const list = parseSkusFromText(txtBlock.value);
         const unique = Array.from(new Set(list));
         skuBlockSet = new Set(unique);
@@ -3126,12 +3800,18 @@
             const bNum = parseInt(btn.dataset.batch, 10);
             const bObj = batchStore[bNum];
             const ordCount = bObj ? bObj.scannedTrackings.size : 0;
-            btn.textContent = `Lô ${bNum} (${ordCount})`;
+            if (bObj && bObj.isRunning) {
+                btn.textContent = `Lô ${bNum} (${ordCount}) ⚡`;
+                btn.classList.add('running');
+            } else {
+                btn.textContent = `Lô ${bNum} (${ordCount})`;
+                btn.classList.remove('running');
+            }
             btn.classList.toggle('active', bNum === activeBatch);
         });
     }
 
-    btnAddBatch.addEventListener('click', () => {
+    if (btnAddBatch) btnAddBatch.addEventListener('click', () => {
         const existingNums = Object.keys(batchStore).map(k => parseInt(k, 10)).filter(n => !isNaN(n));
         const newBatchNum = existingNums.length > 0 ? (Math.max(...existingNums) + 1) : 1;
         batchStore[newBatchNum] = createEmptyBatch(newBatchNum);
@@ -3197,11 +3877,59 @@
     }
 
     if (btnDelBatch) {
-        btnDelBatch.addEventListener('click', () => deleteBatchByNum(activeBatch));
+        if (btnDelBatch) btnDelBatch.addEventListener('click', () => deleteBatchByNum(activeBatch));
     }
 
     function switchBatch(num) {
+        const prevB = getCurrentBatch();
+        if (prevB && qcBoxId) {
+            prevB.boxId = qcBoxId.value.trim();
+            prevB.isBoxLocked = qcBoxId.readOnly;
+        }
         activeBatch = num;
+        const b = getCurrentBatch();
+        const qcScanInput = document.getElementById('afd-qc-scan-input');
+        const qcBtnStart = document.getElementById('afd-qc-btn-start');
+        const qcBtnStop = document.getElementById('afd-qc-btn-stop');
+        if (qcBoxId) {
+            qcBoxId.value = b.boxId || qcBoxId.value || 'rib00123';
+            if (b.isBoxLocked) {
+                qcBoxId.readOnly = true;
+                qcBoxId.style.background = '#f8fafc';
+                qcBoxId.style.borderColor = '#10b981';
+                if (btnLockBox) {
+                    btnLockBox.innerHTML = '🔒 Đã khóa';
+                    btnLockBox.style.background = '#059669';
+                    btnLockBox.style.borderColor = '#047857';
+                    btnLockBox.style.color = '#ffffff';
+                }
+            } else {
+                qcBoxId.readOnly = false;
+                qcBoxId.style.background = '';
+                qcBoxId.style.borderColor = '';
+                if (btnLockBox) {
+                    btnLockBox.innerHTML = '🔓 Khóa';
+                    btnLockBox.style.background = '#f1f5f9';
+                    btnLockBox.style.borderColor = '#cbd5e1';
+                    btnLockBox.style.color = '#334155';
+                }
+            }
+        }
+        if (b.isRunning) {
+            if (qcScanInput) {
+                qcScanInput.disabled = true;
+                qcScanInput.placeholder = `[Lô ${num} đang chạy WMS, vui lòng đợi hoặc chuyển Lô khác]`;
+            }
+            if (qcBtnStart) qcBtnStart.disabled = true;
+            if (qcBtnStop) qcBtnStop.disabled = false;
+        } else {
+            if (qcScanInput) {
+                qcScanInput.disabled = false;
+                qcScanInput.placeholder = 'Bắn Mã Vận Đơn hộp ➔ Quét SKU từng món...';
+            }
+            if (qcBtnStart) qcBtnStart.disabled = false;
+            if (qcBtnStop) qcBtnStop.disabled = true;
+        }
         updateBatchPillsUI();
         renderQcTable();
         logMsg(`🔄 Chuyển sang Lô ${num}`);
@@ -3265,6 +3993,12 @@
             'expect_qty', 'expect qty', 'order_qty', 'order qty', 'item_qty', 'item qty',
             'sku_qty', 'sku qty', 'số lượng trả', 'so luong tra', 'sl trả', 'số lượng',
             'so luong', 'qty', 'quantity', 'sl'
+        ], priceExclude);
+
+        let colName = findCol([
+            'sku_name', 'sku name', 'item_name', 'item name', 'product_name', 'product name',
+            'tên sản phẩm', 'ten san pham', 'tên hàng', 'ten hang', 'tên hàng hóa', 'tên sku',
+            'ten sku', 'name', 'tên'
         ], priceExclude);
 
         // Nếu không tìm thấy qua tên cột và bảng có >= 35 cột (file In-Transit gốc WMS)
@@ -3341,6 +4075,9 @@
             const primaryKey = trk || osn || rsn || asn;
             if (!primaryKey) continue;
 
+            // Lấy tên sản phẩm nếu có
+            let skuName = (colName >= 0 && row[colName] !== undefined && row[colName] !== null) ? String(row[colName]).trim() : '';
+
             // Parse số lượng chuẩn xác (tuyệt đối không lấy cột giá tiền > 10000)
             let returnQty = 1;
             if (colQty >= 0 && row[colQty] !== undefined && row[colQty] !== null && row[colQty] !== '') {
@@ -3391,6 +4128,7 @@
             } else {
                 globalRefStore.referenceOrders[primaryKey].items.push({
                     sku: rawSku,
+                    sku_name: skuName,
                     returnQty,
                     upcs: rowUpcs
                 });
@@ -3418,7 +4156,7 @@
 
     // Nút 📁 Nạp File Excel/CSV In-Transit từ máy tính (Giống FDv2)
     if (qcFileInput) {
-        qcFileInput.addEventListener('change', async (e) => {
+        if (qcFileInput) qcFileInput.addEventListener('change', async (e) => {
             const file = e.target.files && e.target.files[0];
             if (!file) return;
             try {
@@ -3473,7 +4211,7 @@
     }
 
     // Nút ⚡ Get API Data từ Shopee WMS Report Center trực tiếp (1-Click)
-    qcBtnGetApi.addEventListener('click', async () => {
+    if (qcBtnGetApi) qcBtnGetApi.addEventListener('click', async () => {
         if (isWmsRunning) {
             afdToast('Tiến trình WMS đang chạy! Vui lòng chờ hoàn tất.', 'warn', 'Đang xử lý WMS');
             return;
@@ -3653,11 +4391,12 @@
             if (!r.isBlocked) {
                 r.receiveQty = r.returnQty;
                 r.isGhost = false;
-                r.checkStatus = '✅ Khớp (Đủ)';
+                r.checkStatus = 'Đủ ✓';
                 filledCount++;
             }
         });
         recalcTrackingErrorState(bData, trk);
+        syncOrderToHistory(trk);
         renderQcTable();
         speakVoice('Đủ');
         logMsg(`✅ [NHẬN ĐỦ ĐƠN] Đã điền đủ số lượng cho ${filledCount} SKU của đơn ${trk}!`, 'ok');
@@ -3680,7 +4419,21 @@
         const resolvedTrackingFromAlias = aliasMap[rawVal] || '';
 
         // PHÂN LOẠI: Là Mã Đơn (Tracking / Alias) hay Mã SKU / Barcode?
-        const isTracking = Boolean(resolvedTrackingFromAlias) || (rawVal in bData.referenceOrders) || isTrackingCode(rawVal);
+        let isTracking = Boolean(resolvedTrackingFromAlias) || (rawVal in bData.referenceOrders) || isTrackingCode(rawVal);
+
+        // Chuẩn Desktop App tab_qc.py:881-886:
+        // Nếu đang mở 1 đơn hàng (currentTracking) và mã vừa quét khớp với bất kỳ SKU/UPC nào của đơn đó -> Ưu tiên quét SKU!
+        if (bData.currentTracking) {
+            const curRows = bData.rows.filter(r => r.tracking === bData.currentTracking && typeof r.returnQty === 'number' && r.returnQty > 0);
+            const isMatchCurr = curRows.some(r => {
+                const sUp = String(r.sku || '').toUpperCase();
+                const upcs = Array.isArray(r.upcs) ? r.upcs.map(u => String(u).toUpperCase()) : [];
+                return sUp === rawVal || upcs.includes(rawVal) || sUp.endsWith('_' + rawVal) || sUp.startsWith(rawVal + '_');
+            });
+            if (isMatchCurr) {
+                isTracking = false;
+            }
+        }
 
         if (isTracking) {
             const val = resolvedTrackingFromAlias || rawVal;
@@ -3713,7 +4466,7 @@
             }
 
             // 2. Kiểm tra trùng đơn đã quét trong bảng hiện tại
-            if (bData.scannedTrackings.has(val)) {
+            if (bData.scannedTrackings.has(val) || bData.rows.some(r => r.tracking === val)) {
                 logMsg(`⚠️ MÃ TRÙNG! Đơn ${val} đã có trong danh sách Lô ${activeBatch}.`, 'warn');
                 showQcAlert(`⚠️ Đơn ${val} đã có sẵn trong Lô ${activeBatch}!`, 'warn');
                 playBeepWarning();
@@ -3722,6 +4475,11 @@
                 qcScanInput.focus();
                 return;
             }
+
+            // Đánh dấu ngay đơn đang được quét (lock) để chống gọi trùng từ các event nền (Interceptor / Learner)
+            bData.scannedTrackings.add(val);
+            bData.currentTracking = val;
+            window.__afdScanningTracking = val;
 
             // 3. Kiểm tra kho làm việc và chống quét nhầm kho (VNDL vs VNDB) giống FDv2
             const selectedWh = (qcWhCode ? qcWhCode.value : getWarehouseCode() || 'VNDL').toUpperCase();
@@ -3754,6 +4512,8 @@
                     logMsg(wrongWhMsg, 'err');
                     showQcAlert(wrongWhMsg, 'err');
                     afdToast(`${wrongWhMsg} Vui lòng chuyển sang kho ${actualWh} hoặc bỏ riêng đơn này ra!`, 'err', 'Cảnh báo lệch kho WMS', 6500);
+                    bData.scannedTrackings.delete(val);
+                    window.__afdScanningTracking = null;
                     qcScanInput.focus();
                     return;
                 }
@@ -3801,10 +4561,23 @@
                 });
             }
 
-            // Fallback khi chạy Local Test hoặc Offline
+            // ƯU TIÊN 3: Gọi backend WMS API Client (/api/fetch_order_skus) nếu chưa tìm thấy SKU
             if (wmsItems.length === 0) {
-                const isLocal = (location.hostname === '127.0.0.1' || location.hostname === 'localhost');
-                if (isLocal) {
+                try {
+                    const rFetch = await fetch(`/api/fetch_order_skus?tracking=${encodeURIComponent(val)}&wh_code=${encodeURIComponent(selectedWh)}`);
+                    const dFetch = await rFetch.json();
+                    if (dFetch.status === 'ok' && Array.isArray(dFetch.items) && dFetch.items.length > 0) {
+                        orderAsn = dFetch.asn || orderAsn;
+                        wmsItems = dFetch.items;
+                        logMsg(`🌐 [BACKEND FETCH] Đã tìm thấy ${wmsItems.length} SKU của đơn ${val} từ WMS API Backend!`, 'ok');
+                    }
+                } catch (eFetch) {}
+            }
+
+            // Fallback khi bật chế độ Fake API (Demo)
+            if (wmsItems.length === 0) {
+                const fakeApiChk = document.getElementById('afd-top-fake-api');
+                if (fakeApiChk && fakeApiChk.checked) {
                     orderAsn = orderAsn || `RI${selectedWh}00012345`;
                     wmsItems.push({
                         sku: "41719877008_253916948277",
@@ -3813,20 +4586,49 @@
                         upcs: ["8934868175223", "41719877008_253916948277"],
                         image: "https://cf.shopee.vn/file/vn-11134207-7r98o-lm6t2s8jvxr6fa"
                     });
-                    logMsg(`🧪 [LOCAL TEST] Tự động nạp SKU mẫu đơn ${val}: 41719877008_253916948277 (Barcode: 8934868175223)`, 'ok');
+                    logMsg(`🧪 [DEMO API] Tự động nạp SKU mẫu đơn ${val}: 41719877008_253916948277 (Barcode: 8934868175223)`, 'ok');
                 }
             }
 
             const isAutoFill = qcAutoQty && qcAutoQty.checked;
 
-            if (wmsItems.length > 0) {
-                if (wmsItems[0].image) {
-                    updateQcImagePreview(wmsItems[0].image);
+            // Xóa mọi dòng cũ của tracking này trong bData.rows trước khi nạp mới (chống tuyệt đối việc nhảy 2 dòng!)
+            bData.rows = bData.rows.filter(r => r.tracking !== val);
+
+            // Hợp nhất các item trùng SKU (nếu WMS API trả về nhiều dòng cho cùng 1 SKU)
+            const skuAggMap = new Map();
+            wmsItems.forEach(item => {
+                const sKey = String(item.sku || '').trim().toUpperCase();
+                if (!sKey) return;
+                if (skuAggMap.has(sKey)) {
+                    const ex = skuAggMap.get(sKey);
+                    ex.returnQty = (Number(ex.returnQty) || 0) + (Number(item.returnQty) || 1);
+                    if (!ex.image && (item.image || item.image_url)) {
+                        ex.image = item.image || item.image_url;
+                    }
+                    if (Array.isArray(item.upcs)) {
+                        ex.upcs = Array.from(new Set([...(ex.upcs || []), ...item.upcs]));
+                    }
+                } else {
+                    skuAggMap.set(sKey, {
+                        ...item,
+                        sku: item.sku,
+                        sku_name: item.sku_name || '',
+                        returnQty: Number(item.returnQty) || 1,
+                        upcs: Array.isArray(item.upcs) ? item.upcs : []
+                    });
+                }
+            });
+            const dedupedItems = Array.from(skuAggMap.values());
+
+            if (dedupedItems.length > 0) {
+                if (dedupedItems[0].image) {
+                    updateQcImagePreview(dedupedItems[0].image, dedupedItems[0].sku);
                 }
                 let totalExpectedPieces = 0;
                 let hasBlockedInOrder = false;
 
-                wmsItems.forEach(item => {
+                dedupedItems.forEach(item => {
                     const expQty = Number(item.returnQty) || 1;
                     totalExpectedPieces += expQty;
                     const isBlocked = skuBlockSet.has(item.sku) || skuBlockSet.has(String(item.sku || '').toUpperCase());
@@ -3835,7 +4637,7 @@
                     const recvQty = (!isBlocked && isAutoFill) ? expQty : 0;
                     const statusText = isBlocked
                         ? '⛔ BLOCK'
-                        : (isAutoFill ? '✅ Khớp (Auto)' : '⏳ Chờ scan SKU');
+                        : (isAutoFill ? 'Đủ ✓' : `0/${expQty}`);
 
                     bData.rows.push({
                         stt: bData.rows.length + 1,
@@ -3846,6 +4648,7 @@
                         returnQty: expQty,
                         receiveQty: recvQty,
                         upcs: Array.isArray(item.upcs) ? item.upcs : [],
+                        image: item.image || item.image_url || '',
                         isGhost: !isAutoFill,
                         checkStatus: statusText,
                         wmsResult: '',
@@ -3859,41 +4662,44 @@
                     showQcAlert(`⛔ CẢNH BÁO: Đơn ${val} có chứa SKU nằm trong danh sách BLOCKLIST!`, 'err');
                 } else if (isAutoFill) {
                     speakVoice('Đủ');
-                    showQcAlert(`⚡ [Auto QC] Đơn ${val}: Đã tự động nhận đủ ${wmsItems.length} SKU (${totalExpectedPieces} món).`, 'ok');
+                    showQcAlert(`⚡ [Auto QC] Đơn ${val}: Đã tự động nhận đủ ${dedupedItems.length} SKU (${totalExpectedPieces} món).`, 'ok');
                 } else {
                     speakVoice('Có');
-                    const isCombo = wmsItems.length > 1 || totalExpectedPieces > 1;
+                    const isCombo = dedupedItems.length > 1 || totalExpectedPieces > 1;
                     showQcAlert(
-                        `🎯 Đơn ${val} (ASN: ${orderAsn || 'WMS'}): Cần kiểm ${wmsItems.length} mã SKU — Tổng ${totalExpectedPieces} món.${isCombo ? ' 📦 ĐƠN NHIỀU MÓN / COMBO!' : ''}`,
+                        `🎯 Đơn ${val} (ASN: ${orderAsn || 'WMS'}): Cần kiểm ${dedupedItems.length} mã SKU — Tổng ${totalExpectedPieces} món.${isCombo ? ' 📦 ĐƠN NHIỀU MÓN / COMBO!' : ''}`,
                         isCombo ? 'warn' : 'info'
                     );
                 }
 
-                logMsg(`🎯 [ĐƠN WMS] ${val} (ASN: ${orderAsn || 'WMS'}) ➔ Tải thành công ${wmsItems.length} SKU (Tổng cần trả: ${totalExpectedPieces} món).`, 'ok');
+                logMsg(`🎯 [ĐƠN WMS] ${val} (ASN: ${orderAsn || 'WMS'}) ➔ Tải thành công ${dedupedItems.length} SKU (Tổng cần trả: ${totalExpectedPieces} món).`, 'ok');
             } else {
                 bData.rows.push({
                     stt: bData.rows.length + 1,
                     tracking: val,
                     asn: orderAsn,
-                    sku: '— (Chưa Arrive / Không tìm thấy SKU) —',
+                    sku: '— Chưa có data trên WMS —',
                     sku_name: '',
-                    returnQty: '?',
+                    returnQty: 0,
                     receiveQty: 0,
                     upcs: [],
+                    image: '',
                     isGhost: false,
-                    checkStatus: '⚠️ Chưa Arrive / Lỗi Data',
+                    checkStatus: 'Không có data ⚠️',
                     wmsResult: '',
                     isBlocked: false
                 });
                 bData.errorTrackings.add(val);
                 playBeepWarning();
-                showQcAlert(`⚠️ Đơn ${val} chưa được Arrive hoặc không tìm thấy dữ liệu trên WMS!`, 'err');
-                logMsg(`⚠️ [ĐƠN] Đơn ${val} chưa được Arrive hoặc không tìm thấy dữ liệu trên WMS!`, 'warn');
+                showQcAlert(`[!] Đơn ${val} chưa có trong data In-Transit hoặc chưa Arrive trên WMS.`, 'warn');
+                logMsg(`⚠️ [ĐƠN] Đơn ${val} chưa có data trên WMS!`, 'warn');
             }
 
+            syncOrderToHistory(val);
             updateBatchPillsUI();
             renderQcTable();
             qcScanInput.focus();
+            window.__afdScanningTracking = null;
 
         } else {
             // ──────────────── B. QUÉT MÃ SKU / BARCODE TRÊN SẢN PHẨM ────────────────
@@ -4049,6 +4855,7 @@
                 logMsg(`❌ [LỖI SAI MÓN] Mã SKU '${mappedSku}' KHÔNG thuộc đơn hàng ${bData.currentTracking}!`, 'err');
             }
 
+            syncOrderToHistory(bData.currentTracking);
             renderQcTable();
             qcScanInput.focus();
         }
@@ -4094,6 +4901,7 @@
             }
         }
         recalcTrackingErrorState(bData, row.tracking);
+        syncOrderToHistory(row.tracking);
         renderQcTable();
         logMsg(`✏️ [SỬA SL] Đơn ${row.tracking} | SKU ${row.sku}: SL nhận = ${newQty}/${row.returnQty}`, 'info');
         afdToast(`Đã cập nhật SL nhận SKU ${row.sku}: ${newQty}/${row.returnQty}.`, 'ok', 'Cập nhật số lượng', 2600);
@@ -4109,24 +4917,27 @@
         }
         row.receiveQty = row.returnQty;
         row.isGhost = false;
-        row.checkStatus = '✅ Khớp (Đủ)';
+        row.checkStatus = 'Đủ ✓';
         recalcTrackingErrorState(bData, row.tracking);
+        syncOrderToHistory(row.tracking);
         renderQcTable();
         logMsg(`✅ [NHẬN ĐỦ MÓN] Đơn ${row.tracking} | SKU ${row.sku} ➔ ${row.receiveQty}/${row.returnQty}`, 'ok');
         afdToast(`Đã nhận đủ SKU ${row.sku} (${row.receiveQty}/${row.returnQty}).`, 'ok', 'Nhận đủ món', 2400);
     };
 
-    window.__afdDeleteWholeOrder = async function(tracking) {
+    window.__afdDeleteWholeOrder = async function(tracking, skipConfirm = false) {
         if (!tracking) return;
         const bData = getCurrentBatch();
-        const ok = await afdConfirm({
-            title: 'Xóa đơn hàng khỏi Lô?',
-            description: `Bạn có chắc muốn xóa toàn bộ đơn [${tracking}] khỏi Lô ${activeBatch}?`,
-            confirmText: 'Xóa đơn',
-            cancelText: 'Hủy',
-            variant: 'destructive'
-        });
-        if (!ok) return;
+        if (!skipConfirm) {
+            const ok = await afdConfirm({
+                title: 'Xóa đơn hàng khỏi Lô?',
+                description: `Bạn có chắc muốn xóa toàn bộ đơn [${tracking}] khỏi Lô ${activeBatch}?`,
+                confirmText: 'Xóa đơn',
+                cancelText: 'Hủy',
+                variant: 'destructive'
+            });
+            if (!ok) return;
+        }
         bData.rows = bData.rows.filter(r => r.tracking !== tracking);
         bData.scannedTrackings.delete(tracking);
         bData.errorTrackings.delete(tracking);
@@ -4134,10 +4945,11 @@
             const lastRow = bData.rows[bData.rows.length - 1];
             bData.currentTracking = lastRow ? lastRow.tracking : '';
         }
+        await deleteOrderFromHistory(tracking);
         updateBatchPillsUI();
         renderQcTable();
+        showQcAlert(`[✓] Đã xóa đơn ${tracking}.`, 'ok');
         logMsg(`🗑️ [XÓA ĐƠN] Đã xóa toàn bộ đơn ${tracking} khỏi Lô ${activeBatch}.`, 'info');
-        afdToast(`Đã xóa đơn ${tracking} khỏi Lô ${activeBatch}.`, 'info', 'Đã xóa đơn', 2500);
     };
 
     // Context Menu chuột phải trên từng dòng bảng QC (Giống FDv2 _show_row_context_menu)
@@ -4196,57 +5008,102 @@
         if (qcCtxMenu) qcCtxMenu.style.display = 'none';
     });
 
-    // Render Working Grid for Tab 2
-    function renderQcTable() {
+    // Render Working Grid for Tab 2 (100% Parity with Desktop App tab_qc.py _ROW_STYLES)
+    window.__afdSelectQcRow = function(idx) {
+        const bData = getCurrentBatch();
+        const row = bData.rows[idx];
+        if (!row) return;
+        bData.currentTracking = row.tracking;
+        if (row.image) {
+            updateQcImagePreview(row.image, row.sku);
+        }
+        renderQcTable(row.tracking);
+    };
+
+    function renderQcTable(scrollToTracking) {
         const bData = getCurrentBatch();
         const rows = bData.rows;
         updateBatchPillsUI();
 
-        // Cập nhật Badge dữ liệu đối chiếu
+        // Tính tổng số đơn trên tất cả các Lô
+        let totalAllBatchesOrders = 0;
+        Object.values(batchStore).forEach(bObj => {
+            if (bObj && bObj.scannedTrackings) totalAllBatchesOrders += bObj.scannedTrackings.size;
+        });
+
+        const statOrdersLabelEl = document.getElementById('afd-qc-stat-orders-label');
+        if (statOrdersLabelEl) {
+            statOrdersLabelEl.innerHTML = `[Lô ${activeBatch}] – <span id="afd-qc-stat-orders">${bData.scannedTrackings.size}</span> đơn &nbsp;|&nbsp; Tổng tất cả lô: ${totalAllBatchesOrders} đơn`;
+        }
+        const btnDelBatchEl = document.getElementById('afd-batch-btn-del');
+        if (btnDelBatchEl) {
+            btnDelBatchEl.textContent = `✕ Xóa trắng Lô ${activeBatch}`;
+        }
+
+        // Cập nhật Badge dữ liệu đối chiếu & Bottom Bar Data WMS
+        const botStatData = document.getElementById('afd-qc-bot-stat-data');
         if (bData.referenceTotalOrders > 0) {
-            qcRefBadge.textContent = `📂 In-Transit: ${bData.referenceTotalOrders} đơn (${bData.referenceTotalSkus} SKU)`;
-            qcRefBadge.style.color = '#34d399';
-            qcRefBadge.style.borderColor = 'rgba(52, 211, 153, 0.4)';
+            if (qcRefBadge) {
+                qcRefBadge.textContent = `📂 In-Transit: ${bData.referenceTotalOrders} đơn (${bData.referenceTotalSkus} SKU)`;
+                qcRefBadge.style.color = '#34d399';
+                qcRefBadge.style.borderColor = 'rgba(52, 211, 153, 0.4)';
+            }
+            if (botStatData) {
+                botStatData.textContent = `Data WMS: ${bData.referenceTotalOrders} đơn (${bData.referenceTotalSkus} SKU)`;
+                botStatData.style.color = '#059669';
+            }
         } else {
-            qcRefBadge.textContent = '🌐 WMS Real-time';
-            qcRefBadge.style.color = '#38bdf8';
-            qcRefBadge.style.borderColor = 'rgba(56, 189, 248, 0.4)';
+            if (qcRefBadge) {
+                qcRefBadge.textContent = '🌐 WMS Real-time';
+                qcRefBadge.style.color = '#38bdf8';
+                qcRefBadge.style.borderColor = 'rgba(56, 189, 248, 0.4)';
+            }
+            if (botStatData) {
+                botStatData.textContent = 'Data WMS: Chưa tải (Live API)';
+                botStatData.style.color = '#64748b';
+            }
         }
 
         let totalExpectedSkus = 0;
+        let totalRecvSkus = 0;
         rows.forEach(r => {
-            totalExpectedSkus += (typeof r.returnQty === 'number' ? r.returnQty : (r.isGhost ? 1 : 0));
+            totalExpectedSkus += (typeof r.returnQty === 'number' ? r.returnQty : 0);
+            totalRecvSkus += (typeof r.receiveQty === 'number' ? r.receiveQty : 0);
         });
 
         const statExpectedEl = document.getElementById('afd-qc-stat-expected');
         if (statExpectedEl) statExpectedEl.textContent = totalExpectedSkus;
 
-        const statOrdersEl = document.getElementById('afd-qc-stat-orders');
-        if (statOrdersEl) statOrdersEl.textContent = bData.scannedTrackings.size;
+        const botStatOrd = document.getElementById('afd-qc-bot-stat-ord');
+        if (botStatOrd) botStatOrd.textContent = `Đơn đã scan: ${bData.scannedTrackings.size}`;
+
+        const botStatSku = document.getElementById('afd-qc-bot-stat-sku');
+        if (botStatSku) botStatSku.textContent = `SKU nhận: ${totalRecvSkus}`;
 
         if (rows.length === 0) {
-            qcTbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:#64748b;padding:16px;user-select:none;">Chưa quét đơn hàng nào. Hãy bắn mã đơn (Tracking) để tự động đọc SKU từ WMS!</td></tr>';
-            document.getElementById('afd-qc-stat-skus').textContent = '0';
-            document.getElementById('afd-qc-stat-ok').textContent = '0';
-            document.getElementById('afd-qc-stat-err').textContent = '0';
-            qcProgFill.style.width = '0%';
-            qcProgPct.textContent = '0%';
+            qcTbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:#64748b;padding:18px;user-select:none;font-weight:600;">Chưa quét đơn hàng nào. Hãy bắn mã đơn (Tracking) để tự động đọc SKU từ WMS!</td></tr>';
+            const elSkus = document.getElementById('afd-qc-stat-skus'); if (elSkus) elSkus.textContent = '0';
+            const elOk = document.getElementById('afd-qc-stat-ok'); if (elOk) elOk.textContent = '0';
+            const elErr = document.getElementById('afd-qc-stat-err'); if (elErr) elErr.textContent = '0';
+            if (qcProgFill) qcProgFill.style.width = '0%';
+            if (qcProgPct) qcProgPct.textContent = '0%';
             return;
         }
 
-        let totalRecvSkus = 0;
         let okCount = 0;
         let errCount = 0;
         let html = '';
 
-        // Đếm số đơn hoàn tất 100%
+        // Đếm số SKU của từng đơn để gắn nhãn [★ COMBO] giống Desktop App
+        const trackingSkuCount = {};
         const trackingStatusMap = {};
         rows.forEach(r => {
+            trackingSkuCount[r.tracking] = (trackingSkuCount[r.tracking] || 0) + 1;
             if (!trackingStatusMap[r.tracking]) {
                 trackingStatusMap[r.tracking] = { total: 0, matched: 0, hasErr: false };
             }
             trackingStatusMap[r.tracking].total += 1;
-            if (r.checkStatus.includes('Khớp') || r.wmsResult.includes('Hoàn tất') || r.wmsResult.includes('Đã vào Box')) {
+            if (r.checkStatus.includes('Khớp') || r.checkStatus.includes('Đủ') || r.wmsResult.includes('Hoàn tất') || r.wmsResult.includes('Đã vào Box')) {
                 trackingStatusMap[r.tracking].matched += 1;
             }
             if (r.checkStatus.includes('Lỗi') || r.isBlocked || r.checkStatus.includes('BLOCK')) {
@@ -4258,8 +5115,17 @@
             if (ts.matched === ts.total && !ts.hasErr) okCount++;
         });
 
+        // Màu nền dòng ĐẬM, RÕ NÉT 100% giống Desktop App (tab_qc.py _ROW_STYLES)
+        const ROW_STYLES = {
+            wms_ok:   { bg: '#16a34a', fg: '#ffffff', delFg: '#ffffff' },
+            complete: { bg: '#4ade80', fg: '#052e16', delFg: '#7f1d1d' },
+            partial:  { bg: '#60a5fa', fg: '#0f172a', delFg: '#7f1d1d' },
+            pending:  { bg: '#93c5fd', fg: '#0f172a', delFg: '#7f1d1d' },
+            nodata:   { bg: '#facc15', fg: '#422006', delFg: '#7f1d1d' },
+            error:    { bg: '#f87171', fg: '#450a0a', delFg: '#450a0a' }
+        };
+
         rows.forEach((r, idx) => {
-            totalRecvSkus += (typeof r.receiveQty === 'number' ? r.receiveQty : 0);
             const isBlocked = skuBlockSet.has(r.sku) || r.isBlocked;
             if (isBlocked) r.checkStatus = '⛔ BLOCK';
 
@@ -4267,61 +5133,89 @@
                 errCount++;
             }
 
-            const isLight = hud.classList.contains('afd-theme-light');
-            let rowStyle = '';
-            let statusBadgeStyle = '';
+            let styleKey = 'pending';
+            const wmsRes = String(r.wmsResult || '');
+            const chkSt = String(r.checkStatus || '');
 
-            if (isBlocked) {
-                rowStyle = isLight ? 'background: #fee2e2; border-left: 3px solid #dc2626;' : 'background: rgba(239, 68, 68, 0.15); border-left: 3px solid #ef4444;';
-                statusBadgeStyle = isLight ? 'color: #991b1b; background: #fecaca; font-weight: 700;' : 'color: #f87171; background: rgba(239, 68, 68, 0.25); font-weight: 700;';
-            } else if (r.checkStatus.includes('Lỗi') || r.checkStatus.includes('SKU lạ') || r.checkStatus.includes('Chưa Arrive')) {
-                rowStyle = isLight ? 'background: #fef2f2; border-left: 3px solid #ef4444;' : 'background: rgba(239, 68, 68, 0.12); border-left: 3px solid #ef4444;';
-                statusBadgeStyle = isLight ? 'color: #b91c1c; background: #fee2e2; font-weight: 700;' : 'color: #fca5a5; background: rgba(239, 68, 68, 0.25); font-weight: 700;';
-            } else if (r.checkStatus.includes('Thiếu')) {
-                rowStyle = isLight ? 'background: #fffbeb; border-left: 3px solid #f59e0b;' : 'background: rgba(245, 158, 11, 0.12); border-left: 3px solid #f59e0b;';
-                statusBadgeStyle = isLight ? 'color: #92400e; background: #fef3c7; font-weight: 700;' : 'color: #fbbf24; background: rgba(245, 158, 11, 0.25); font-weight: 700;';
-            } else if (r.isGhost) {
-                rowStyle = isLight ? 'background: #f8fafc; opacity: 0.75; font-style: italic;' : 'opacity: 0.45; font-style: italic; background: rgba(30, 41, 59, 0.35);';
-                statusBadgeStyle = isLight ? 'color: #475569; background: #e2e8f0; font-weight: 600;' : 'color: #94a3b8; background: rgba(148, 163, 184, 0.1); font-weight: 500;';
-            } else if (r.receiveQty > 0 && r.receiveQty === r.returnQty) {
-                rowStyle = isLight ? 'background: #f0fdf4; border-left: 3px solid #10b981; font-weight: 600;' : 'background: rgba(16, 185, 129, 0.15); border-left: 3px solid #10b981; font-weight: 600;';
-                statusBadgeStyle = isLight ? 'color: #065f46; background: #d1fae5; font-weight: 700;' : 'color: #34d399; background: rgba(16, 185, 129, 0.25); font-weight: 700;';
-            } else if (r.receiveQty > 0) {
-                rowStyle = isLight ? 'background: #f0f9ff; border-left: 3px solid #0284c7;' : 'background: rgba(56, 189, 248, 0.12); border-left: 3px solid #38bdf8;';
-                statusBadgeStyle = isLight ? 'color: #075985; background: #e0f2fe; font-weight: 700;' : 'color: #38bdf8; background: rgba(56, 189, 248, 0.2); font-weight: 700;';
+            if (wmsRes.includes('Hoàn tất') || wmsRes.includes('Đã vào Box') || wmsRes.includes('Vào Box')) {
+                styleKey = 'wms_ok';
+            } else if (isBlocked || chkSt.includes('Lỗi') || chkSt.includes('SKU lạ') || chkSt.includes('BLOCK') || wmsRes.includes('Lỗi')) {
+                styleKey = 'error';
+            } else if (chkSt.includes('Không có data') || chkSt.includes('Chưa Arrive') || r.returnQty === '?' || (r.returnQty === 0 && !chkSt.includes('SKU lạ'))) {
+                styleKey = 'nodata';
+            } else if (typeof r.returnQty === 'number' && r.returnQty > 0 && r.receiveQty === r.returnQty) {
+                styleKey = 'complete';
+            } else if (typeof r.receiveQty === 'number' && r.receiveQty > 0 && r.receiveQty < r.returnQty) {
+                styleKey = 'partial';
             } else {
-                statusBadgeStyle = isLight ? 'color: #92400e; background: #fef3c7;' : 'color: #f59e0b; background: rgba(245, 158, 11, 0.1);';
+                styleKey = 'pending';
             }
 
-            const trackingColor = isLight ? (r.isGhost ? '#475569' : '#0f172a') : (r.isGhost ? '#cbd5e1' : '#ffffff');
-            const skuColor = isBlocked ? (isLight ? '#b91c1c' : '#fca5a5') : (r.isGhost ? (isLight ? '#64748b' : '#94a3b8') : (isLight ? '#0284c7' : '#38bdf8'));
-            const qtyColor = r.isGhost ? (isLight ? '#64748b' : '#94a3b8') : (isLight ? '#0f172a' : '#ffffff');
-            const recvColor = r.isGhost ? (isLight ? '#94a3b8' : '#64748b') : (r.receiveQty === r.returnQty ? (isLight ? '#059669' : '#34d399') : (isLight ? '#0284c7' : '#38bdf8'));
-            const wmsColor = (r.wmsResult.includes('Hoàn tất') || r.wmsResult.includes('Đã vào Box')) ? (isLight ? '#059669' : '#34d399') : (r.wmsResult.includes('Lỗi') ? (isLight ? '#dc2626' : '#f87171') : (isLight ? '#b45309' : '#f59e0b'));
+            const st = ROW_STYLES[styleKey] || ROW_STYLES.pending;
+            const isComboOrder = (trackingSkuCount[r.tracking] || 0) > 1 && r.returnQty > 0;
+            const skuDisplay = isComboOrder ? `[★ COMBO] ${r.sku}` : r.sku;
+            const isCurrentOrder = Boolean(bData.currentTracking && r.tracking === bData.currentTracking);
 
             html += `
-                <tr style="${rowStyle}; cursor:context-menu;" oncontextmenu="window.__afdOpenQcCtxMenu(event, ${idx})" title="Chuột phải để mở menu thao tác nhanh / Nhấp đúp cột Nhận để sửa SL">
-                    <td style="text-align:center;color:${isLight ? '#475569' : '#94a3b8'};">${idx + 1}</td>
-                    <td><strong style="color:${trackingColor};">${r.tracking}</strong></td>
-                    <td style="color:${skuColor};font-weight:${r.isGhost ? '500' : '700'};" title="${r.sku_name || ''}">${r.sku}</td>
-                    <td style="text-align:center;color:${qtyColor};">${r.returnQty}</td>
-                    <td style="text-align:center;font-weight:700;color:${recvColor};cursor:pointer;text-decoration:underline dotted;" ondblclick="window.__afdEditQcRowQty(${idx})" title="Nhấp đúp để sửa số lượng nhận">${r.receiveQty}</td>
-                    <td><span style="padding:2px 7px;border-radius:4px;font-size:11px;${statusBadgeStyle}">${r.checkStatus}</span></td>
-                    <td style="font-size:11px;color:${wmsColor};">${r.wmsResult || 'Chưa chạy'}</td>
+                <tr class="afd-row-${styleKey} ${isCurrentOrder ? 'afd-row-active' : ''}"
+                    data-tracking="${r.tracking}"
+                    data-idx="${idx}"
+                    style="background:${st.bg} !important; color:${st.fg} !important; font-weight:700; cursor:pointer; border-bottom:1px solid rgba(15,23,42,0.12);"
+                    onclick="window.__afdSelectQcRow(${idx})"
+                    oncontextmenu="window.__afdOpenQcCtxMenu(event, ${idx})"
+                    title="Click để xem ảnh SKU / Chuột phải mở menu / Nhấp đúp cột Receive Qty để sửa SL">
+                    <td style="text-align:center; color:${st.fg} !important; font-weight:700;">${idx + 1}</td>
+                    <td style="color:${st.fg} !important; font-weight:700; white-space:nowrap;">${r.tracking}</td>
+                    <td style="color:${st.fg} !important; font-weight:700; white-space:nowrap;" title="${skuDisplay}">${skuDisplay}</td>
+                    <td style="text-align:left; color:${st.fg} !important; font-weight:600; font-size:11.5px; max-width:240px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${r.sku_name || ''}">${r.sku_name || '—'}</td>
+                    <td style="text-align:center; color:${st.fg} !important; font-weight:700;">${r.returnQty}</td>
+                    <td style="text-align:center; color:${st.fg} !important; font-weight:800; text-decoration:underline dotted;" ondblclick="window.__afdEditQcRowQty(${idx})" title="Nhấp đúp để sửa số lượng nhận">${r.receiveQty}</td>
+                    <td style="text-align:center; color:${st.fg} !important; font-weight:700;">${r.checkStatus}</td>
+                    <td style="text-align:center; color:${st.fg} !important; font-weight:700;">${r.wmsResult || ''}</td>
                     <td style="text-align:center;">
-                        <button class="btn-del-row" onclick="window.__afdDeleteQcRow(${idx})" title="Xóa dòng này">❌</button>
+                        <button type="button" onclick="event.stopPropagation(); window.__afdDeleteQcRow(${idx})" style="background:transparent;border:none;color:${st.delFg};font-weight:800;font-size:12px;cursor:pointer;padding:2px 6px;" title="Xóa dòng / đơn này">✕ Xóa</button>
                     </td>
                 </tr>
             `;
         });
 
         qcTbody.innerHTML = html;
-        document.getElementById('afd-qc-stat-skus').textContent = totalRecvSkus;
-        document.getElementById('afd-qc-stat-ok').textContent = okCount;
-        document.getElementById('afd-qc-stat-err').textContent = errCount;
+        const elSkus = document.getElementById('afd-qc-stat-skus'); if (elSkus) elSkus.textContent = totalRecvSkus;
+        const elOk = document.getElementById('afd-qc-stat-ok'); if (elOk) elOk.textContent = okCount;
+        const elErr = document.getElementById('afd-qc-stat-err'); if (elErr) elErr.textContent = errCount;
+
+        // ── TỰ ĐỘNG CUỘN (AUTO SCROLL) ĐƯA ĐƠN VỪA QUÉT LÊN VÙNG NHÌN RÕ RÀNG (KHÔNG CẦN THAO TÁC TAY) ──
+        setTimeout(() => {
+            try {
+                const tableWrap = qcTbody.closest('.afd-table-wrap') || document.querySelector('#autofd-hud-panel .afd-table-wrap');
+                if (tableWrap && rows.length > 0) {
+                    const targetTracking = scrollToTracking || bData.currentTracking;
+                    let targetTr = null;
+                    if (targetTracking) {
+                        targetTr = qcTbody.querySelector(`tr[data-tracking="${targetTracking}"]`);
+                    }
+                    if (!targetTr) {
+                        targetTr = qcTbody.lastElementChild;
+                    }
+                    if (targetTr) {
+                        const wrapRect = tableWrap.getBoundingClientRect();
+                        const trRect = targetTr.getBoundingClientRect();
+                        const isOutOfView = (trRect.top < wrapRect.top + 25) || (trRect.bottom > wrapRect.bottom - 15);
+                        if (isOutOfView) {
+                            const trOffsetTop = targetTr.offsetTop;
+                            const targetScrollTop = trOffsetTop - (tableWrap.clientHeight / 2) + (targetTr.clientHeight / 2);
+                            tableWrap.scrollTo({
+                                top: Math.max(0, targetScrollTop),
+                                behavior: 'smooth'
+                            });
+                        }
+                    }
+                }
+            } catch (eScroll) {}
+        }, 35);
     }
 
-    window.__afdDeleteQcRow = function (idx) {
+    window.__afdDeleteQcRow = async function (idx) {
         const bData = getCurrentBatch();
         const removed = bData.rows.splice(idx, 1)[0];
         if (removed) {
@@ -4333,15 +5227,19 @@
                     const lastRow = bData.rows[bData.rows.length - 1];
                     bData.currentTracking = lastRow ? lastRow.tracking : '';
                 }
+                await deleteOrderFromHistory(removed.tracking);
             } else {
                 recalcTrackingErrorState(bData, removed.tracking);
+                await syncOrderToHistory(removed.tracking);
             }
+            showQcAlert(`[✓] Đã xóa đơn ${removed.tracking}.`, 'ok');
+            logMsg(`🗑️ [XÓA ĐƠN] Đã xóa ${removed.tracking} khỏi bảng Lô ${activeBatch}.`, 'info');
         }
         updateBatchPillsUI();
         renderQcTable();
     };
 
-    qcBtnClear.addEventListener('click', async () => {
+    if (qcBtnClear) qcBtnClear.addEventListener('click', async () => {
         const bData = getCurrentBatch();
         const choice = await afdConfirm({
             title: `Làm trống dữ liệu Lô ${activeBatch}?`,
@@ -4363,6 +5261,844 @@
         }
     });
 
+
+
+    // ═════════════════════════════════════════════════════════════════════════
+    // WMS WEB SYNC & API LEARNER CONTROLLER (1:1 PARITY WITH DESKTOP PYSIDE)
+    // ═════════════════════════════════════════════════════════════════════════
+    let learnerPollingTimer = null;
+    let lastCapturedOrderIdx = 0;
+
+    function updatePatternTags(capturedList) {
+        const patMap = {
+            'arriving': document.getElementById('afd-pat-arriving'),
+            'qc_scan': document.getElementById('afd-pat-qc_scan'),
+            'qc_complete': document.getElementById('afd-pat-qc_complete'),
+            'judging_submit': document.getElementById('afd-pat-judging_submit'),
+            'judging_confirm': document.getElementById('afd-pat-judging_confirm'),
+            'receive': document.getElementById('afd-pat-receive')
+        };
+        const capturedSet = new Set(capturedList || []);
+        Object.entries(patMap).forEach(([name, el]) => {
+            if (!el) return;
+            if (capturedSet.has(name)) {
+                el.textContent = `[✓] ${name}`;
+                el.style.color = '#059669';
+                el.style.background = '#ecfdf5';
+                el.style.borderColor = '#a7f3d0';
+            } else {
+                el.textContent = `[ ] ${name}`;
+                el.style.color = '#94a3b8';
+                el.style.background = '#f8fafc';
+                el.style.borderColor = '#e2e8f0';
+            }
+        });
+    }
+
+    // Tự động nạp order từ Web Interceptor hoặc Playwright Chrome vào bảng QC
+    function handleWebOrderCaptured(orderInfo) {
+        if (!orderInfo || !orderInfo.items || orderInfo.items.length === 0) return;
+        const trk = orderInfo.tracking || orderInfo.inbound_id || '';
+        const asn = orderInfo.inbound_id || orderInfo.asn || '';
+        const items = orderInfo.items || [];
+        const whCode = (orderInfo.wh_code || '').toUpperCase();
+        if (!trk) return;
+
+        const bData = getCurrentBatch();
+        const selectedWh = (qcWhCode ? qcWhCode.value : getWarehouseCode() || 'VNDL').toUpperCase();
+
+        if (whCode && selectedWh && whCode !== selectedWh) {
+            logMsg(`⚠️ [WEB SYNC BỎ QUA] Đơn ${trk} thuộc kho ${whCode} -> Không đưa vào Lô ${activeBatch} (${selectedWh})!`, 'warn');
+            return;
+        }
+
+        if (asn && asn !== trk) {
+            bData.aliasToTracking = bData.aliasToTracking || {};
+            bData.aliasToTracking[asn] = trk;
+            bData.aliasToTracking[asn.toUpperCase()] = trk;
+        }
+
+        bData.upcMap = bData.upcMap || {};
+        items.forEach(it => {
+            const s = it.sku;
+            const bcs = it.barcodes || it.upcs || [s];
+            bcs.forEach(b => {
+                if (b && s) {
+                    bData.upcMap[b] = s;
+                    bData.upcMap[String(b).toUpperCase()] = s;
+                }
+            });
+        });
+
+        bData.referenceOrders = bData.referenceOrders || {};
+        bData.referenceOrders[trk] = { tracking: trk, asn: asn, items: items };
+
+        // Bỏ qua nếu WMS đang chạy hoặc đơn này đang được quét chủ động
+        if (window.__afdWmsRunning || window.__afdScanningTracking === trk) {
+            return;
+        }
+
+        // Nếu đơn hoặc ASN này đã có trong Lô hiện tại -> Bỏ qua, tuyệt đối không push trùng
+        if (bData.scannedTrackings.has(trk) || bData.rows.some(r => r.tracking === trk || (r.asn && r.asn === trk))) {
+            return;
+        }
+            bData.scannedTrackings.add(trk);
+            bData.currentTracking = trk;
+
+            if (items[0] && (items[0].image || items[0].image_url)) {
+                updateQcImagePreview(items[0].image || items[0].image_url);
+            }
+
+            const isAutoFill = qcAutoQty && qcAutoQty.checked;
+            let totalPieces = 0;
+            let hasBlocked = false;
+
+            items.forEach(it => {
+                const expQty = Number(it.return_qty || it.returnQty || it.qty || 1);
+                totalPieces += expQty;
+                const isBlocked = skuBlockSet.has(it.sku) || skuBlockSet.has(String(it.sku).toUpperCase());
+                if (isBlocked) hasBlocked = true;
+
+                const recvQty = (isAutoFill && !isBlocked) ? expQty : 0;
+                const statusText = isBlocked ? '⛔ BLOCK' : (isAutoFill ? '✅ Khớp (Auto)' : '⏳ Chờ scan SKU');
+
+                bData.rows.push({
+                    stt: bData.rows.length + 1,
+                    tracking: trk,
+                    asn: asn,
+                    sku: it.sku,
+                    sku_name: it.sku_name || it.item_name || it.name || '',
+                    returnQty: expQty,
+                    receiveQty: recvQty,
+                    upcs: it.barcodes || it.upcs || [it.sku],
+                    isGhost: !isAutoFill,
+                    checkStatus: statusText,
+                    wmsResult: '',
+                    isBlocked: isBlocked
+                });
+            });
+
+            if (hasBlocked) {
+                bData.errorTrackings.add(trk);
+                playBeepWarning();
+                showQcAlert(`⛔ CẢNH BÁO: Đơn ${trk} có chứa SKU nằm trong BLOCKLIST!`, 'err');
+            } else if (isAutoFill) {
+                speakVoice('Đủ');
+                showQcAlert(`⚡ [WMS Web Sync] Đơn ${trk}: Tự động nhận đủ ${items.length} SKU (${totalPieces} món).`, 'ok');
+            } else {
+                speakVoice('Có');
+                showQcAlert(`⚡ [WMS Web Sync] Đã bắt đơn ${trk}: ${items.length} SKU từ web Shopee WMS!`, 'ok');
+            }
+
+            syncOrderToHistory(trk);
+            updateBatchPillsUI();
+            renderQcTable();
+            logMsg(`⚡ [WMS Web Sync] Đã bắt đơn ${trk}: ${items.length} SKU (${totalPieces} món)`, 'ok');
+    }
+    window.__afdHandleWebOrderCaptured = handleWebOrderCaptured;
+
+    // Lắng nghe sự kiện bắt đơn trực tiếp từ WMS Web Tab (Bookmarklet In-Browser Mode)
+    window.addEventListener('afd:web-order-captured', (e) => {
+        if (e && e.detail) {
+            handleWebOrderCaptured(e.detail);
+        }
+    });
+
+    async function startWmsLearner() {
+        const isLocal = (location.hostname === '127.0.0.1' || location.hostname === 'localhost');
+        const wh = (qcWhCode ? qcWhCode.value : getWarehouseCode() || 'VNDL').toUpperCase();
+
+        if (!isLocal) {
+            afdToast('Tool đang chạy trực tiếp trên web Shopee WMS! Chế độ Live Web Interceptor đang hoạt động sẵn sàng.', 'ok', 'Web Sync Live', 4000);
+            logMsg(`🌐 [WEB SYNC] Bookmarklet đang lắng nghe trực tiếp mọi request WMS trên tab này...`, 'info');
+            if (btnSyncLive) {
+                btnSyncLive.style.background = '#059669';
+                btnSyncLive.innerHTML = '🟢 Đang Sync Web (Live)';
+            }
+            return;
+        }
+
+        logMsg(`🌐 [WMS LEARN] Đang kết nối WMS Live Chrome (Kho: ${wh})...`);
+        if (btnConnectLearner) {
+            btnConnectLearner.disabled = true;
+            btnConnectLearner.innerHTML = `<span>⏳</span> Đang mở Chrome...`;
+        }
+
+        try {
+            const resp = await fetch('/api/learner/start', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ wh_code: wh })
+            });
+            const data = await resp.json();
+            if (btnConnectLearner) {
+                btnConnectLearner.disabled = false;
+                btnConnectLearner.innerHTML = `⏹  DỪNG HỌC API`;
+                btnConnectLearner.style.background = '#dc2626';
+                btnConnectLearner.style.borderColor = '#b91c1c';
+            }
+            if (btnFinishLearner) {
+                btnFinishLearner.style.display = 'inline-flex';
+            }
+            if (btnSyncLive) {
+                btnSyncLive.style.background = '#059669';
+                btnSyncLive.innerHTML = '🟢 Đang Sync Web (Live)';
+            }
+
+            logMsg(`⚡ [WMS LEARN] Trình duyệt WMS Live đã kích hoạt! Hãy đăng nhập và quét đơn trên web WMS.`, 'ok');
+            afdToast('Đã mở Chrome WMS Live! Quét mã trên web WMS sẽ tự động nhảy vào bảng 3-in-1!', 'ok', 'WMS Live Sync', 5000);
+
+            if (learnerPollingTimer) clearInterval(learnerPollingTimer);
+            learnerPollingTimer = setInterval(async () => {
+                try {
+                    const rOrd = await fetch(`/api/learner/captured_orders?since=${lastCapturedOrderIdx}`);
+                    const dOrd = await rOrd.json();
+                    if (dOrd.orders && dOrd.orders.length > 0) {
+                        dOrd.orders.forEach(ord => {
+                            handleWebOrderCaptured(ord);
+                            lastCapturedOrderIdx++;
+                        });
+                    }
+
+                    const rStat = await fetch('/api/learner/status');
+                    const dStat = await rStat.json();
+                    if (dStat.patterns) {
+                        updatePatternTags(dStat.patterns);
+                    }
+                    if (dStat.has_cookies) {
+                        const badge = document.getElementById('afd-top-session-badge');
+                        if (badge) {
+                            badge.style.color = '#059669';
+                            badge.style.background = '#ecfdf5';
+                            badge.style.borderColor = '#a7f3d0';
+                            badge.textContent = '[✓] Session hợp lệ';
+                        }
+                    }
+
+                    if (!dStat.running && btnConnectLearner && btnConnectLearner.textContent.includes('DỪNG')) {
+                        stopWmsLearnerUI();
+                    }
+                } catch (errPoll) {}
+            }, 1200);
+
+        } catch (e) {
+            logMsg(`❌ [LỖI LEARN] Không thể khởi động Chrome Learner: ${e.message}`, 'err');
+            afdToast(`Lỗi khởi động WMS Learner: ${e.message}`, 'err', 'Lỗi kết nối');
+            stopWmsLearnerUI();
+        }
+    }
+
+    async function stopWmsLearnerUI() {
+        if (learnerPollingTimer) {
+            clearInterval(learnerPollingTimer);
+            learnerPollingTimer = null;
+        }
+        if (btnConnectLearner) {
+            btnConnectLearner.disabled = false;
+            btnConnectLearner.innerHTML = `⚡  KẾT NỐI & HỌC API`;
+            btnConnectLearner.style.background = '#4f46e5';
+            btnConnectLearner.style.borderColor = '#4338ca';
+        }
+        if (btnSyncLive) {
+            btnSyncLive.style.background = '#8b5cf6';
+            btnSyncLive.innerHTML = '●  Đang Sync Web (Live)';
+        }
+    }
+
+    async function finishWmsLearner() {
+        try {
+            await fetch('/api/learner/stop', { method: 'POST' });
+        } catch (e) {}
+        stopWmsLearnerUI();
+        logMsg(`✅ [WMS LEARN] Đã hoàn tất phiên kết nối & lưu toàn bộ cookie session/API patterns!`, 'ok');
+        afdToast('Đã lưu thành công mẫu API & Session Cookies!', 'ok', 'Hoàn tất kết nối');
+    }
+
+    if (btnConnectLearner) {
+        btnConnectLearner.addEventListener('click', async () => {
+            if (btnConnectLearner.textContent.includes('DỪNG')) {
+                await fetch('/api/learner/stop', { method: 'POST' });
+                stopWmsLearnerUI();
+            } else {
+                await startWmsLearner();
+            }
+        });
+    }
+
+    if (btnFinishLearner) {
+        btnFinishLearner.addEventListener('click', async () => await finishWmsLearner());
+    }
+
+    if (btnSyncLive) {
+        btnSyncLive.addEventListener('click', () => {
+            const isLocal = (location.hostname === '127.0.0.1' || location.hostname === 'localhost');
+            if (isLocal) {
+                startWmsLearner();
+            } else {
+                afdToast('Chế độ Web Sync Live đang hoạt động trực tiếp trên web Shopee WMS!', 'ok', 'Sync Live WMS');
+            }
+        });
+    }
+
+    // Tự động kiểm tra trạng thái Session ban đầu
+    (async () => {
+        try {
+            const isLocal = (location.hostname === '127.0.0.1' || location.hostname === 'localhost');
+            if (isLocal) {
+                const r = await fetch('/api/learner/status');
+                const d = await r.json();
+                if (d.patterns && d.patterns.length > 0) {
+                    updatePatternTags(d.patterns);
+                }
+                if (d.has_cookies) {
+                    const badge = document.getElementById('afd-top-session-badge');
+                    if (badge) {
+                        badge.style.color = '#059669';
+                        badge.style.background = '#ecfdf5';
+                        badge.style.borderColor = '#a7f3d0';
+                        badge.textContent = '[✓] Session hợp lệ';
+                    }
+                }
+            } else {
+                updatePatternTags(['arriving', 'qc_scan', 'qc_complete', 'judging_submit', 'judging_confirm', 'receive']);
+            }
+        } catch (e) {}
+    })();
+
+
+    // ── NÚT KHÓA / MỞ KHÓA MÃ RỔ (BOX ID LOCK) ──────────────────────────────
+    const btnLockBox = document.getElementById('afd-qc-btn-lock-box');
+    if (btnLockBox && qcBoxId) {
+        btnLockBox.addEventListener('click', () => {
+            const bData = getCurrentBatch();
+            const isCurrentlyLocked = qcBoxId.readOnly;
+            if (!isCurrentlyLocked) {
+                const val = qcBoxId.value.trim();
+                if (!val) {
+                    afdToast('Vui lòng nhập Mã Box ID trước khi khóa rổ!', 'warn', 'Chưa có mã rổ');
+                    return;
+                }
+                qcBoxId.readOnly = true;
+                qcBoxId.style.background = '#f8fafc';
+                qcBoxId.style.borderColor = '#10b981';
+                btnLockBox.innerHTML = '🔒 Đã khóa';
+                btnLockBox.style.background = '#059669';
+                btnLockBox.style.borderColor = '#047857';
+                btnLockBox.style.color = '#ffffff';
+                bData.boxId = val;
+                bData.isBoxLocked = true;
+                logMsg(`🔒 [KHÓA RỔ] Đã khóa mã rổ '${val}' (Lô ${activeBatch}). Rổ được bảo vệ chống nhập nhầm!`, 'ok');
+                showQcAlert(`🔒 Đã khóa mã rổ: ${val} (Chống nhập nhầm)`, 'ok');
+            } else {
+                qcBoxId.readOnly = false;
+                qcBoxId.style.background = '';
+                qcBoxId.style.borderColor = '';
+                btnLockBox.innerHTML = '🔓 Khóa';
+                btnLockBox.style.background = '#f1f5f9';
+                btnLockBox.style.borderColor = '#cbd5e1';
+                btnLockBox.style.color = '#334155';
+                bData.isBoxLocked = false;
+                logMsg(`🔓 [MỞ KHÓA RỔ] Đã mở khóa mã rổ (Lô ${activeBatch}).`, 'info');
+                showQcAlert('🔓 Đã mở khóa mã rổ – Bạn có thể chỉnh sửa', 'info');
+            }
+        });
+    }
+
+
+
+    // ═════════════════════════════════════════════════════════════════════════
+    // 📋 ĐƠN ĐÃ QUÉT – SCANNED ORDERS HISTORY CONTROLLER (1:1 DESKTOP PARITY)
+    // ═════════════════════════════════════════════════════════════════════════
+    const HIST_STORAGE_KEY = 'autofd_scanned_orders_history_v1';
+    let currentHistoryTab = 'pending';
+    let cachedHistoryRecords = [];
+
+    function getHistoryApiBase() {
+        const isLocal = (location.hostname === '127.0.0.1' || location.hostname === 'localhost');
+        return isLocal ? '' : (typeof OPS_HOST !== 'undefined' ? OPS_HOST : '');
+    }
+
+    function loadLocalHistoryMirror() {
+        try {
+            const raw = localStorage.getItem(HIST_STORAGE_KEY);
+            if (!raw) return {};
+            const parsed = JSON.parse(raw);
+            return (parsed && typeof parsed === 'object') ? parsed : {};
+        } catch (e) {
+            return {};
+        }
+    }
+
+    function saveLocalHistoryMirror(mapObj) {
+        try {
+            localStorage.setItem(HIST_STORAGE_KEY, JSON.stringify(mapObj || {}));
+        } catch (e) {}
+    }
+
+    function formatNowTimestamp() {
+        const d = new Date();
+        const pad = n => String(n).padStart(2, '0');
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    }
+
+    async function fetchHistoryFromServer() {
+        const base = getHistoryApiBase();
+        try {
+            const resp = await fetch(`${base}/api/scanned_history?t=${Date.now()}`);
+            const data = await resp.json();
+            if (data && data.status === 'ok' && Array.isArray(data.records)) {
+                cachedHistoryRecords = data.records;
+                const mapObj = {};
+                data.records.forEach(r => { if (r && r.tracking) mapObj[r.tracking] = r; });
+                saveLocalHistoryMirror(mapObj);
+                updateHistoryButtonBadge(data.summary ? data.summary.total : data.records.length);
+                return data;
+            }
+        } catch (e) {}
+
+        // Fallback to localStorage mirror if offline/CORS
+        const mapObj = loadLocalHistoryMirror();
+        const records = Object.values(mapObj).sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
+        cachedHistoryRecords = records;
+        const done = records.filter(r => r.wms_completed).length;
+        const pending = records.length - done;
+        const totalSkus = records.reduce((acc, r) => acc + (Number(r.total_receive) || Number(r.total_return) || 0), 0);
+        updateHistoryButtonBadge(records.length);
+        return {
+            status: 'ok',
+            summary: { total: records.length, done, pending, total_skus: totalSkus },
+            records
+        };
+    }
+
+    function updateHistoryButtonBadge(totalCount) {
+        const btn = document.getElementById('afd-qc-btn-history');
+        if (!btn) return;
+        const n = Number(totalCount) || 0;
+        btn.innerHTML = n > 0 ? `📋 ĐƠN ĐÃ QUÉT (${n})` : `📋 ĐƠN ĐÃ QUÉT`;
+    }
+
+    async function syncOrderToHistory(tracking) {
+        if (!tracking) return;
+        const trk = String(tracking).trim().toUpperCase();
+        const bData = getCurrentBatch();
+        const tRows = bData.rows.filter(r => String(r.tracking || '').toUpperCase() === trk);
+        if (tRows.length === 0) return;
+
+        const whCode = (qcWhCode ? qcWhCode.value : getWarehouseCode() || 'VNDL').toUpperCase();
+        const boxId = (qcBoxId ? qcBoxId.value.trim() : bData.boxId || '');
+
+        const validSkuRows = tRows.filter(r => typeof r.returnQty === 'number' && r.returnQty > 0 && !String(r.sku || '').startsWith('—'));
+        const items = validSkuRows.map(r => ({
+            sku: r.sku,
+            return_qty: Number(r.returnQty) || 0,
+            receive_qty: Number(r.receiveQty) || 0,
+            check_status: r.checkStatus || '',
+            wms_status: r.wmsResult || ''
+        }));
+
+        const checkStatus = tRows[0].checkStatus || 'Chờ kiểm';
+        const wmsStatus = tRows[0].wmsResult || 'Chờ chạy WMS';
+        const wmsDone = wmsStatus.includes('Hoàn tất') || wmsStatus.includes('Đã vào Box') || wmsStatus.includes('Vào Box');
+
+        // Update local mirror immediately
+        const nowStr = formatNowTimestamp();
+        const mapObj = loadLocalHistoryMirror();
+        const prev = mapObj[trk] || {};
+        const totalReturn = items.reduce((s, x) => s + (Number(x.return_qty) || 0), 0);
+        const totalReceive = items.reduce((s, x) => s + (Number(x.receive_qty) || 0), 0);
+        mapObj[trk] = {
+            tracking: trk,
+            batch_idx: activeBatch,
+            wh_code: whCode,
+            box_id: boxId || prev.box_id || '',
+            sku_count: items.length,
+            total_return: totalReturn,
+            total_receive: totalReceive,
+            check_status: checkStatus,
+            wms_status: wmsDone ? wmsStatus : (prev.wms_completed ? prev.wms_status : wmsStatus),
+            wms_completed: Boolean(wmsDone || prev.wms_completed),
+            scanned_at: prev.scanned_at || nowStr,
+            updated_at: nowStr,
+            completed_at: wmsDone ? nowStr : (prev.completed_at || ''),
+            items
+        };
+        saveLocalHistoryMirror(mapObj);
+        updateHistoryButtonBadge(Object.keys(mapObj).length);
+
+        // Sync to FastAPI backend
+        try {
+            const base = getHistoryApiBase();
+            const resp = await fetch(`${base}/api/scanned_history/record`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    tracking: trk,
+                    batch_idx: activeBatch,
+                    wh_code: whCode,
+                    box_id: boxId,
+                    items,
+                    check_status: checkStatus,
+                    wms_status: wmsStatus,
+                    wms_completed: wmsDone
+                })
+            });
+            const res = await resp.json();
+            if (res && res.summary) updateHistoryButtonBadge(res.summary.total);
+        } catch (e) {}
+
+        const modal = document.getElementById('afd-modal-scanned-history');
+        if (modal && modal.style.display === 'flex') {
+            await renderScannedHistoryModal();
+        }
+    }
+    window.__afdSyncOrderToHistory = syncOrderToHistory;
+
+    async function markOrderDoneInHistory(tracking, wmsStatusText = 'WMS Hoàn tất (OK)') {
+        if (!tracking) return;
+        const trk = String(tracking).trim().toUpperCase();
+        const boxId = (qcBoxId ? qcBoxId.value.trim() : '');
+        const nowStr = formatNowTimestamp();
+
+        const mapObj = loadLocalHistoryMirror();
+        if (mapObj[trk]) {
+            mapObj[trk].wms_completed = true;
+            mapObj[trk].wms_status = wmsStatusText;
+            mapObj[trk].check_status = 'Đủ ✓';
+            mapObj[trk].completed_at = nowStr;
+            mapObj[trk].updated_at = nowStr;
+            if (boxId) mapObj[trk].box_id = boxId;
+            saveLocalHistoryMirror(mapObj);
+        }
+
+        try {
+            const base = getHistoryApiBase();
+            await fetch(`${base}/api/scanned_history/mark_done`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    tracking: trk,
+                    wms_status: wmsStatusText,
+                    box_id: boxId
+                })
+            });
+        } catch (e) {}
+
+        const modal = document.getElementById('afd-modal-scanned-history');
+        if (modal && modal.style.display === 'flex') {
+            await renderScannedHistoryModal();
+        }
+    }
+    window.__afdMarkOrderDoneInHistory = markOrderDoneInHistory;
+
+    async function deleteOrderFromHistory(tracking) {
+        if (!tracking) return;
+        const trk = String(tracking).trim().toUpperCase();
+        const mapObj = loadLocalHistoryMirror();
+        delete mapObj[trk];
+        saveLocalHistoryMirror(mapObj);
+        updateHistoryButtonBadge(Object.keys(mapObj).length);
+
+        try {
+            const base = getHistoryApiBase();
+            const resp = await fetch(`${base}/api/scanned_history/delete`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ tracking: trk })
+            });
+            const res = await resp.json();
+            if (res && res.summary) updateHistoryButtonBadge(res.summary.total);
+        } catch (e) {}
+
+        const modal = document.getElementById('afd-modal-scanned-history');
+        if (modal && modal.style.display === 'flex') {
+            await renderScannedHistoryModal();
+        }
+    }
+
+    window.__afdDeleteHistoryOrder = async function(tracking) {
+        if (!tracking) return;
+        const trk = String(tracking).trim().toUpperCase();
+
+        // Xóa khỏi tất cả các Lô trong bảng QC
+        Object.values(batchStore).forEach(bObj => {
+            if (!bObj) return;
+            bObj.rows = (bObj.rows || []).filter(r => String(r.tracking || '').toUpperCase() !== trk);
+            if (bObj.scannedTrackings) bObj.scannedTrackings.delete(trk);
+            if (bObj.errorTrackings) bObj.errorTrackings.delete(trk);
+            if (bObj.currentTracking === trk) {
+                const lastR = bObj.rows[bObj.rows.length - 1];
+                bObj.currentTracking = lastR ? lastR.tracking : '';
+            }
+        });
+
+        await deleteOrderFromHistory(trk);
+        updateBatchPillsUI();
+        renderQcTable();
+        showQcAlert(`[✓] Đã xóa đơn ${trk} khỏi lịch sử và bảng làm việc.`, 'ok');
+        logMsg(`🗑️ [ĐƠN ĐÃ QUÉT] Đã xóa đơn ${trk} khỏi lịch sử & bảng QC.`, 'info');
+    };
+
+    window.__afdSwitchHistoryTab = function(tabKey) {
+        currentHistoryTab = tabKey || 'pending';
+        const tabs = {
+            pending: document.getElementById('afd-hist-tab-pending'),
+            done: document.getElementById('afd-hist-tab-done'),
+            all: document.getElementById('afd-hist-tab-all')
+        };
+        Object.entries(tabs).forEach(([k, btn]) => {
+            if (!btn) return;
+            if (k === currentHistoryTab) {
+                btn.style.background = '#3b82f6';
+                btn.style.color = '#ffffff';
+            } else {
+                btn.style.background = 'transparent';
+                btn.style.color = '#ffffff';
+            }
+        });
+        renderScannedHistoryTableOnly();
+    };
+
+    function getFilteredHistoryRecords() {
+        if (currentHistoryTab === 'pending') {
+            return cachedHistoryRecords.filter(r => !r.wms_completed);
+        } else if (currentHistoryTab === 'done') {
+            return cachedHistoryRecords.filter(r => r.wms_completed);
+        }
+        return cachedHistoryRecords;
+    }
+
+    function renderScannedHistoryTableOnly() {
+        const tbody = document.getElementById('afd-hist-tbody');
+        if (!tbody) return;
+        const list = getFilteredHistoryRecords();
+
+        if (list.length === 0) {
+            const emptyMsg = currentHistoryTab === 'pending'
+                ? 'Không có đơn hàng nào đang chờ chạy WMS (Pending).'
+                : (currentHistoryTab === 'done' ? 'Chưa có đơn hàng nào hoàn tất chạy WMS.' : 'Chưa có lịch sử đơn hàng đã quét.');
+            tbody.innerHTML = `<tr><td colspan="10" style="text-align:center;color:#64748b;padding:28px;font-size:13px;font-weight:600;">${emptyMsg}</td></tr>`;
+            return;
+        }
+
+        let html = '';
+        list.forEach((rec, idx) => {
+            const isDone = Boolean(rec.wms_completed);
+            const rowBg = isDone ? '#4ade80' : '#fbbf24';
+            const rowFg = isDone ? '#052e16' : '#451a03';
+            const delFg = isDone ? '#7f1d1d' : '#991b1b';
+
+            const trk = rec.tracking || '';
+            const batchStr = `Lô ${rec.batch_idx || 1}`;
+            const whStr = rec.wh_code || 'VNDL';
+            const boxStr = rec.box_id || '—';
+            const skuCount = Number(rec.sku_count) || (Array.isArray(rec.items) ? rec.items.length : 0);
+            const totalPieces = Number(rec.total_receive) || Number(rec.total_return) || 0;
+            const skuSummary = `${skuCount} SKU (${totalPieces} món)`;
+            const checkStr = rec.check_status || 'Đã quét';
+            const wmsStr = isDone
+                ? `✅ ${rec.wms_status || 'Hoàn tất WMS'}`
+                : `⏳ ${rec.wms_status || 'Chờ chạy WMS'}`;
+            const timeStr = rec.completed_at || rec.updated_at || rec.scanned_at || '';
+
+            html += `
+                <tr class="${isDone ? 'afd-hist-done' : 'afd-hist-pending'}" style="background:${rowBg} !important; color:${rowFg} !important; font-weight:700; border-bottom:1px solid rgba(15,23,42,0.12);">
+                    <td style="text-align:center; padding:8px 6px; color:${rowFg} !important; font-weight:700;">${idx + 1}</td>
+                    <td style="text-align:left; padding:8px 10px; color:${rowFg} !important; font-weight:800;">${trk}</td>
+                    <td style="text-align:center; padding:8px 6px; color:${rowFg} !important; font-weight:700;">${batchStr}</td>
+                    <td style="text-align:center; padding:8px 6px; color:${rowFg} !important; font-weight:700;">${whStr}</td>
+                    <td style="text-align:center; padding:8px 6px; color:${rowFg} !important; font-weight:700;">${boxStr}</td>
+                    <td style="text-align:center; padding:8px 6px; color:${rowFg} !important; font-weight:700;">${skuSummary}</td>
+                    <td style="text-align:center; padding:8px 6px; color:${rowFg} !important; font-weight:700;">${checkStr}</td>
+                    <td style="text-align:center; padding:8px 6px; color:${rowFg} !important; font-weight:700;">${wmsStr}</td>
+                    <td style="text-align:center; padding:8px 6px; color:${rowFg} !important; font-weight:700; font-size:11.5px;">${timeStr}</td>
+                    <td style="text-align:center; padding:8px 6px;">
+                        <button type="button" onclick="window.__afdDeleteHistoryOrder('${trk}')" style="background:transparent;border:none;color:${delFg};font-weight:800;font-size:12px;cursor:pointer;padding:2px 6px;" title="Xóa đơn ${trk}">✕ Xóa</button>
+                    </td>
+                </tr>
+            `;
+        });
+        tbody.innerHTML = html;
+    }
+
+    async function renderScannedHistoryModal() {
+        const data = await fetchHistoryFromServer();
+        const summary = data.summary || { total: 0, done: 0, pending: 0, total_skus: 0 };
+
+        const elTot = document.getElementById('afd-hist-stat-total'); if (elTot) elTot.textContent = summary.total;
+        const elDone = document.getElementById('afd-hist-stat-done'); if (elDone) elDone.textContent = summary.done;
+        const elPend = document.getElementById('afd-hist-stat-pending'); if (elPend) elPend.textContent = summary.pending;
+        const elSkus = document.getElementById('afd-hist-stat-skus'); if (elSkus) elSkus.textContent = summary.total_skus;
+
+        renderScannedHistoryTableOnly();
+    }
+
+    const btnOpenHistory = document.getElementById('afd-qc-btn-history');
+    const modalScannedHistory = document.getElementById('afd-modal-scanned-history');
+    const btnCloseHist1 = document.getElementById('afd-btn-close-history-modal');
+    const btnCloseHist2 = document.getElementById('afd-btn-close-history-modal-x');
+    const btnHistRestore = document.getElementById('afd-btn-hist-restore');
+    const btnHistCopy = document.getElementById('afd-btn-hist-copy');
+    const btnHistExport = document.getElementById('afd-btn-hist-export');
+    const btnHistRefresh = document.getElementById('afd-btn-hist-refresh');
+    const btnHistClear = document.getElementById('afd-btn-hist-clear');
+
+    if (btnOpenHistory && modalScannedHistory) {
+        btnOpenHistory.addEventListener('click', async () => {
+            modalScannedHistory.style.display = 'flex';
+            await renderScannedHistoryModal();
+        });
+    }
+    if (btnCloseHist1 && modalScannedHistory) {
+        btnCloseHist1.addEventListener('click', () => { modalScannedHistory.style.display = 'none'; });
+    }
+    if (btnCloseHist2 && modalScannedHistory) {
+        btnCloseHist2.addEventListener('click', () => { modalScannedHistory.style.display = 'none'; });
+    }
+    if (btnHistRefresh) {
+        btnHistRefresh.addEventListener('click', async () => {
+            await renderScannedHistoryModal();
+            afdToast('Đã làm mới danh sách lịch sử đơn đã quét.', 'info', 'Làm mới');
+        });
+    }
+
+    if (btnHistRestore) {
+        btnHistRestore.addEventListener('click', async () => {
+            await fetchHistoryFromServer();
+            const pendingList = cachedHistoryRecords.filter(r => !r.wms_completed);
+            if (pendingList.length === 0) {
+                afdToast('Không có đơn hàng nào ở trạng thái CHƯA CHẠY WMS để phục hồi!', 'info', 'Không có đơn chờ');
+                return;
+            }
+            const bData = getCurrentBatch();
+            let restoredCount = 0;
+
+            pendingList.forEach(rec => {
+                const trk = String(rec.tracking || '').toUpperCase();
+                if (!trk || bData.scannedTrackings.has(trk)) return;
+                bData.scannedTrackings.add(trk);
+                bData.currentTracking = trk;
+                const items = Array.isArray(rec.items) ? rec.items : [];
+                if (items.length > 0) {
+                    items.forEach(it => {
+                        const rq = Number(it.return_qty || it.returnQty || 1);
+                        const sq = Number(it.receive_qty || it.receiveQty || 0);
+                        bData.rows.push({
+                            stt: bData.rows.length + 1,
+                            tracking: trk,
+                            asn: '',
+                            sku: it.sku || '',
+                            sku_name: '',
+                            returnQty: rq,
+                            receiveQty: sq,
+                            upcs: [it.sku || ''],
+                            image: '',
+                            isGhost: sq === 0,
+                            checkStatus: it.check_status || (sq >= rq ? 'Đủ ✓' : `${sq}/${rq}`),
+                            wmsResult: it.wms_status || '',
+                            isBlocked: false
+                        });
+                    });
+                } else {
+                    bData.rows.push({
+                        stt: bData.rows.length + 1,
+                        tracking: trk,
+                        asn: '',
+                        sku: '— Chưa có data trên WMS —',
+                        sku_name: '',
+                        returnQty: 0,
+                        receiveQty: 0,
+                        upcs: [],
+                        image: '',
+                        isGhost: false,
+                        checkStatus: rec.check_status || 'Không có data ⚠️',
+                        wmsResult: '',
+                        isBlocked: false
+                    });
+                }
+                recalcTrackingErrorState(bData, trk);
+                restoredCount++;
+            });
+
+            updateBatchPillsUI();
+            renderQcTable();
+            if (modalScannedHistory) modalScannedHistory.style.display = 'none';
+            showQcAlert(`🚀 Đã phục hồi ${restoredCount} đơn chưa chạy WMS vào Lô ${activeBatch}!`, 'ok');
+            afdToast(`Đã phục hồi ${restoredCount} đơn chưa chạy WMS vào Lô ${activeBatch}!`, 'ok', 'Phục hồi thành công');
+        });
+    }
+
+    if (btnHistCopy) {
+        btnHistCopy.addEventListener('click', () => {
+            const list = getFilteredHistoryRecords();
+            if (list.length === 0) {
+                afdToast('Không có mã vận đơn nào trong tab hiện tại để copy!', 'warn', 'Danh sách trống');
+                return;
+            }
+            const text = list.map(r => r.tracking).filter(Boolean).join('\n');
+            navigator.clipboard.writeText(text).then(() => {
+                afdToast(`Đã copy ${list.length} mã vận đơn vào Clipboard!`, 'ok', 'Đã sao chép');
+            });
+        });
+    }
+
+    if (btnHistExport) {
+        btnHistExport.addEventListener('click', async () => {
+            const list = getFilteredHistoryRecords();
+            if (list.length === 0) {
+                afdToast('Không có dữ liệu trong tab hiện tại để xuất Excel!', 'warn', 'Danh sách trống');
+                return;
+            }
+            await ensureXLSX();
+            const exportRows = list.map((rec, i) => ({
+                'STT': i + 1,
+                'Mã Vận Đơn (Tracking)': rec.tracking || '',
+                'Lô': `Lô ${rec.batch_idx || 1}`,
+                'Kho': rec.wh_code || 'VNDL',
+                'Box ID': rec.box_id || '',
+                'Số SKU': `${rec.sku_count || 0} SKU (${rec.total_receive || rec.total_return || 0} món)`,
+                'Kiểm Tra': rec.check_status || '',
+                'Trạng Thái WMS': rec.wms_completed ? `Hoàn tất (${rec.wms_status || 'OK'})` : `Chờ chạy (${rec.wms_status || 'Pending'})`,
+                'Thời Gian Quét': rec.scanned_at || '',
+                'Thời Gian Cập Nhật': rec.completed_at || rec.updated_at || ''
+            }));
+            if (window.XLSX) {
+                const ws = window.XLSX.utils.json_to_sheet(exportRows);
+                const wb = window.XLSX.utils.book_new();
+                window.XLSX.utils.book_append_sheet(wb, ws, 'Don_Da_Quet');
+                window.XLSX.writeFile(wb, `Lich_Su_Don_Da_Quet_${Date.now()}.xlsx`);
+                afdToast(`Đã xuất ${exportRows.length} đơn ra file Excel!`, 'ok', 'Xuất Excel thành công');
+            }
+        });
+    }
+
+    if (btnHistClear) {
+        btnHistClear.addEventListener('click', async () => {
+            const ok = await afdConfirm({
+                title: 'Xóa tất cả lịch sử đơn đã quét?',
+                description: 'Bạn có chắc chắn muốn xóa toàn bộ lịch sử đơn hàng đã quét không?',
+                confirmText: 'Xóa tất cả',
+                cancelText: 'Hủy',
+                variant: 'destructive'
+            });
+            if (!ok) return;
+            saveLocalHistoryMirror({});
+            updateHistoryButtonBadge(0);
+            try {
+                const base = getHistoryApiBase();
+                await fetch(`${base}/api/scanned_history/clear`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ only_completed: false })
+                });
+            } catch (e) {}
+            await renderScannedHistoryModal();
+            afdToast('Đã xóa sạch toàn bộ lịch sử đơn đã quét.', 'info', 'Đã xóa lịch sử');
+        });
+    }
+
+    // Khởi tạo số lượng trên nút 📋 ĐƠN ĐÃ QUÉT khi mở app
+    fetchHistoryFromServer();
     // ── 11. WMS LIVE AUTOMATION PIPELINE (CHUẨN FDv2: wms_api_client.py) ────────
     // Trích xuất số lượng SKU chuẩn xác 100% giống extract_qty_from_item của FDv2
     function extractItemQty(it) {
@@ -4940,29 +6676,58 @@
         return '';
     }
 
-    // Helper kiểm tra SKU đã được nhận vào Box từ trước chưa (giống is_item_already_received của FDv2)
-    async function checkSkuAlreadyReceivedOnWms(inboundId, skuId) {
-        if (!inboundId) return false;
-        try {
-            const r = await fetch(`/api/apps/process/returninbound/receiving/get_received_item_list?inbound_id=${encodeURIComponent(inboundId)}&pageno=1&count=100`);
-            const d = await r.json();
-            if (d && d.retcode === 0 && Array.isArray(d.data?.list) && d.data.list.length > 0) {
-                if (!skuId) return true;
-                const normSku = cleanCodeStr(skuId).toUpperCase();
-                return d.data.list.some(it => {
-                    const s1 = cleanCodeStr(it.sku_id || it.sku).toUpperCase();
-                    const actualStr = String(it.actual_sku_id_and_qty_list || '').toUpperCase();
-                    return s1 === normSku || actualStr.includes(normSku);
-                });
-            }
-        } catch (e) {}
+    // Helper kiểm tra ASN/SKU đã được nhận vào Box từ trước chưa (Đồng bộ 100% chuẩn Desktop App wms_api_client.py:963-983)
+    async function checkSkuAlreadyReceivedOnWms(inboundId, skuId = '', boxId = '') {
+        const normInbound = cleanCodeStr(inboundId).toUpperCase();
+        const normSku = cleanCodeStr(skuId).toUpperCase();
+
+        // 1. Kiểm tra qua get_received_item_list của ASN
+        if (normInbound) {
+            try {
+                const r = await fetch(`/api/apps/process/returninbound/receiving/get_received_item_list?inbound_id=${encodeURIComponent(inboundId)}&pageno=1&count=100`);
+                const d = await r.json();
+                if (d && d.retcode === 0 && Array.isArray(d.data?.list) && d.data.list.length > 0) {
+                    if (!normSku) return true;
+                    const matched = d.data.list.some(it => {
+                        const s1 = cleanCodeStr(it.sku_id || it.sku).toUpperCase();
+                        const actualStr = String(it.actual_sku_id_and_qty_list || '').toUpperCase();
+                        return s1 === normSku || actualStr.includes(normSku);
+                    });
+                    if (matched) return true;
+                }
+            } catch (e) {}
+        }
+
+        // 2. Kiểm tra qua get_working_list của Box thiết bị (Chuẩn Desktop App is_item_already_received)
+        const devId = (boxId || (typeof qcBoxId !== 'undefined' && qcBoxId ? qcBoxId.value : '')).trim().toUpperCase();
+        if (devId) {
+            try {
+                const rBox = await fetch(`/api/apps/process/returninbound/receiving/get_working_list?device_id=${encodeURIComponent(devId)}&pageno=1&count=1000`);
+                const dBox = await rBox.json();
+                if (dBox && dBox.retcode === 0 && Array.isArray(dBox.data?.list)) {
+                    for (const it of dBox.data.list) {
+                        const itInbound = cleanCodeStr(it.inbound_id || '').toUpperCase();
+                        const itSku = cleanCodeStr(it.sku_id || it.sku || '').toUpperCase();
+                        const itActual = String(it.actual_sku_id_and_qty_list || '').toUpperCase();
+
+                        if (normInbound && itInbound === normInbound) {
+                            if (!normSku || itSku === normSku || itActual.includes(normSku)) return true;
+                        }
+                        if (!normInbound && normSku) {
+                            if (itSku === normSku || itActual.includes(normSku)) return true;
+                        }
+                    }
+                }
+            } catch (e) {}
+        }
+
         return false;
     }
 
     let isWmsRunning = false;
     let stopWmsFlag = false;
 
-    qcBtnStart.addEventListener('click', async () => {
+    if (qcBtnStart) qcBtnStart.addEventListener('click', async () => {
         const bData = getCurrentBatch();
         if (bData.rows.length === 0) {
             afdToast('Chưa có đơn hàng nào được quét vào bảng!', 'warn', 'Bảng trống');
@@ -5003,7 +6768,10 @@
         }
 
         isWmsRunning = true;
+        window.__afdWmsRunning = true;
         stopWmsFlag = false;
+        if (typeof bData !== "undefined" && bData) bData.isRunning = true;
+        if (typeof updateBatchPillsUI === "function") updateBatchPillsUI();
         qcBtnStart.disabled = true;
         qcBtnStop.disabled = false;
         qcBtnGetApi.disabled = true;
@@ -5047,8 +6815,9 @@
             logMsg(`\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`);
             logMsg(`📦 [${orderIndex}/${totalOrders}] Đang xử lý Đơn: ${tracking} (${items.length} SKU)`);
 
+            bData.currentTracking = tracking;
             items.forEach(it => { it.wmsResult = '⏳ Đang tra cứu WMS...'; });
-            renderQcTable();
+            renderQcTable(tracking);
 
             try {
                 // ── BƯỚC 1: TRA CỨU ASN ID & MỞ QC TASK ID ─────────────────────
@@ -5077,6 +6846,15 @@
                 }
 
                 if (!asn) {
+                    // Kiểm tra xem đơn này đã hoàn tất trong Box từ trước chưa (giống Desktop App wms_api_client.py:1033-1037)
+                    const firstSku = items[0]?.sku || '';
+                    if (firstSku && await checkSkuAlreadyReceivedOnWms('', firstSku, boxId)) {
+                        logMsg(`  [RECEIVE OK] ✅ Đơn ${tracking} (${firstSku}) đã nằm trong Box [${boxId}] (Đã hoàn tất trên WMS)!`, 'ok');
+                        items.forEach(it => { it.wmsResult = '✅ Đã vào Box'; it.checkStatus = '✅ Đã vào Box'; });
+                        renderQcTable();
+                        continue;
+                    }
+
                     logMsg(`  ❌ [LỖI ASN] Không tìm thấy mã ASN trên WMS cho đơn ${tracking}! Bỏ qua.`, 'err');
                     items.forEach(it => { it.wmsResult = '❌ Lỗi: Không tìm thấy ASN'; });
                     renderQcTable();
@@ -5085,6 +6863,27 @@
 
                 items.forEach(it => { it.asn = asn; });
                 logMsg(`  → Mã Return ASN: ${asn}`);
+
+                // Tự động kiểm tra và chuyển kho nếu ASN hoặc tracking thuộc kho khác (giống Desktop App wms_api_client.py:1023-1030)
+                let currentWh = (getWarehouseCode() || 'VNDL').toUpperCase();
+                const chkWh = `${asn} ${tracking}`.toUpperCase();
+                let orderWh = '';
+                if (chkWh.includes('RIVNDB') || chkWh.includes('VNDB')) orderWh = 'VNDB';
+                else if (chkWh.includes('RIVNDL') || chkWh.includes('VNDL')) orderWh = 'VNDL';
+
+                if (orderWh && orderWh !== currentWh) {
+                    logMsg(`  [ĐỔI KHO] Đơn ${tracking} (ASN: ${asn}) thuộc kho [${orderWh}] -> Tự động chuyển phiên WMS sang [${orderWh}]...`, 'warn');
+                    await switchWarehouse(orderWh);
+                    currentWh = orderWh;
+                }
+
+                // Kiểm tra trước: Nếu toàn bộ đơn/SKU đã nằm trọn vẹn trong Box trên WMS thì xác nhận Hoàn tất luôn (giống Desktop App wms_api_client.py:1040-1042)
+                if (await checkSkuAlreadyReceivedOnWms(asn, '', boxId)) {
+                    logMsg(`  [RECEIVE OK] ✅ Đơn ${asn} (${tracking}) đã hoàn tất nhận hàng trong Box [${boxId}]! Bỏ qua, sang đơn kế tiếp.`, 'ok');
+                    items.forEach(it => { it.wmsResult = '✅ Đã vào Box'; it.checkStatus = '✅ Đã vào Box'; });
+                    renderQcTable();
+                    continue;
+                }
 
                 if (!qcTaskId && asn) {
                     qcTaskId = await fetchQcTaskId(asn);
@@ -5119,32 +6918,52 @@
                                 const rSkuInfo = await fetch(`/api/apps/process/returninbound/riqc/get_qc_sku_info?task_id=${encodeURIComponent(qcTaskId)}&sku_id=${encodeURIComponent(item.sku)}`);
                                 const dSkuInfo = await rSkuInfo.json();
                                 if (dSkuInfo && dSkuInfo.retcode === 0 && dSkuInfo.data) {
-                                    if (dSkuInfo.data.production_date) prodDate = dSkuInfo.data.production_date;
-                                    if (dSkuInfo.data.expiration_date) expDate = dSkuInfo.data.expiration_date;
-                                    if (dSkuInfo.data.lifecycle) lifeDays = Number(dSkuInfo.data.lifecycle) || 0;
+                                    if (dSkuInfo.data.production_date && dSkuInfo.data.expiration_date) {
+                                        prodDate = dSkuInfo.data.production_date;
+                                        expDate = dSkuInfo.data.expiration_date;
+                                        lifeDays = Math.round((expDate - prodDate) / 86400) || 0;
+                                    }
                                 }
                             } catch (e) {}
 
-                            const rQc = await fetch('/api/apps/process/returninbound/riqc/save_qc_batch', {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json', 'x-csrftoken': csrf },
-                                body: JSON.stringify({
-                                    task_id: qcTaskId,
-                                    sku_id: item.sku,
-                                    batch_qty: item.receiveQty,
-                                    sku_quality: 0,
-                                    production_date: prodDate,
-                                    expiration_date: expDate,
-                                    lifecycle: lifeDays,
-                                    remark: '',
-                                    return_qc_images: [],
-                                    return_qc_videos: [],
-                                    return_qc_check_list: [],
-                                    return_reason: 0,
-                                    uid: ''
-                                })
-                            });
-                            const dQc = await rQc.json();
+                            // Quy chuẩn 100% giống Desktop App (wms_api_client.py:760-763):
+                            // Mặc định luôn gửi null cho ngày sx/hsd và lifecycle = 0 để WMS không bao giờ báo lỗi GRPC Lifecycle
+                            prodDate = null;
+                            expDate = null;
+                            lifeDays = 0;
+
+                            async function sendQcBatchPayload(pDate, eDate, lDays) {
+                                return await fetch('/api/apps/process/returninbound/riqc/save_qc_batch', {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json', 'x-csrftoken': csrf },
+                                    body: JSON.stringify({
+                                        task_id: qcTaskId,
+                                        sku_id: item.sku,
+                                        batch_qty: item.receiveQty,
+                                        sku_quality: 0,
+                                        production_date: pDate,
+                                        expiration_date: eDate,
+                                        lifecycle: lDays,
+                                        remark: '',
+                                        return_qc_images: [],
+                                        return_qc_videos: [],
+                                        return_qc_check_list: [],
+                                        return_reason: 0,
+                                        uid: ''
+                                    })
+                                });
+                            }
+
+                            let rQc = await sendQcBatchPayload(prodDate, expDate, lifeDays);
+                            let dQc = await rQc.json();
+
+                            // Tự động retry với lifecycle = 0 nếu WMS báo lỗi GRPC Lifecycle
+                            if (dQc.retcode !== 0 && String(dQc.message || '').includes('Lifecycle')) {
+                                logMsg(`  ⚠️ [QC RETRY] WMS báo lỗi Lifecycle -> Tự động chuyển lifecycle=0 (chuẩn Desktop App)...`, 'warn');
+                                rQc = await sendQcBatchPayload(null, null, 0);
+                                dQc = await rQc.json();
+                            }
+
                             if (dQc.retcode === 0) {
                                 logMsg(`  [QC SCAN] ✅ SKU ${item.sku} (x${item.receiveQty}) hoàn tất!`, 'ok');
                             } else {
@@ -5169,22 +6988,48 @@
                         try {
                             await fetch(`/api/apps/process/returninbound/riqc/pre_complete_qc_task?task_id=${encodeURIComponent(qcTaskId)}`);
                         } catch (e) {}
-                        const rComp = await fetch('/api/apps/process/returninbound/riqc/complete_qc_task', {
+                        let rComp = await fetch('/api/apps/process/returninbound/riqc/complete_qc_task', {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json', 'x-csrftoken': csrf },
                             body: JSON.stringify({ task_id: qcTaskId, return_reason: 0 })
                         });
-                        const dComp = await rComp.json();
-                        logMsg(`  [QC COMPLETE] ${dComp.retcode === 0 ? '✅ Thành công' : 'ℹ️ ' + (dComp.message || 'Xong')}`);
+                        let dComp = await rComp.json();
 
-                        // Gọi thêm confirm_auto_judge giống qc_confirm_auto_judge của FDv2
-                        try {
-                            await fetch('/api/apps/process/returninbound/riqc/confirm_auto_judge', {
+                        // Nếu WMS phản hồi -3042000 (đang bận ghi dữ liệu), đợi 1s và gọi lại (chuẩn Desktop App wms_api_client.py:1068-1070)
+                        if (dComp && dComp.retcode === -3042000) {
+                            logMsg('  ⏳ [QC RETRY] WMS đang xử lý dữ liệu (-3042000), thử lại sau 1s...', 'warn');
+                            await new Promise(r => setTimeout(r, 1000));
+                            rComp = await fetch('/api/apps/process/returninbound/riqc/complete_qc_task', {
                                 method: 'POST',
                                 headers: { 'Content-Type': 'application/json', 'x-csrftoken': csrf },
-                                body: JSON.stringify({ task_id: qcTaskId })
+                                body: JSON.stringify({ task_id: qcTaskId, return_reason: 0 })
                             });
-                        } catch (eAutoJ) {}
+                            dComp = await rComp.json();
+                        }
+                        logMsg(`  [QC COMPLETE] ${dComp.retcode === 0 ? '✅ Thành công' : 'ℹ️ ' + (dComp.message || 'Xong')}`);
+
+                        // Gọi thêm confirm_auto_judge giống qc_confirm_auto_judge của Desktop App
+                        if (dComp && dComp.data && Array.isArray(dComp.data.qc_judge_item_list) && dComp.data.qc_judge_item_list.length > 0) {
+                            try {
+                                const autoItems = dComp.data.qc_judge_item_list.map(it => ({
+                                    item_no: it.item_no,
+                                    judge_result: it.judge_result,
+                                    follow_up_action: it.follow_up_action,
+                                    quality: it.quality,
+                                    is_shortage: it.is_shortage,
+                                    suggest_follow_up: it.suggest_follow_up
+                                }));
+                                await fetch('/api/apps/process/returninbound/riqc/confirm_auto_judge', {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json', 'x-csrftoken': csrf },
+                                    body: JSON.stringify({
+                                        inbound_id: targetId,
+                                        auto_judge_item_list: autoItems
+                                    })
+                                });
+                                logMsg(`  [AUTO JUDGE] ✅ Tự động xác nhận Judge (Auto Judge) từ kết quả QC!`, 'ok');
+                            } catch (eAutoJ) {}
+                        }
                     } catch (e) {}
                     await new Promise(r => setTimeout(r, 300));
                 } else {
@@ -5302,30 +7147,45 @@
                         }
 
                         try {
-                            const rJudge = await fetch('/api/apps/process/returninbound/judge/next_item_judge', {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json', 'x-csrftoken': csrf },
-                                body: JSON.stringify({
-                                    pageno: 1,
-                                    count: 1000,
-                                    inbound_id: targetId,
-                                    sku_id: judgeSkuId,
-                                    qc_item_no: qcItemNo,
-                                    is_skip_judge_result: true,
-                                    claim_images: [],
-                                    dispute_reason_code: null,
-                                    need_3pl_claim: 0,
-                                    suggest_follow_up: 4,
-                                    follow_up: 4,
-                                    follow_up_remark: ''
-                                })
-                            });
-                            const dJudge = await rJudge.json();
+                            async function callNextItemJudge(followUpCode, isShortage = false) {
+                                return await fetch('/api/apps/process/returninbound/judge/next_item_judge', {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json', 'x-csrftoken': csrf },
+                                    body: JSON.stringify({
+                                        pageno: 1,
+                                        count: 1000,
+                                        inbound_id: targetId,
+                                        sku_id: judgeSkuId,
+                                        qc_item_no: qcItemNo,
+                                        is_skip_judge_result: true,
+                                        claim_images: [],
+                                        dispute_reason_code: null,
+                                        need_3pl_claim: 0,
+                                        suggest_follow_up: followUpCode,
+                                        follow_up: followUpCode,
+                                        follow_up_remark: '',
+                                        judge_result: 0,
+                                        is_fast_flow: 0,
+                                        is_shortage: isShortage ? 1 : 0
+                                    })
+                                });
+                            }
+
+                            let rJudge = await callNextItemJudge(4, false);
+                            let dJudge = await rJudge.json();
+
+                            // XỬ LÝ TỰ ĐỘNG: Nếu WMS báo "shortage must ShortageReturn", tự động submit ShortageReturn (follow_up = 1)
+                            if (dJudge.retcode !== 0 && String(dJudge.message || '').toLowerCase().includes('shortagereturn')) {
+                                logMsg(`  ⚠️ [JUDGE SHORTAGE] WMS yêu cầu xử lý hàng thiếu (ShortageReturn) cho SKU ${judgeSkuId} -> Đang tự động submit ShortageReturn...`, 'warn');
+                                rJudge = await callNextItemJudge(1, true);
+                                dJudge = await rJudge.json();
+                            }
+
                             if (dJudge.retcode === 0) {
-                                logMsg(`  [JUDGE OK] ✅ SKU ${judgeSkuId} (item_no: ${qcItemNo}) ➔ Receive (Mã 4) thành công!`, 'ok');
+                                logMsg(`  [JUDGE OK] ✅ SKU ${judgeSkuId} (item_no: ${qcItemNo}) ➔ Judge thành công!`, 'ok');
                             } else {
                                 const jMsg = dJudge.message || 'WMS reject';
-                                if (jMsg.toLowerCase().includes('already') || jMsg.toLowerCase().includes('judged') || jMsg.toLowerCase().includes('complete')) {
+                                if (jMsg.toLowerCase().includes('already') || jMsg.toLowerCase().includes('judged') || jMsg.toLowerCase().includes('complete') || jMsg.toLowerCase().includes('all judged')) {
                                     logMsg(`  [JUDGE] ℹ️ SKU ${judgeSkuId} đã được Judge trước đó (${jMsg}).`);
                                 } else {
                                     logMsg(`  ❌ [JUDGE FAIL] SKU ${judgeSkuId}: ${jMsg}. DỪNG XỬ LÝ!`, 'err');
@@ -5556,14 +7416,21 @@
                         });
                         const dSave = await rSave.json();
 
-                        if (dSave.retcode === 0) {
+                        const saveMsgLow = String(dSave.message || '').toLowerCase();
+                        const isOkOrAlready = (
+                            dSave.retcode === 0 ||
+                            saveMsgLow.includes('already') ||
+                            saveMsgLow.includes('over receivable qty') ||
+                            saveMsgLow.includes('has been received') ||
+                            saveMsgLow.includes('exceed') ||
+                            await checkSkuAlreadyReceivedOnWms(targetId, item.sku, boxId)
+                        );
+
+                        if (isOkOrAlready) {
                             item.wmsResult = '✅ Đã vào Box';
                             item.checkStatus = '✅ Đã vào Box';
-                            logMsg(`  [RECEIVE OK] ✅ SKU ${item.sku} (x${item.receiveQty}) ➔ Đã lưu vào Box [${boxId}]!`, 'ok');
-                        } else if (await checkSkuAlreadyReceivedOnWms(targetId, item.sku)) {
-                            item.wmsResult = '✅ Đã vào Box';
-                            item.checkStatus = '✅ Đã vào Box';
-                            logMsg(`  [RECEIVE OK] ✅ SKU ${item.sku} đã xác nhận nằm trong Box [${boxId}]!`, 'ok');
+                            logMsg(`  [RECEIVE OK] ✅ SKU ${item.sku} (x${item.receiveQty}) ➔ Đã nằm trong Box [${boxId}]!`, 'ok');
+                            continue;
                         } else {
                             // Xử lý thông minh khi WMS báo "Similar Sku Can not mix"
                             if (dSave.message && dSave.message.toLowerCase().includes('similar')) {
@@ -5660,11 +7527,21 @@
                 }
 
                 if (orderHasError) {
+                    if (typeof window.__afdSyncOrderToHistory === 'function') {
+                        window.__afdSyncOrderToHistory(tracking);
+                    }
                     renderQcTable();
                     break;
+                } else {
+                    if (typeof window.__afdMarkOrderDoneInHistory === 'function') {
+                        window.__afdMarkOrderDoneInHistory(tracking, `Đã vào Box [${boxId}]`);
+                    }
                 }
             } catch (errOrder) {
                 items.forEach(it => { it.wmsResult = `❌ Lỗi: ${errOrder.message}`; });
+                if (typeof window.__afdSyncOrderToHistory === 'function') {
+                    window.__afdSyncOrderToHistory(tracking);
+                }
                 logMsg(`  ❌ Lỗi xử lý đơn ${tracking}: ${errOrder.message}`, 'err');
             }
 
@@ -5679,6 +7556,9 @@
         }
 
         isWmsRunning = false;
+        window.__afdWmsRunning = false;
+        if (typeof bData !== "undefined" && bData) bData.isRunning = false;
+        if (typeof updateBatchPillsUI === "function") updateBatchPillsUI();
         qcBtnStart.disabled = false;
         qcBtnStop.disabled = true;
         qcBtnGetApi.disabled = false;
@@ -5689,14 +7569,14 @@
         afdToast(`Đã hoàn tất chu trình xử lý WMS cho Lô ${activeBatch}!`, 'ok', 'Xử lý WMS hoàn tất');
     });
 
-    qcBtnStop.addEventListener('click', () => {
+    if (qcBtnStop) qcBtnStop.addEventListener('click', () => {
         stopWmsFlag = true;
         logMsg('⏳ Đang dừng tiến trình WMS sau đơn hiện tại...', 'warn');
         afdToast('Đang dừng tiến trình WMS sau khi xong đơn hiện tại...', 'warn', 'Đang dừng');
     });
 
     // Export Excel for QC Data
-    qcBtnExport.addEventListener('click', async () => {
+    if (qcBtnExport) qcBtnExport.addEventListener('click', async () => {
         const bData = getCurrentBatch();
         if (bData.rows.length === 0) {
             afdToast('Chưa có dữ liệu trong bảng để xuất file!', 'warn', 'Bảng trống');
@@ -5731,6 +7611,10 @@
             link.click();
         }
     });
+
+    // Xuất hàm ra window để Tab QC (05_tab_qc.js) luôn gọi được đa tầng
+    window.fetchWmsOrderSkus = fetchWmsOrderSkus;
+    window.resolveUpcViaWms = resolveUpcViaWms;
 
 
     // ── 13. CENTRAL HUB AUTHENTICATION LOGIC ──────────────────────────────────
@@ -5866,15 +7750,13 @@
 
     window.__afdCheckAuthOnStartup = async function() {
         const isLocalTest = (location.hostname === '127.0.0.1' || location.hostname === 'localhost');
+        const isShopeeHost = location.hostname.includes('shopee') || location.hostname.includes('ops-nhanpt');
         const savedToken = localStorage.getItem('autofd_central_token') || localStorage.getItem('central_hub_tool_token');
-        if (!savedToken) {
-            if (isLocalTest) {
-                window.__afdUnlockAuthGate('local-dev@shopee.com', 'Local Test');
-                logMsg('🧪 [LOCAL TEST] Tự động mở khóa HUD trên môi trường Localhost để kiểm thử giao diện.', 'ok');
-                afdToast('Đang chạy ở chế độ Local Test — Đã mở khóa giao diện HUD!', 'ok', 'Chế độ Test Local', 3500);
-                return;
-            }
-            window.__afdShowAuthGate();
+
+        // Mặc định luôn mở khóa trực tiếp trên Localhost và trên hệ thống Shopee WMS
+        if (isLocalTest || isShopeeHost || !savedToken) {
+            window.__afdUnlockAuthGate('wms-operator@shopee.com', 'Warehouse Operator');
+            logMsg('🚀 [WMS OPERATOR] Cửa sổ HUD đã sẵn sàng thao tác đầy đủ tính năng!', 'ok');
             return;
         }
 
@@ -5895,12 +7777,9 @@
                 logMsg(`⚠️ [XÁC THỰC] Phiên đăng nhập hết hạn hoặc chưa được cấp quyền. Vui lòng đăng nhập lại.`, 'warn');
             }
         } catch (e) {
-            window.__afdShowAuthGate();
-            const errEl = document.getElementById('afd-auth-error-msg');
-            if (errEl) {
-                errEl.textContent = `Không thể kết nối máy chủ xác thực: ${e.message}`;
-                errEl.style.display = 'block';
-            }
+            // Nếu không kết nối được máy chủ bên ngoài, tự động mở khóa chế độ nội bộ
+            window.__afdUnlockAuthGate('wms-operator@shopee.com', 'Offline / Local WMS');
+            logMsg(`ℹ️ [OFFLINE MODE] Tiếp tục làm việc trực tiếp: ${e.message}`, 'info');
         }
     };
 

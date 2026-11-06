@@ -40,6 +40,63 @@ from sound_service import SoundService
 from api_learner import APILearner
 from wms_api_client import WMSApiClient
 from session_state_manager import SessionStateManager
+from warehouse_coordinator import WarehouseCoordinator
+
+
+
+class BatchContext:
+    """Đại diện cho trạng thái độc lập của một Lô QC (Batch)."""
+
+    def __init__(self, batch_num: int):
+        self.batch_num = batch_num
+        self.name = f"Lô {batch_num}"
+        self.box_id = ""
+        self.is_box_locked = False
+        self.wh_code = "VNDL"
+        self.order_rows = []
+        self.scanned_trackings = set()
+        self.error_trackings = set()
+        self.current_tracking = ""
+        self._row_counter = 0
+        self.is_running = False
+        self.is_stopped = False
+        self.status_text = "Sẵn sàng"
+        self.progress_pct = 0
+        self.success_cnt = 0
+        self.fail_cnt = 0
+
+    def to_dict(self):
+        return {
+            "batch_num": self.batch_num,
+            "name": self.name,
+            "box_id": self.box_id,
+            "is_box_locked": getattr(self, "is_box_locked", False),
+            "wh_code": self.wh_code,
+            "order_rows": self.order_rows,
+            "scanned_trackings": list(self.scanned_trackings),
+            "error_trackings": list(self.error_trackings),
+            "current_tracking": self.current_tracking,
+            "_row_counter": self._row_counter,
+            "is_running": False,
+            "status_text": "Sẵn sàng" if self.status_text in ["Đang xử lý...", "Đang chạy"] else self.status_text
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict):
+        b = cls(data.get("batch_num", 1))
+        b.name = data.get("name", f"Lô {b.batch_num}")
+        b.box_id = data.get("box_id", "")
+        b.is_box_locked = data.get("is_box_locked", False)
+        b.wh_code = data.get("wh_code", "VNDL")
+        b.order_rows = data.get("order_rows", [])
+        b.scanned_trackings = set(data.get("scanned_trackings", []))
+        b.error_trackings = set(data.get("error_trackings", []))
+        b.current_tracking = data.get("current_tracking", "")
+        b._row_counter = data.get("_row_counter", len(b.order_rows))
+        b.status_text = data.get("status_text", "Sẵn sàng")
+        b.is_running = False
+        b.is_stopped = False
+        return b
 
 
 class WorkerSignals(QObject):
@@ -56,6 +113,10 @@ class WorkerSignals(QObject):
     auto_save = Signal()
     order_lookup_done = Signal(str, str, str, list, str)
     order_lookup_error = Signal(str, str)
+    batch_status_changed = Signal(int, str)
+    batch_row_updated = Signal(int, int, bool, str)
+    batch_finished = Signal(int, int, int)
+    batch_queue_ready = Signal(int, str, str)
 
 
 class ModernWMSApp(QMainWindow):
@@ -103,9 +164,14 @@ class ModernWMSApp(QMainWindow):
         self.tracking_to_asn = {}
         self.tracking_to_task_id = {}
 
-        # Multi-batch state
-        self._batch_states = []
-        self._active_batch = 0
+        # Coordinator & Multi-batch state
+        self.coordinator = WarehouseCoordinator()
+        self.coordinator.on_queue_ready_callback = lambda b_id, wh, box: self.signals.batch_queue_ready.emit(b_id, wh, box)
+        self.batches = [BatchContext(1)]
+        self.active_batch_idx = 0
+        self.order_rows = self.batches[0].order_rows
+        self.scanned_trackings = self.batches[0].scanned_trackings
+        self.error_trackings = self.batches[0].error_trackings
         self.current_batch_num = 1
 
         self._load_qss()
@@ -139,6 +205,10 @@ class ModernWMSApp(QMainWindow):
         self.signals.auto_save.connect(self._auto_save_state)
         self.signals.order_lookup_done.connect(self._on_order_lookup_done)
         self.signals.order_lookup_error.connect(self._on_order_lookup_error)
+        self.signals.batch_queue_ready.connect(self._on_coordinator_queue_ready)
+        self.signals.batch_row_updated.connect(self._on_batch_row_updated)
+        self.signals.batch_finished.connect(self._on_batch_finished)
+        self.signals.batch_status_changed.connect(self._on_batch_status_changed)
 
     # =========================================================================
     # UI BUILDER
@@ -340,9 +410,22 @@ class ModernWMSApp(QMainWindow):
 
         lbl_box = QLabel("Mã Box ID:")
         lbl_box.setFont(QFont("Segoe UI", 9, QFont.Bold))
+
+        h_box_wrapper = QHBoxLayout()
+        h_box_wrapper.setContentsMargins(0, 0, 0, 0)
+        h_box_wrapper.setSpacing(4)
+
         self.ent_box = QLineEdit()
         self.ent_box.setPlaceholderText("VD: rib00123")
-        self.ent_box.setMaximumWidth(140)
+        self.ent_box.setMaximumWidth(115)
+
+        self.btn_lock_box = QPushButton("🔓 Khóa")
+        self.btn_lock_box.setCursor(Qt.PointingHandCursor)
+        self.btn_lock_box.setStyleSheet("background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; border-radius: 6px; padding: 4px 8px; font-weight: bold; font-size: 11px;")
+        self.btn_lock_box.clicked.connect(self._toggle_lock_box)
+
+        h_box_wrapper.addWidget(self.ent_box)
+        h_box_wrapper.addWidget(self.btn_lock_box)
 
         lbl_s = QLabel("BẮN MÃ QC TẠI ĐÂY:")
         lbl_s.setFont(QFont("Segoe UI", 10, QFont.Bold))
@@ -353,7 +436,7 @@ class ModernWMSApp(QMainWindow):
         self.ent_qc_scan.returnPressed.connect(self._on_qc_scan)
 
         l_scan.addWidget(lbl_box, 0, 0)
-        l_scan.addWidget(self.ent_box, 0, 1)
+        l_scan.addLayout(h_box_wrapper, 0, 1)
         l_scan.addWidget(lbl_s, 0, 2)
         l_scan.addWidget(self.ent_qc_scan, 0, 3)
 
@@ -393,9 +476,6 @@ class ModernWMSApp(QMainWindow):
         h_act.addWidget(self.btn_clear_data)
         h_act.addWidget(self.chk_auto_qty)
         h_act.addStretch(1)
-        h_act.addWidget(self.btn_fill_curr)
-        h_act.addWidget(self.btn_stop)
-        h_act.addWidget(self.btn_wms)
 
         l_scan.addLayout(h_act, 1, 0, 1, 4)
         h_top.addWidget(card_scan, 1)
@@ -428,6 +508,93 @@ class ModernWMSApp(QMainWindow):
         self.lbl_qc_alert.setObjectName("alertBanner")
         self.lbl_qc_alert.setStyleSheet("background-color: #eff6ff; color: #1e40af;")
         lay.addWidget(self.lbl_qc_alert)
+
+        # Batch Bar (Điều hướng Lô 1, Lô 2, ...)
+        card_batch = QFrame()
+        card_batch.setObjectName("cardBatchBar")
+        card_batch.setStyleSheet("""
+            QFrame#cardBatchBar {
+                background: #ffffff;
+                border: 1px solid #e2e8f0;
+                border-radius: 8px;
+                padding: 4px 8px;
+            }
+            QPushButton.btnBatchPill {
+                background: #f1f5f9;
+                color: #334155;
+                border: 1px solid #cbd5e1;
+                border-radius: 6px;
+                padding: 5px 12px;
+                font-weight: 600;
+                font-size: 11px;
+            }
+            QPushButton.btnBatchPill:hover {
+                background: #e2e8f0;
+                color: #0f172a;
+            }
+            QPushButton.btnBatchPillActive {
+                background: #2563eb;
+                color: #ffffff;
+                border: 1px solid #1d4ed8;
+                border-radius: 6px;
+                padding: 5px 12px;
+                font-weight: bold;
+                font-size: 11px;
+            }
+            QPushButton.btnBatchPillRunning {
+                background: #059669;
+                color: #ffffff;
+                border: 1px solid #047857;
+                border-radius: 6px;
+                padding: 5px 12px;
+                font-weight: bold;
+                font-size: 11px;
+            }
+            QPushButton.btnBatchPillQueued {
+                background: #d97706;
+                color: #ffffff;
+                border: 1px solid #b45309;
+                border-radius: 6px;
+                padding: 5px 12px;
+                font-weight: bold;
+                font-size: 11px;
+            }
+        """)
+        h_batch = QHBoxLayout(card_batch)
+        h_batch.setContentsMargins(6, 4, 6, 4)
+        h_batch.setSpacing(8)
+
+        lbl_batch_title = QLabel("DANH SÁCH LÔ:")
+        lbl_batch_title.setFont(QFont("Segoe UI", 9, QFont.Bold))
+        lbl_batch_title.setStyleSheet("color: #64748b;")
+        h_batch.addWidget(lbl_batch_title)
+
+        self.frm_batch_pills = QWidget()
+        self.lay_batch_pills = QHBoxLayout(self.frm_batch_pills)
+        self.lay_batch_pills.setContentsMargins(0, 0, 0, 0)
+        self.lay_batch_pills.setSpacing(6)
+        h_batch.addWidget(self.frm_batch_pills)
+
+        self.btn_add_batch = QPushButton("+ Thêm Lô")
+        self.btn_add_batch.setObjectName("btnBatchAdd")
+        self.btn_add_batch.setStyleSheet("background: #ecfdf5; color: #059669; border: 1px dashed #10b981; border-radius: 6px; padding: 5px 10px; font-weight: bold;")
+        self.btn_add_batch.clicked.connect(self._add_new_batch)
+        h_batch.addWidget(self.btn_add_batch)
+
+        self.btn_del_batch = QPushButton("✕ Xóa Lô")
+        self.btn_del_batch.setObjectName("btnBatchDel")
+        self.btn_del_batch.setStyleSheet("background: #fef2f2; color: #dc2626; border: 1px solid #fca5a5; border-radius: 6px; padding: 5px 10px; font-weight: bold;")
+        self.btn_del_batch.clicked.connect(self._delete_current_batch)
+        h_batch.addWidget(self.btn_del_batch)
+
+        h_batch.addStretch(1)
+
+        self.lbl_batch_status_info = QLabel("[Lô 1] 0 đơn hàng | Sẵn sàng")
+        self.lbl_batch_status_info.setFont(QFont("Segoe UI", 9, QFont.Bold))
+        self.lbl_batch_status_info.setStyleSheet("color: #2563eb;")
+        h_batch.addWidget(self.lbl_batch_status_info)
+
+        lay.addWidget(card_batch)
 
         # QC Table
         self.tbl_qc = QTableWidget()
@@ -463,6 +630,9 @@ class ModernWMSApp(QMainWindow):
         h_bot.addWidget(self.lbl_stat_ord)
         h_bot.addWidget(self.lbl_stat_sku)
         h_bot.addStretch(1)
+        h_bot.addWidget(self.btn_fill_curr)
+        h_bot.addWidget(self.btn_stop)
+        h_bot.addWidget(self.btn_wms)
         h_bot.addWidget(self.btn_export_qc)
         lay.addLayout(h_bot)
 
@@ -1241,31 +1411,33 @@ class ModernWMSApp(QMainWindow):
             item_wms = QTableWidgetItem(wms_st)
             item_wms.setTextAlignment(Qt.AlignCenter)
 
-            # Màu sắc theo trạng thái
-            bg = QColor("#ffffff")
+            # Màu sắc theo trạng thái (Đậm, sắc nét, độ tương phản cao)
+            bg = QColor("#93c5fd")
             fg = QColor("#0f172a")
             chk_l = chk.lower()
             wms_l = wms_st.lower()
 
             if "lỗi" in chk_l or "lỗi" in wms_l or "sai" in chk_l or "dư" in chk_l:
-                bg = QColor("#fee2e2")
-                fg = QColor("#b91c1c")
+                bg = QColor("#f87171")
+                fg = QColor("#450a0a")
             elif "wms" in wms_l and "ok" in wms_l:
-                bg = QColor("#dbeafe")
-                fg = QColor("#1e40af")
+                bg = QColor("#16a34a")
+                fg = QColor("#ffffff")
             elif "đủ" in chk_l or (isinstance(eq, int) and eq > 0 and rq == eq):
-                bg = QColor("#dcfce7")
-                fg = QColor("#15803d")
+                bg = QColor("#4ade80")
+                fg = QColor("#052e16")
             elif 0 < rq < eq:
-                bg = QColor("#fef9c3")
-                fg = QColor("#854d0e")
+                bg = QColor("#60a5fa")
+                fg = QColor("#0f172a")
             elif "không có data" in chk_l:
-                bg = QColor("#fef3c7")
-                fg = QColor("#b45309")
+                bg = QColor("#facc15")
+                fg = QColor("#422006")
 
+            bold_font = QFont("Segoe UI", 10, QFont.Bold)
             for itm in [item_stt, item_trk, item_sku, item_eq, item_rq, item_chk, item_wms]:
                 itm.setBackground(QBrush(bg))
                 itm.setForeground(QBrush(fg))
+                itm.setFont(bold_font)
 
             btn_del = QPushButton("✕ Xóa")
             btn_del.setMaximumWidth(65)
@@ -1368,51 +1540,319 @@ class ModernWMSApp(QMainWindow):
             except Exception as e:
                 QMessageBox.critical(self, "Lỗi xuất Excel", str(e))
 
-    # ── RUN WMS WORKER ────────────────────────────────────────
+
+    # =========================================================================
+    # MULTI-BATCH MANAGEMENT & PARALLEL WORKER COORDINATION
+    # =========================================================================
+    def get_active_batch(self) -> BatchContext:
+        if 0 <= self.active_batch_idx < len(self.batches):
+            return self.batches[self.active_batch_idx]
+        return self.batches[0]
+
+    def get_batch_by_num(self, batch_num: int) -> Optional[BatchContext]:
+        for b in self.batches:
+            if b.batch_num == batch_num:
+                return b
+        return None
+
+    def _toggle_lock_box(self):
+        curr = self.get_active_batch()
+        is_locked = getattr(curr, "is_box_locked", False)
+        if not is_locked:
+            val = self.ent_box.text().strip()
+            if not val:
+                QMessageBox.warning(self, "Chưa nhập Box", "Vui lòng nhập Mã Box ID trước khi khóa rổ!")
+                return
+            curr.is_box_locked = True
+            curr.box_id = val
+            self.ent_box.setReadOnly(True)
+            self.ent_box.setStyleSheet("background: #f8fafc; color: #0f172a; border: 1.5px solid #10b981; font-weight: bold;")
+            self.btn_lock_box.setText("🔒 Đã khóa")
+            self.btn_lock_box.setStyleSheet("background: #059669; color: #ffffff; border-radius: 6px; padding: 4px 8px; font-weight: bold; font-size: 11px;")
+            self._append_wms_log(f"🔒 [KHÓA RỔ] Đã khóa mã rổ '{val}' cho {curr.name}. Rổ được bảo vệ chống sửa nhầm!")
+            self._set_qc_alert(f"🔒 Đã khóa mã rổ: {val} (Chống nhập/quét nhầm)", "OK")
+        else:
+            curr.is_box_locked = False
+            self.ent_box.setReadOnly(False)
+            self.ent_box.setStyleSheet("")
+            self.btn_lock_box.setText("🔓 Khóa")
+            self.btn_lock_box.setStyleSheet("background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; border-radius: 6px; padding: 4px 8px; font-weight: bold; font-size: 11px;")
+            self._append_wms_log(f"🔓 [MỞ KHÓA RỔ] Đã mở khóa mã rổ {curr.name}.")
+            self._set_qc_alert("🔓 Đã mở khóa mã rổ – Bạn có thể chỉnh sửa", "INFO")
+        self._auto_save_state()
+
+    def _save_active_batch_state(self):
+        curr = self.get_active_batch()
+        curr.box_id = self.ent_box.text().strip()
+        curr.wh_code = self.cmb_wh.currentText().strip()
+        curr.current_tracking = self.current_tracking
+        curr._row_counter = self._row_counter
+
+    def _restore_active_batch_state(self):
+        curr = self.get_active_batch()
+        self.order_rows = curr.order_rows
+        self.scanned_trackings = curr.scanned_trackings
+        self.error_trackings = curr.error_trackings
+        self.current_tracking = curr.current_tracking
+        self._row_counter = curr._row_counter
+        self.ent_box.setText(curr.box_id)
+        is_locked = getattr(curr, "is_box_locked", False)
+        self.ent_box.setReadOnly(is_locked)
+        if hasattr(self, "btn_lock_box"):
+            if is_locked:
+                self.ent_box.setStyleSheet("background: #f8fafc; color: #0f172a; border: 1.5px solid #10b981; font-weight: bold;")
+                self.btn_lock_box.setText("🔒 Đã khóa")
+                self.btn_lock_box.setStyleSheet("background: #059669; color: #ffffff; border-radius: 6px; padding: 4px 8px; font-weight: bold; font-size: 11px;")
+            else:
+                self.ent_box.setStyleSheet("")
+                self.btn_lock_box.setText("🔓 Khóa")
+                self.btn_lock_box.setStyleSheet("background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; border-radius: 6px; padding: 4px 8px; font-weight: bold; font-size: 11px;")
+        if curr.wh_code:
+            self.cmb_wh.setCurrentText(curr.wh_code)
+        self._refresh_qc_table()
+        self._update_qc_controls_state()
+        self._update_batch_tab_ui()
+
+    def _update_qc_controls_state(self):
+        curr = self.get_active_batch()
+        if curr.is_running:
+            self.btn_wms.setEnabled(False)
+            self.btn_wms.setText("⏳ ĐANG CHẠY WMS...")
+            self.btn_stop.setEnabled(True)
+            self.ent_qc_scan.setEnabled(False)
+            self.ent_qc_scan.setPlaceholderText(f"[{curr.name} đang chạy WMS, không nhận quét thêm]")
+        else:
+            self.btn_wms.setEnabled(True)
+            self.btn_wms.setText("▶  RUN WMS (QC→RECEIVE)")
+            self.btn_stop.setEnabled(False)
+            self.ent_qc_scan.setEnabled(True)
+            self.ent_qc_scan.setPlaceholderText("Quét Mã Vận Đơn hộp → Quét mã SKU từng món...")
+
+    def _update_batch_tab_ui(self):
+        if not hasattr(self, "lay_batch_pills"):
+            return
+        # Xóa các nút cũ trong container
+        while self.lay_batch_pills.count():
+            item = self.lay_batch_pills.takeAt(0)
+            widget = item.widget()
+            if widget:
+                widget.deleteLater()
+
+        curr_active = self.get_active_batch()
+
+        for idx, b in enumerate(self.batches):
+            cnt = len(b.scanned_trackings)
+            btn = QPushButton()
+            btn.setCursor(Qt.PointingHandCursor)
+
+            # Đặt nhãn và class trạng thái
+            if b.is_running:
+                btn.setText(f"{b.name} ({cnt}) [Đang chạy {b.progress_pct}%]")
+                btn.setProperty("class", "btnBatchPillRunning")
+                btn.setStyleSheet("background: #059669; color: #ffffff; border-radius: 6px; padding: 5px 12px; font-weight: bold; font-size: 11px;")
+            elif "Chờ kho" in b.status_text:
+                btn.setText(f"{b.name} ({cnt}) [⏳ Chờ kho]")
+                btn.setProperty("class", "btnBatchPillQueued")
+                btn.setStyleSheet("background: #d97706; color: #ffffff; border-radius: 6px; padding: 5px 12px; font-weight: bold; font-size: 11px;")
+            elif idx == self.active_batch_idx:
+                btn.setText(f"{b.name} ({cnt})")
+                btn.setProperty("class", "btnBatchPillActive")
+                btn.setStyleSheet("background: #2563eb; color: #ffffff; border-radius: 6px; padding: 5px 12px; font-weight: bold; font-size: 11px;")
+            else:
+                btn.setText(f"{b.name} ({cnt})")
+                btn.setProperty("class", "btnBatchPill")
+                btn.setStyleSheet("background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; border-radius: 6px; padding: 5px 12px; font-weight: 600; font-size: 11px;")
+
+            # Kết nối click chuyển tab
+            target_idx = idx
+            btn.clicked.connect(lambda checked=False, i=target_idx: self._switch_to_batch(i))
+            self.lay_batch_pills.addWidget(btn)
+
+        # Cập nhật nhãn trạng thái tổng thể
+        total_all_orders = sum(len(b.scanned_trackings) for b in self.batches)
+        self.lbl_batch_status_info.setText(
+            f"[{curr_active.name} - Kho {curr_active.wh_code}] {len(curr_active.scanned_trackings)} đơn  |  Tổng tất cả lô: {total_all_orders} đơn  |  {curr_active.status_text}"
+        )
+
+    def _switch_to_batch(self, target_idx: int):
+        if target_idx == self.active_batch_idx or target_idx < 0 or target_idx >= len(self.batches):
+            return
+        self._save_active_batch_state()
+        self.active_batch_idx = target_idx
+        self._restore_active_batch_state()
+        self._append_wms_log(f"📑 Đã chuyển sang làm việc tại {self.get_active_batch().name} (Kho {self.get_active_batch().wh_code})")
+        self._auto_save_state()
+
+    def _add_new_batch(self):
+        self._save_active_batch_state()
+        existing_nums = [b.batch_num for b in self.batches]
+        new_num = (max(existing_nums) + 1) if existing_nums else 1
+        new_b = BatchContext(new_num)
+        new_b.wh_code = self.cmb_wh.currentText().strip() or "VNDL"
+        self.batches.append(new_b)
+        self.active_batch_idx = len(self.batches) - 1
+        self._restore_active_batch_state()
+        self._append_wms_log(f"➕ Đã tạo thành công {new_b.name} mới.")
+        self._auto_save_state()
+
+    def _delete_current_batch(self):
+        curr = self.get_active_batch()
+        if curr.is_running:
+            QMessageBox.warning(self, "Không thể xóa", f"{curr.name} đang chạy WMS! Vui lòng bấm Dừng trước khi xóa.")
+            return
+
+        if len(self.batches) <= 1:
+            if curr.order_rows:
+                msg = f"Lô {curr.batch_num} đang có {len(curr.scanned_trackings)} đơn. Bạn có muốn xóa sạch dữ liệu trong Lô này không?"
+                if QMessageBox.question(self, "Làm sạch Lô", msg) == QMessageBox.Yes:
+                    curr.order_rows.clear()
+                    curr.scanned_trackings.clear()
+                    curr.error_trackings.clear()
+                    curr.current_tracking = ""
+                    curr._row_counter = 0
+                    self._restore_active_batch_state()
+                    self._auto_save_state()
+            return
+
+        if QMessageBox.question(self, "Xác nhận xóa Lô", f"Bạn có chắc muốn xóa và đóng vĩnh viễn {curr.name} ({len(curr.scanned_trackings)} đơn)?") != QMessageBox.Yes:
+            return
+
+        self.coordinator.cancel_batch(curr.batch_num)
+        del_idx = self.active_batch_idx
+        self.batches.pop(del_idx)
+        self.active_batch_idx = max(0, del_idx - 1)
+        self._restore_active_batch_state()
+        self._append_wms_log(f"🗑️ Đã xóa vĩnh viễn {curr.name}.")
+        self._auto_save_state()
+
+    # ── Multi-batch Signal Slots ──────────────────────────────
+    def _on_coordinator_queue_ready(self, batch_num: int, wh_code: str, box_id: str):
+        batch = self.get_batch_by_num(batch_num)
+        if batch and not batch.is_running:
+            self._append_wms_log(f"🚀 [KHO ĐÃ SẴN SÀNG] Tự động kích hoạt {batch.name} (Kho {wh_code}, Box {box_id})!")
+            batch.is_running = True
+            batch.is_stopped = False
+            batch.status_text = "Đang xử lý..."
+            self._update_batch_tab_ui()
+            self._update_qc_controls_state()
+            threading.Thread(target=self._run_wms_worker_batch, args=(batch,), daemon=True).start()
+
+    def _on_batch_row_updated(self, batch_num: int, row_idx: int, ok: bool, msg: str):
+        curr = self.get_active_batch()
+        if curr.batch_num == batch_num:
+            self._refresh_qc_table()
+        self._update_batch_tab_ui()
+
+    def _on_batch_status_changed(self, batch_num: int, status_text: str):
+        batch = self.get_batch_by_num(batch_num)
+        if batch:
+            batch.status_text = status_text
+        self._update_batch_tab_ui()
+
+    def _on_batch_finished(self, batch_num: int, success_cnt: int, fail_cnt: int):
+        batch = self.get_batch_by_num(batch_num)
+        if batch:
+            batch.is_running = False
+            batch.progress_pct = 100
+            if not batch.is_stopped:
+                batch.status_text = f"Hoàn tất ({success_cnt} OK, {fail_cnt} lỗi)"
+        self._update_qc_controls_state()
+        self._update_batch_tab_ui()
+        self._auto_save_state()
+
+    # =========================================================================
+    # MULTI-THREAD WMS WORKER RUNNER (PARALLEL PER BATCH)
+    # =========================================================================
     def _start_wms_thread(self):
+        curr = self.get_active_batch()
+        if curr.is_running:
+            QMessageBox.information(self, "Đang chạy", f"{curr.name} đang trong tiến trình xử lý WMS!")
+            return
+
         if not self._has_valid_session():
             QMessageBox.warning(self, "Chưa có Session", "Chưa có Session WMS hợp lệ. Vui lòng bấm 'Mở Chrome Đăng Nhập WMS'.")
             return
+
         box_id = self.ent_box.text().strip()
         if not box_id and not self.is_fake_mode:
             QMessageBox.warning(self, "Thiếu Mã Box", "Vui lòng nhập Mã Box ID trước khi chạy!")
             return
 
+        curr.box_id = box_id
+        curr.wh_code = self.cmb_wh.currentText().strip() or "VNDL"
         self._save_config()
-        self.btn_wms.setEnabled(False)
-        self.btn_stop.setEnabled(True)
-        self.is_stopped = False
-        wh = self.cmb_wh.currentText()
-        threading.Thread(target=self._run_wms_worker, args=(box_id, wh), daemon=True).start()
 
-    def _run_wms_worker(self, box_id: str, wh_code: str):
-        log = lambda m: self.signals.log_wms.emit(m)
-        log(f"Bắt đầu chạy WMS: Box={box_id} | Kho={wh_code}")
+        # Kiểm tra điều phối Kho & Box ID qua WarehouseCoordinator
+        can_run, status = self.coordinator.can_start_batch(curr.batch_num, curr.wh_code, curr.box_id)
+        if not can_run:
+            if status == "QUEUED":
+                curr.status_text = f"⏳ Chờ kho {self.coordinator.active_wh}..."
+                self._update_batch_tab_ui()
+                self._append_wms_log(f"⏳ [{curr.name}] Khác kho đang chạy ({self.coordinator.active_wh}) -> Tự động đưa vào hàng đợi thông minh!")
+                QMessageBox.information(
+                    self,
+                    "Đã xếp hàng đợi thông minh",
+                    f"{curr.name} ({curr.wh_code}) đã được xếp vào hàng đợi! Khi Lô đang chạy kho {self.coordinator.active_wh} hoàn tất, hệ thống sẽ tự động chuyển kho sang {curr.wh_code} và kích hoạt {curr.name} ngay lập tức."
+                )
+                return
+            elif "ERROR_BOX_COLLISION" in status:
+                QMessageBox.critical(self, "Trùng Mã Box ID", status)
+                return
+            else:
+                QMessageBox.warning(self, "Không thể bắt đầu", f"Trạng thái: {status}")
+                return
+
+        # Khởi chạy Worker độc lập cho Batch này
+        curr.is_running = True
+        curr.is_stopped = False
+        curr.status_text = "Đang xử lý..."
+        self._update_qc_controls_state()
+        self._update_batch_tab_ui()
+        threading.Thread(target=self._run_wms_worker_batch, args=(curr,), daemon=True).start()
+
+    def _stop_wms(self):
+        curr = self.get_active_batch()
+        if curr.is_running:
+            curr.is_stopped = True
+            curr.status_text = "Đang dừng..."
+            self.coordinator.release_batch(curr.batch_num)
+            self._append_wms_log(f"🛑 Đã gửi tín hiệu dừng {curr.name}!")
+            self._update_batch_tab_ui()
+
+    def _run_wms_worker_batch(self, batch: BatchContext):
+        log = lambda m: self.signals.log_wms.emit(f"[{batch.name}] {m}")
+        log(f"Bắt đầu chạy WMS: Box={batch.box_id} | Kho={batch.wh_code}")
 
         valid_trackings = []
         seen = set()
-        for r in self.order_rows:
+        for r in batch.order_rows:
             t = r["tracking"]
-            if t not in seen and t not in self.error_trackings and "Lỗi" not in r["check"] and "OK" not in r["wms_status"]:
+            if t not in seen and t not in batch.error_trackings and "Lỗi" not in r["check"] and "OK" not in r["wms_status"]:
                 seen.add(t)
                 valid_trackings.append(t)
 
         if not valid_trackings:
             log("Không có đơn mới cần xử lý.")
-            self.signals.wms_finished.emit()
+            batch.is_running = False
+            batch.status_text = "Không có đơn mới"
+            self.coordinator.release_batch(batch.batch_num)
+            self.signals.batch_finished.emit(batch.batch_num, 0, 0)
             return
 
-        client = WMSApiClient(self.session_cookies, self.session_csrf, self.api_patterns, wh_code, is_fake=self.is_fake_mode)
-        success_cnt = fail_cnt = 0
+        client = WMSApiClient(self.session_cookies, self.session_csrf, self.api_patterns, batch.wh_code, is_fake=self.is_fake_mode)
+        batch.success_cnt = 0
+        batch.fail_cnt = 0
+        total = len(valid_trackings)
 
         for idx, trk in enumerate(valid_trackings):
-            if self.is_stopped:
-                log("\nĐã dừng theo yêu cầu!")
+            if batch.is_stopped:
+                log("Đã dừng theo yêu cầu người dùng!")
+                batch.status_text = "Đã dừng"
                 break
 
             items_for_order = [
                 {"sku": r["sku"], "qty": r["receive_qty"] if r["receive_qty"] > 0 else r["return_qty"]}
-                for r in self.order_rows if r["tracking"] == trk and "Lỗi" not in r["check"] and not r["sku"].startswith("---")
+                for r in batch.order_rows if r["tracking"] == trk and "Lỗi" not in r["check"] and not r["sku"].startswith("---")
             ]
             if not items_for_order:
                 continue
@@ -1423,29 +1863,105 @@ class ModernWMSApp(QMainWindow):
                 log(f"  [ĐỔI KHO] Đơn {trk} thuộc kho {order_wh} -> Chuyển phiên WMS sang {order_wh}...")
                 client.switch_warehouse(order_wh)
 
-            ok, msg = client.auto_process_order(trk, items_for_order, box_id, log_func=log, known_asn=known_asn)
+            ok, msg = client.auto_process_order(trk, items_for_order, batch.box_id, log_func=log, known_asn=known_asn)
             if ok:
-                success_cnt += 1
-                for r in self.order_rows:
-                    if r["tracking"] == trk: r["wms_status"] = "WMS Hoàn tất (OK)"
+                batch.success_cnt += 1
+                for r in batch.order_rows:
+                    if r["tracking"] == trk:
+                        r["wms_status"] = "WMS Hoàn tất (OK)"
             else:
-                fail_cnt += 1
-                for r in self.order_rows:
-                    if r["tracking"] == trk: r["wms_status"] = f"Lỗi WMS ({msg[:20]})"
+                batch.fail_cnt += 1
+                for r in batch.order_rows:
+                    if r["tracking"] == trk:
+                        r["wms_status"] = f"Lỗi WMS ({msg[:20]})"
 
-            self.signals.refresh_qc_table.emit()
+            batch.progress_pct = int(((idx + 1) / total) * 100)
+            self.signals.batch_row_updated.emit(batch.batch_num, idx, ok, msg)
+            self.signals.auto_save.emit()
             time.sleep(0.4)
 
         log("=" * 50)
-        log(f"KẾT THÚC! Thành công: {success_cnt}/{len(valid_trackings)} | Thất bại: {fail_cnt}")
-        self.signals.wms_finished.emit()
+        log(f"KẾT THÚC {batch.name}! Thành công: {batch.success_cnt}/{total} | Thất bại: {batch.fail_cnt}")
+        batch.is_running = False
+        if not batch.is_stopped:
+            batch.status_text = f"Hoàn tất ({batch.success_cnt}/{total})"
 
-    def _on_wms_finished(self):
-        self.btn_wms.setEnabled(True)
-        self.btn_stop.setEnabled(False)
+        self.coordinator.release_batch(batch.batch_num)
+        self.signals.batch_finished.emit(batch.batch_num, batch.success_cnt, batch.fail_cnt)
 
-    def _stop_wms(self):
-        self.is_stopped = True
+    # ── Auto-save & Restore State Management ──────────────────
+    def _auto_save_state(self):
+        try:
+            self._save_active_batch_state()
+            batch_states = [b.to_dict() for b in self.batches]
+            self.state_mgr.save_all(
+                arriving_rows=self.arriving_rows,
+                arriving_scanned=self.arriving_scanned,
+                order_rows=self.order_rows,
+                scanned_trackings=self.scanned_trackings,
+                error_trackings=self.error_trackings,
+                tracking_to_asn=self.tracking_to_asn,
+                tracking_to_task_id=self.tracking_to_task_id,
+                tracking_to_wh=self.tracking_to_wh,
+                expected_data=self.expected_data,
+                upc_map=self.upc_map,
+                alias_to_tracking=self.alias_to_tracking,
+                current_tracking=self.current_tracking,
+                batch_states=batch_states,
+                active_batch=self.active_batch_idx,
+                box_id=self.ent_box.text().strip(),
+                wh_code=self.cmb_wh.currentText().strip()
+            )
+        except Exception as e:
+            print(f"[ModernWMSApp] Lỗi auto save state: {e}")
+
+    def _load_cached_session_state(self):
+        try:
+            cached = self.state_mgr.load_all()
+            if not cached:
+                self._update_batch_tab_ui()
+                return
+
+            # Phục hồi Arriving
+            if cached.get("arriving_rows"):
+                self.arriving_rows = cached["arriving_rows"]
+                self.arriving_scanned = cached.get("arriving_scanned", set())
+                self._refresh_arriving_table()
+
+            # Phục hồi Metadata
+            if cached.get("tracking_to_asn"): self.tracking_to_asn = cached["tracking_to_asn"]
+            if cached.get("tracking_to_task_id"): self.tracking_to_task_id = cached["tracking_to_task_id"]
+            if cached.get("tracking_to_wh"): self.tracking_to_wh = cached["tracking_to_wh"]
+            if cached.get("expected_data"): self.expected_data = cached["expected_data"]
+            if cached.get("upc_map"): self.upc_map = cached["upc_map"]
+            if cached.get("alias_to_tracking"): self.alias_to_tracking = cached["alias_to_tracking"]
+
+            # Phục hồi danh sách các Lô (Multi-Batch)
+            cached_batches = cached.get("batch_states", [])
+            if cached_batches:
+                self.batches = [BatchContext.from_dict(b) for b in cached_batches]
+                self.active_batch_idx = min(cached.get("active_batch", 0), len(self.batches) - 1)
+                self._restore_active_batch_state()
+            else:
+                if cached.get("order_rows"):
+                    self.batches[0].order_rows = cached["order_rows"]
+                    self.batches[0].scanned_trackings = cached.get("scanned_trackings", set())
+                    self.batches[0].error_trackings = cached.get("error_trackings", set())
+                    self.batches[0].current_tracking = cached.get("current_tracking", "")
+                    self._restore_active_batch_state()
+                else:
+                    self._update_batch_tab_ui()
+
+            if cached.get("wh_code"):
+                self.cmb_wh.setCurrentText(cached["wh_code"])
+            if cached.get("box_id"):
+                self.ent_box.setText(cached["box_id"])
+
+            self._append_wms_log("🛡️ [Zero-Data-Loss] Đã tự động khôi phục toàn bộ các Lô và dữ liệu phiên làm việc trước đó!")
+        except Exception as e:
+            print(f"[ModernWMSApp] Lỗi tải cache state: {e}")
+            self._update_batch_tab_ui()
+
 
     # ── WEB SYNC / CHROME CAPTURE ─────────────────────────────
     def _start_capture(self):

@@ -364,9 +364,80 @@
                 padding: 6px 10px;
                 border-bottom: 1px solid #f1f5f9;
                 color: #0f172a;
+                background-color: transparent !important;
             }
-            #autofd-hud-panel tr:hover td {
-                background: #f8fafc;
+            #autofd-hud-panel tbody tr {
+                transition: filter 0.12s ease;
+            }
+            #autofd-hud-panel tbody tr:hover {
+                filter: brightness(0.92) contrast(1.05) !important;
+            }
+            /* Khắc phục triệt để lỗi khi hover bị biến thành màu trắng */
+            #autofd-hud-panel table tbody tr.afd-row-wms_ok,
+            #autofd-hud-panel table tbody tr.afd-row-wms_ok td,
+            #autofd-hud-panel table tbody tr.afd-row-wms_ok:hover,
+            #autofd-hud-panel table tbody tr.afd-row-wms_ok:hover td {
+                background-color: #16a34a !important;
+                color: #ffffff !important;
+            }
+            #autofd-hud-panel table tbody tr.afd-row-complete,
+            #autofd-hud-panel table tbody tr.afd-row-complete td,
+            #autofd-hud-panel table tbody tr.afd-row-complete:hover,
+            #autofd-hud-panel table tbody tr.afd-row-complete:hover td {
+                background-color: #4ade80 !important;
+                color: #052e16 !important;
+            }
+            #autofd-hud-panel table tbody tr.afd-row-partial,
+            #autofd-hud-panel table tbody tr.afd-row-partial td,
+            #autofd-hud-panel table tbody tr.afd-row-partial:hover,
+            #autofd-hud-panel table tbody tr.afd-row-partial:hover td {
+                background-color: #60a5fa !important;
+                color: #0f172a !important;
+            }
+            #autofd-hud-panel table tbody tr.afd-row-pending,
+            #autofd-hud-panel table tbody tr.afd-row-pending td,
+            #autofd-hud-panel table tbody tr.afd-row-pending:hover,
+            #autofd-hud-panel table tbody tr.afd-row-pending:hover td {
+                background-color: #93c5fd !important;
+                color: #0f172a !important;
+            }
+            #autofd-hud-panel table tbody tr.afd-row-nodata,
+            #autofd-hud-panel table tbody tr.afd-row-nodata td,
+            #autofd-hud-panel table tbody tr.afd-row-nodata:hover,
+            #autofd-hud-panel table tbody tr.afd-row-nodata:hover td {
+                background-color: #facc15 !important;
+                color: #422006 !important;
+            }
+            #autofd-hud-panel table tbody tr.afd-row-error,
+            #autofd-hud-panel table tbody tr.afd-row-error td,
+            #autofd-hud-panel table tbody tr.afd-row-error:hover,
+            #autofd-hud-panel table tbody tr.afd-row-error:hover td {
+                background-color: #f87171 !important;
+                color: #450a0a !important;
+            }
+            #autofd-hud-panel table tbody tr.afd-hist-done,
+            #autofd-hud-panel table tbody tr.afd-hist-done td,
+            #autofd-hud-panel table tbody tr.afd-hist-done:hover,
+            #autofd-hud-panel table tbody tr.afd-hist-done:hover td {
+                background-color: #4ade80 !important;
+                color: #052e16 !important;
+            }
+            #autofd-hud-panel table tbody tr.afd-hist-pending,
+            #autofd-hud-panel table tbody tr.afd-hist-pending td,
+            #autofd-hud-panel table tbody tr.afd-hist-pending:hover,
+            #autofd-hud-panel table tbody tr.afd-hist-pending:hover td {
+                background-color: #fbbf24 !important;
+                color: #451a03 !important;
+            }
+            /* Viền làm nổi bật đơn vừa quét / đang thao tác (Auto Scroll Highlight) */
+            #autofd-hud-panel table tbody tr.afd-row-active td {
+                box-shadow: inset 0 2px 0 #2563eb, inset 0 -2px 0 #2563eb !important;
+            }
+            #autofd-hud-panel table tbody tr.afd-row-active td:first-child {
+                box-shadow: inset 0 2px 0 #2563eb, inset 0 -2px 0 #2563eb, inset 3px 0 0 #2563eb !important;
+            }
+            #autofd-hud-panel table tbody tr.afd-row-active td:last-child {
+                box-shadow: inset 0 2px 0 #2563eb, inset 0 -2px 0 #2563eb, inset -3px 0 0 #2563eb !important;
             }
             #autofd-hud-panel .btn-del-row {
                 background: transparent;
@@ -437,6 +508,104 @@
                 border: 1px dashed #cbd5e1;
                 cursor: pointer;
             }
+
+            /* Modals & Scanned History Dialog (1:1 Desktop CTkToplevel) */
+            #autofd-hud-panel .afd-modal-overlay {
+                position: absolute;
+                inset: 0;
+                z-index: 99990;
+                background: rgba(15, 23, 42, 0.65);
+                backdrop-filter: blur(3px);
+                display: none;
+                align-items: center;
+                justify-content: center;
+                padding: 16px;
+            }
+            #autofd-hud-panel .afd-modal-dialog {
+                background: #f8fafc;
+                color: #0f172a;
+                border: 1px solid #cbd5e1;
+                border-radius: 12px;
+                box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.35);
+                display: flex;
+                flex-direction: column;
+                overflow: hidden;
+                max-height: 94vh;
+                width: 640px;
+                max-width: 96%;
+            }
+            #autofd-hud-panel .afd-modal-header {
+                background: #ffffff;
+                padding: 10px 16px;
+                border-bottom: 1px solid #e2e8f0;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                font-weight: 700;
+                font-size: 13px;
+                color: #0f172a;
+            }
+            #autofd-hud-panel .afd-modal-body {
+                padding: 14px 16px;
+                overflow-y: auto;
+                flex: 1;
+            }
+            #autofd-hud-panel .afd-modal-footer {
+                padding: 10px 16px;
+                background: #ffffff;
+                border-top: 1px solid #e2e8f0;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+            }
+            #autofd-hud-panel .afd-btn-icon {
+                background: transparent;
+                border: 1px solid transparent;
+                color: #64748b;
+                font-size: 18px;
+                line-height: 1;
+                width: 28px;
+                height: 28px;
+                border-radius: 6px;
+                cursor: pointer;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+            }
+            #autofd-hud-panel .afd-btn-icon:hover {
+                background: #fee2e2;
+                color: #ef4444;
+            }
+            #autofd-hud-panel .afd-hist-tab-btn {
+                padding: 6px 16px;
+                border-radius: 6px;
+                border: none;
+                background: transparent;
+                color: #ffffff;
+                font-size: 11.5px;
+                font-weight: 700;
+                cursor: pointer;
+                transition: all 0.15s ease;
+            }
+            #autofd-hud-panel .afd-hist-tab-btn.active {
+                background: #3b82f6;
+                color: #ffffff;
+                box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+            }
+            #autofd-hud-panel table.afd-bold-table th {
+                background: #cbd5e1 !important;
+                color: #0f172a !important;
+                font-weight: 700 !important;
+                padding: 8px 10px !important;
+                border-bottom: 1px solid #94a3b8 !important;
+            }
+            #autofd-hud-panel table.afd-bold-table td {
+                padding: 7px 10px !important;
+                font-weight: 700 !important;
+                border-bottom: 1px solid rgba(15, 23, 42, 0.08) !important;
+                background-color: transparent !important;
+            }
         </style>
 
         <!-- 4 Draggable Border Strips -->
@@ -455,11 +624,13 @@
                 <span class="afd-badge afd-badge-idle" id="afd-status-badge" style="background:#f1f5f9; color:#475569; font-size:10px; padding:2px 8px; border-radius:9999px; border:1px solid #cbd5e1; font-weight:700;">Sẵn sàng</span>
             </div>
             <div class="afd-header-actions">
+                <a href="/" id="afd-btn-home" style="display:inline-flex; align-items:center; gap:4px; text-decoration:none; padding:2px 8px; border-radius:6px; font-size:11px; font-weight:700; color:#2563eb; background:#eff6ff; border:1px solid #bfdbfe; margin-right:4px;" title="Quay lại Trang Chủ (Landing Page)">🏠 Trang Chủ</a>
                 <div id="afd-auth-badge" style="display:none; align-items:center; gap:5px; font-size:11px; padding:2px 8px; border-radius:9999px; background:#f1f5f9; border:1px solid #cbd5e1; color:#0f172a; margin-right:4px;">
                     <span style="color:#2563eb;">👤</span>
                     <span id="afd-auth-user-email" style="font-weight:600; max-width:130px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">User</span>
                     <button id="afd-auth-btn-logout" onclick="if(window.__afdLogout)window.__afdLogout();" title="Đăng xuất tài khoản Central Hub" style="background:none; border:none; color:#ef4444; cursor:pointer; font-size:10.5px; width:auto; height:auto; padding:0 3px; font-weight:700;">Thoát</button>
                 </div>
+                <button id="afd-btn-open-bm" onclick="if(window.__afdOpenBookmarkletModal)window.__afdOpenBookmarkletModal();" title="Lấy nút kéo Bookmarklet nhúng trình duyệt" style="width:auto; padding:0 8px; font-size:11px; font-weight:700; color:#ea580c; background:#fff7ed; border:1px solid #fed7aa; margin-right:4px;">🔖 Bookmarklet</button>
                 <button id="afd-btn-reset-pos" title="Đặt lại vị trí góc phải trên (Alt+R)">📍</button>
                 <button id="afd-btn-theme" title="Đổi giao diện Sáng / Tối">🌙</button>
                 <button id="afd-btn-min" title="Thu nhỏ / Hiện lại">−</button>
@@ -521,10 +692,10 @@
                 </span>
 
                 <!-- Action buttons -->
-                <button class="afd-btn" id="afd-qc-btn-get-api" style="background:#4f46e5; border-color:#4338ca; color:#ffffff;" title="Kết nối trực tiếp và học mẫu WMS">
+                <button class="afd-btn" id="afd-top-btn-connect-learner" style="background:#4f46e5; border-color:#4338ca; color:#ffffff; font-weight:700;" title="Kết nối trực tiếp và học mẫu WMS">
                     ⚡  KẾT NỐI & HỌC API
                 </button>
-                <button class="afd-btn" style="background:#059669; border-color:#047857; color:#ffffff;" title="Đã hoàn tất session">
+                <button class="afd-btn" id="afd-top-btn-finish-learner" style="background:#059669; border-color:#047857; color:#ffffff; font-weight:700;" title="Đã hoàn tất session">
                     ✓  HOÀN TẤT
                 </button>
 
@@ -534,27 +705,8 @@
                 </span>
             </div>
 
-            <!-- API Patterns Row -->
-            <div class="afd-patterns-bar">
-                <span style="font-weight:700; color:#1e293b;">API Patterns:</span>
-                <span class="afd-pat-tag">[✓] arriving</span>
-                <span class="afd-pat-tag">[✓] qc_scan</span>
-                <span class="afd-pat-tag">[✓] qc_complete</span>
-                <span class="afd-pat-tag">[✓] judging_submit</span>
-                <span class="afd-pat-tag">[✓] judging_confirm</span>
-                <span class="afd-pat-tag">[✓] receive</span>
-            </div>
         </div>
 
-        <!-- Segmented Tab Navigation -->
-        <div class="afd-tabs">
-            <button class="afd-tab-btn" id="afd-tabbtn-arr" onclick="window.__afdSwitchTab('arr')">
-                <span>🚚</span> <span>1. Arriving Auto</span>
-            </button>
-            <button class="afd-tab-btn active" id="afd-tabbtn-qc" onclick="window.__afdSwitchTab('qc')">
-                <span>📋</span> <span>2. QC → JUDGE → RECEIVE</span>
-            </button>
-        </div>
 
         <!-- Global Notification Bar -->
         <div id="afd-hud-notif-bar">
@@ -570,48 +722,35 @@
             
             <!-- ══════════════ TAB 1: ARRIVING AUTO ══════════════ -->
             <div class="afd-panel-tab" id="afd-panel-arr">
-                <!-- Bar 1: WHS & ORDER STATUS & RETURN 3PL & ARRIVE MODE & Sound -->
-                <div class="afd-card" style="padding:10px 12px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-                    <div style="flex: 0.9; display:flex; flex-direction:column; gap:3px;">
-                        <span style="font-size:10px;color:#64748b;font-weight:700;">WHS</span>
-                        <select id="afd-arr-whs" class="afd-input" style="font-weight:700;color:#2563eb;height:32px;">
-                            <option value="VNDL">Kho VNDL</option>
-                            <option value="VNDB">Kho VNDB</option>
-                        </select>
-                    </div>
-                    <div style="flex: 1; display:flex; flex-direction:column; gap:3px;">
-                        <span style="font-size:10px;color:#64748b;font-weight:700;">ORDER STATUS</span>
-                        <select id="afd-arr-quality" class="afd-input" style="height:32px;">
-                            <option value="Good">Good (Bình thường)</option>
-                            <option value="Damage">Damage (Hư hỏng)</option>
-                        </select>
-                    </div>
-                    <div style="flex: 1.1; display:flex; flex-direction:column; gap:3px;">
-                        <span style="font-size:10px;color:#64748b;font-weight:700;">RETURN 3PL</span>
-                        <select id="afd-arr-filter-carrier" class="afd-input" style="font-weight:700;color:#059669;height:32px;">
-                            <option value="ALL">🌐 Tất cả 3PL</option>
-                            <option value="SPX">🚚 SPX (Shopee Xpress)</option>
-                            <option value="GHN">🚛 GHN (Giao Hàng Nhanh)</option>
-                            <option value="WH">🏢 WH (Khác/Kho)</option>
-                        </select>
-                    </div>
-                    <div style="flex: 1.1; display:flex; flex-direction:column; gap:3px;">
-                        <span style="font-size:10px;color:#64748b;font-weight:700;">ARRIVE MODE</span>
-                        <select id="afd-arr-mode" class="afd-input" style="font-weight:600;color:#0284c7;height:32px;">
-                            <option value="auto">⚡ Arrive tức thì</option>
-                            <option value="batch">📦 Gom đợt (Run)</option>
-                        </select>
-                    </div>
-                    <div style="display:flex; flex-direction:column; gap:3px; justify-content:flex-end;">
-                        <span style="font-size:10px;color:#64748b;font-weight:700;">ÂM THANH</span>
-                        <button class="afd-btn" id="afd-arr-btn-sound" style="height:32px;font-weight:700;background:#ecfdf5;border-color:#a7f3d0;color:#065f46;">🔊 Bật (Ting)</button>
-                    </div>
-                </div>
 
                 <!-- Bar 2: Scan Input -->
                 <div style="display:flex; gap:8px;">
                     <input type="text" id="afd-arr-input" class="afd-input" placeholder="🔍 Bắn barcode mã vận đơn / tracking (Enter)..." autocomplete="off" autofocus style="height:36px; font-weight:700; font-size:13px; border:1.5px solid #3b82f6;">
                     <button class="afd-btn afd-btn-primary" id="afd-arr-btn-scan" style="height:36px; padding:0 18px;">Quét đơn</button>
+                </div>
+
+                <!-- 4 Thẻ Thống Kê Arriving (Tổng Scan, SPX, GHN, WH) -->
+                <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin:2px 0;">
+                    <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:6px; padding:6px 10px; text-align:center;">
+                        <div style="font-size:16px; font-weight:800; color:#2563eb;" id="afd-arr-stat-total">0</div>
+                        <div style="font-size:10px; font-weight:700; color:#64748b;">TỔNG SCAN</div>
+                        <div style="font-size:9.5px; color:#94a3b8;" id="afd-arr-stat-total-sub">(0 good / 0 damage)</div>
+                    </div>
+                    <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:6px; padding:6px 10px; text-align:center;">
+                        <div style="font-size:16px; font-weight:800; color:#059669;" id="afd-arr-stat-spx">0</div>
+                        <div style="font-size:10px; font-weight:700; color:#059669;">SPX</div>
+                        <div style="font-size:9.5px; color:#94a3b8;" id="afd-arr-stat-spx-sub">(0 good / 0 damage)</div>
+                    </div>
+                    <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:6px; padding:6px 10px; text-align:center;">
+                        <div style="font-size:16px; font-weight:800; color:#0284c7;" id="afd-arr-stat-ghn">0</div>
+                        <div style="font-size:10px; font-weight:700; color:#0284c7;">GHN</div>
+                        <div style="font-size:9.5px; color:#94a3b8;" id="afd-arr-stat-ghn-sub">(0 good / 0 damage)</div>
+                    </div>
+                    <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:6px; padding:6px 10px; text-align:center;">
+                        <div style="font-size:16px; font-weight:800; color:#d97706;" id="afd-arr-stat-wh">0</div>
+                        <div style="font-size:10px; font-weight:700; color:#d97706;">WH (KHÁC)</div>
+                        <div style="font-size:9.5px; color:#94a3b8;" id="afd-arr-stat-wh-sub">(0 good / 0 damage)</div>
+                    </div>
                 </div>
 
                 <!-- Table 1: Arriving Grid -->
@@ -647,85 +786,86 @@
 
             <!-- ══════════════ TAB 2: QC → JUDGE → RECEIVE (DESKTOP 1:1 MATCH) ══════════════ -->
             <div class="afd-panel-tab active" id="afd-panel-qc">
-                <!-- Top Control Section: Left Card (Config & Actions) + Middle Card (Image Preview) + Right Card (SKU Block) -->
-                <div style="display:flex; gap:10px; align-items:stretch; margin-bottom:2px;">
+                <!-- Top Control Section: Left Card (Config & Actions) + Middle Card (Enlarged 290px Image Preview) + Right Card (SKU Block) -->
+                <div style="display:flex; gap:8px; align-items:stretch; margin-bottom:2px;">
                     
-                    <!-- LEFT CARD: Config & Actions -->
-                    <div class="afd-card" style="flex:1; min-width:0; padding:10px 14px; display:flex; flex-direction:column; gap:8px;">
+                    <!-- LEFT CARD: Config & Actions (Dồn sang trái gọn gàng giống Desktop tab_qc.py) -->
+                    <div class="afd-card" style="flex:1; min-width:0; padding:10px 12px; display:flex; flex-direction:column; gap:7px;">
                         
-                        <!-- Row 0: Box ID & Bắn mã QC -->
-                        <div style="display:flex; gap:12px; align-items:center;">
-                            <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+                        <!-- Row 0: Box ID & Nút Khóa rổ & Bắn mã QC -->
+                        <div style="display:flex; gap:10px; align-items:center;">
+                            <div style="display:flex; align-items:center; gap:5px; flex-shrink:0;">
                                 <span style="font-size:11px; color:#1e293b; font-weight:700; white-space:nowrap;">Mã Box ID:</span>
-                                <input type="text" id="afd-qc-box-id" class="afd-input" value="rib00123" placeholder="rib00123" style="width:115px; height:34px; font-weight:700;">
+                                <input type="text" id="afd-qc-box-id" class="afd-input" value="rib00123" placeholder="rib00123" style="width:105px; height:35px; font-weight:700;">
+                                <button class="afd-btn" id="afd-qc-btn-lock-box" style="height:35px; padding:0 10px; font-size:10.5px; font-weight:700; background:#f1f5f9; border-color:#cbd5e1; color:#334155; cursor:pointer;" title="Khóa/Mở khóa mã Box để chống sửa nhầm">🔓 Khóa</button>
                             </div>
                             <div style="display:flex; align-items:center; gap:6px; flex:1; min-width:0;">
                                 <span style="font-size:11px; color:#1e293b; font-weight:700; white-space:nowrap;">⌕  BẮN MÃ QC TẠI ĐÂY:</span>
-                                <input type="text" id="afd-qc-scan-input" class="afd-input" placeholder="Bắn mã vận đơn (Tracking) hoặc mã SKU..." autocomplete="off" style="height:34px; flex:1; font-weight:700; font-size:13px; border:1.5px solid #3b82f6;">
-                                <button class="afd-btn afd-btn-primary" id="afd-qc-btn-manual-scan" style="height:34px; padding:0 14px; font-weight:700;">Scan</button>
+                                <input type="text" id="afd-qc-scan-input" class="afd-input" placeholder="Bắn mã vận đơn (Tracking) hoặc mã SKU..." autocomplete="off" style="height:35px; flex:1; font-weight:700; font-size:14px; border:1.5px solid #3b82f6;">
+                                <button class="afd-btn afd-btn-primary" id="afd-qc-btn-manual-scan" style="height:35px; padding:0 14px; font-weight:700;">Scan</button>
                             </div>
                         </div>
 
-                        <!-- Row 1: Action Buttons & Auto Qty Switch -->
-                        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; justify-content:space-between;">
-                            <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-                                <button class="afd-btn" style="height:32px; background:#8b5cf6; border-color:#7c3aed; color:#ffffff; font-weight:700; font-size:11px; padding:0 10px;" title="Đồng bộ web trực tiếp">
-                                    ●  Đang Sync Web (Live)
-                                </button>
-                                <label class="afd-btn" id="afd-qc-btn-upload-file" style="height:32px; background:#0284c7; border-color:#0369a1; color:#ffffff; font-weight:700; font-size:11px; padding:0 12px; cursor:pointer; margin:0;" title="Tải file In-Transit tùy chọn">
-                                    ↑  TẢI FILE IN-TRANSIT (TÙY CHỌN)
-                                    <input type="file" id="afd-qc-file-input" accept=".xlsx,.xls,.csv" style="display:none;">
-                                </label>
-                                <button class="afd-btn" id="afd-qc-btn-clear" style="height:32px; background:#ef4444; border-color:#dc2626; color:#ffffff; font-weight:700; font-size:11px; padding:0 12px;" title="Xóa toàn bộ data đang nạp">
-                                    ✕  XÓA DATA
-                                </button>
-                                <span style="font-size:10.5px; color:#059669; font-weight:600; margin-left:4px;">Chế độ: Quét Vận Đơn → Quét kiểm từng SKU</span>
-                            </div>
-                            <label style="display:inline-flex; align-items:center; gap:6px; font-size:11px; font-weight:700; color:#475569; cursor:pointer; user-select:none; white-space:nowrap; margin-left:auto;">
-                                <input type="checkbox" id="afd-qc-auto-qty" style="margin:0; cursor:pointer; accent-color:#10b981;">
-                                <span>⚡ Tự động nhận đủ SL khi quét hộp (Bỏ qua quét SKU)</span>
+                        <!-- Row 1: Buttons Tải File / Xóa data / ĐƠN ĐÃ QUÉT & Switch Auto QC (Căn trái gọn gàng 100% giống Desktop) -->
+                        <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
+                            <button class="afd-btn" id="afd-qc-btn-sync-live" style="height:34px; background:#059669; border-color:#047857; color:#ffffff; font-weight:700; font-size:10.5px; padding:0 11px; cursor:pointer;" title="Đồng bộ web trực tiếp">
+                                🟢  Đang Sync Web (Live)
+                            </button>
+                            <label class="afd-btn" id="afd-qc-btn-upload-file" style="height:34px; background:#0284c7; border-color:#0369a1; color:#ffffff; font-weight:700; font-size:10.5px; padding:0 11px; cursor:pointer; margin:0;" title="Tải file In-Transit tùy chọn">
+                                ↑  TẢI FILE IN-TRANSIT
+                                <input type="file" id="afd-qc-file-input" accept=".xlsx,.xls,.csv" style="display:none;">
+                            </label>
+                            <button class="afd-btn" id="afd-qc-btn-get-api" style="height:34px; background:#4f46e5; border-color:#4338ca; color:#ffffff; font-weight:700; font-size:10.5px; padding:0 10px;" title="Xuất & Nạp In-Transit từ WMS Report Center">
+                                ⚡  XUẤT IN-TRANSIT WMS
+                            </button>
+                            <button class="afd-btn" id="afd-qc-btn-clear" style="height:34px; background:#ef4444; border-color:#dc2626; color:#ffffff; font-weight:700; font-size:10.5px; padding:0 11px;" title="Xóa toàn bộ data đang nạp">
+                                ✕  XÓA DATA
+                            </button>
+                            <button class="afd-btn" id="afd-qc-btn-history" style="height:34px; background:#0f766e; border-color:#115e59; color:#ffffff; font-weight:700; font-size:10.5px; padding:0 12px;" title="Mở danh sách Đơn Đã Quét (Đơn Đã Chạy & Đơn Chưa Chạy - Bảo toàn dữ liệu)">
+                                📋  ĐƠN ĐÃ QUÉT
+                            </button>
+                            <button class="afd-btn" id="afd-qc-btn-open-log" style="height:34px; background:#1e293b; border-color:#0f172a; color:#38bdf8; font-weight:700; font-size:10.5px; padding:0 12px; cursor:pointer;" title="Mở cửa sổ Nhật ký WMS & API">
+                                📜  NHẬT KÝ WMS
+                            </button>
+                            <label style="display:inline-flex; align-items:center; gap:6px; font-size:10.5px; font-weight:700; color:#334155; cursor:pointer; user-select:none; white-space:nowrap; margin-left:4px;">
+                                <input type="checkbox" id="afd-qc-auto-qty" style="margin:0; cursor:pointer; accent-color:#10b981; width:15px; height:15px;">
+                                <span>⚡ Tự động nhận đủ SL (Bỏ qua quét SKU)</span>
                             </label>
                         </div>
 
-                        <!-- Row 2: Run Controls -->
-                        <div style="display:flex; gap:8px; align-items:center; justify-content:flex-end;">
-                            <button class="afd-btn" id="afd-qc-btn-fill-order" style="height:34px; background:#10b981; border-color:#059669; color:#ffffff; font-weight:700; font-size:11px; padding:0 14px;" title="Nhận đủ số lượng cho đơn đang chọn">
-                                ✓  NHẬN ĐỦ ĐƠN NÀY
-                            </button>
-                            <button class="afd-btn" id="afd-qc-btn-stop" style="height:34px; background:#94a3b8; border-color:#64748b; color:#ffffff; font-weight:700; font-size:11px; padding:0 14px;" disabled title="Dừng xử lý">
-                                ■  DỪNG
-                            </button>
-                            <button class="afd-btn" id="afd-qc-btn-start" style="height:34px; background:#2563eb; border-color:#1d4ed8; color:#ffffff; font-weight:700; font-size:11.5px; padding:0 18px;" title="Chạy tự động QC -> Judge -> Receive">
-                                ▶  RUN WMS (QC→RECEIVE)
-                            </button>
-                        </div>
-
-                        <!-- Row 3: Nhật Ký WMS Console -->
-                        <div style="display:flex; flex-direction:column; gap:3px;">
-                            <span style="font-size:10px; font-weight:700; color:#64748b; text-transform:uppercase;">NHẬT KÝ WMS</span>
-                            <div class="afd-log-box" id="afd-log-console" style="height:65px;">
-                                <div class="afd-log-line ok">[SYS] Khởi tạo Auto Fail Delivery Assistant (Desktop 2026 Edition) thành công.</div>
-                                <div class="afd-log-line">[WMS] Kho: ${getWarehouseCode()} | CSRF: ${getCsrfToken() ? 'Đã xác thực' : 'Chưa có session'}</div>
+                        <!-- Row 2: Thanh Trạng Thái & Nút Mở Nhật Ký WMS (Tiết kiệm không gian màn hình theo yêu cầu) -->
+                        <div style="display:flex; justify-content:space-between; align-items:center; background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:6px 10px; margin-top:auto;">
+                            <div style="display:flex; align-items:center; gap:8px; flex:1; min-width:0;">
+                                <button class="afd-btn" id="afd-qc-btn-open-log-bar" style="height:28px; background:#0f172a; border-color:#1e293b; color:#38bdf8; font-weight:700; font-size:11px; padding:0 12px; cursor:pointer; flex-shrink:0; display:inline-flex; align-items:center; gap:6px;" title="Mở toàn bộ cửa sổ Nhật ký WMS & API">
+                                    <span>📜</span>
+                                    <span>NHẬT KÝ WMS</span>
+                                </button>
+                                <span id="afd-log-ticker-preview" style="font-size:11px; color:#475569; font-family:'JetBrains Mono', Consolas, monospace; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; cursor:pointer;" title="Click để mở xem toàn bộ nhật ký">[SYS] Shopee WMS Smart RPA – v4 sẵn sàng.</span>
+                            </div>
+                            <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
+                                <span id="afd-qc-mode-lbl" style="font-size:10.5px; color:#059669; font-weight:700;">Chế độ: Quét Vận Đơn → Quét kiểm từng SKU</span>
                             </div>
                         </div>
                     </div>
 
-                    <!-- MIDDLE CARD: ẢNH SẢN PHẨM -->
-                    <div class="afd-card" style="width:160px; flex-shrink:0; padding:10px; display:flex; flex-direction:column; align-items:center; justify-content:space-between; box-sizing:border-box;">
-                        <span style="font-size:11px; font-weight:700; color:#1e293b; align-self:flex-start;">🖼 ẢNH SẢN PHẨM</span>
-                        <div id="afd-qc-img-card" style="width:130px; height:120px; border-radius:6px; border:1px solid #e2e8f0; background:#f8fafc; overflow:hidden; display:flex; align-items:center; justify-content:center; margin:4px 0;">
-                            <img id="afd-qc-sku-img" src="" style="width:100%; height:100%; object-fit:cover; display:none;" alt="SKU">
-                            <span id="afd-qc-img-placeholder" style="font-size:10px; color:#94a3b8; text-align:center; padding:6px;">Chưa có ảnh<br>(Quét đơn để tải)</span>
+                    <!-- MIDDLE CARD: ẢNH SẢN PHẨM (Mở rộng TO & RÕ RÀNG 285px + Click phóng to 600x600 giống Desktop) -->
+                    <div class="afd-card" style="width:285px; flex-shrink:0; padding:8px 10px; display:flex; flex-direction:column; justify-content:space-between; box-sizing:border-box; border-color:#cbd5e1;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; width:100%; margin-bottom:4px;">
+                            <span style="font-size:11px; font-weight:700; color:#1e293b;">🖼 ẢNH SẢN PHẨM</span>
+                            <span style="font-size:9.5px; color:#64748b;">(Click để phóng to)</span>
                         </div>
-                        <span style="font-size:9.5px; color:#64748b;">Xem trực tiếp SKU</span>
+                        <div id="afd-qc-img-card" onclick="if(window.__afdOpenLargeSkuImg)window.__afdOpenLargeSkuImg();" title="Click để phóng to ảnh sản phẩm (600x600)" style="width:100%; height:172px; border-radius:8px; border:1px solid #e2e8f0; background:#f8fafc; overflow:hidden; display:flex; align-items:center; justify-content:center; cursor:zoom-in;">
+                            <img id="afd-qc-sku-img" src="" style="max-width:100%; max-height:100%; object-fit:contain; display:none;" alt="SKU">
+                            <span id="afd-qc-img-placeholder" style="font-size:10.5px; color:#94a3b8; text-align:center; padding:10px; line-height:1.45;">Chưa có ảnh sản phẩm<br>(Quét đơn để hiển thị ảnh lớn)</span>
+                        </div>
                     </div>
 
                     <!-- RIGHT CARD: SKU BLOCK (CHẶN) -->
                     <div class="afd-card" style="width:210px; flex-shrink:0; padding:10px 12px; display:flex; flex-direction:column; gap:4px; box-sizing:border-box;">
                         <span style="font-size:11px; font-weight:700; color:#1e293b;">⊘ SKU BLOCK (CHẶN)</span>
                         <span style="font-size:9.5px; color:#64748b;">Mỗi dòng 1 SKU</span>
-                        <textarea id="afd-blocklist-textarea" class="afd-textarea" placeholder="Nhập mã SKU cần chặn..." style="height:110px; background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; font-family:Consolas, monospace; font-size:10.5px; color:#0f172a; padding:6px; resize:none; flex:1; outline:none;"></textarea>
-                        <button class="afd-btn" id="afd-btn-save-blocklist" style="height:30px; background:#f1f5f9; border-color:#cbd5e1; color:#1e293b; font-weight:700; font-size:10.5px; width:100%; justify-content:center;">
+                        <textarea id="afd-blocklist-textarea" class="afd-textarea" placeholder="Nhập mã SKU cần chặn..." style="height:120px; background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; font-family:Consolas, monospace; font-size:10.5px; color:#0f172a; padding:6px; resize:none; flex:1; outline:none;"></textarea>
+                        <button class="afd-btn" id="afd-btn-save-blocklist" style="height:32px; background:#f1f5f9; border-color:#cbd5e1; color:#1e293b; font-weight:700; font-size:10.5px; width:100%; justify-content:center;">
                             💾  Lưu (Ctrl+S)
                         </button>
                     </div>
@@ -733,21 +873,24 @@
 
                 <!-- Alert Bar -->
                 <div id="afd-qc-alert-bar" style="padding:8px 14px; border-radius:8px; font-size:11.5px; font-weight:700; background:#ecfdf5; color:#065f46; border:1px solid #a7f3d0; margin-bottom:2px; display:flex; align-items:center; gap:8px;">
-                    ℹ️  [SẴN SÀNG] B1: Quét Mã Vận Đơn của hộp  →  B2: Quét Mã SKU từng món để kiểm đủ số lượng!
+                      [SẴN SÀNG] B1: Quét Mã Vận Đơn của hộp  →  B2: Quét Mã SKU từng món để kiểm đủ số lượng!
                 </div>
 
                 <!-- Order Table & Batch Notebook Card -->
-                <div class="afd-card" style="flex:1; min-height:0; display:flex; flex-direction:column; padding:10px 12px; gap:8px;">
+                <div class="afd-card" style="flex:1; min-height:0; display:flex; flex-direction:column; padding:8px 12px; gap:6px;">
                     <div style="display:flex; justify-content:space-between; align-items:center;">
                         <div style="display:flex; align-items:center; gap:8px;">
-                            <span id="afd-qc-stat-orders-label" style="font-size:11.5px; font-weight:700; color:#1e293b;">[Lô 1] <span id="afd-qc-stat-orders">0</span> orders  |  Tổng tất cả lô: 0 orders</span>
+                            <span id="afd-qc-stat-orders-label" style="font-size:11.5px; font-weight:700; color:#2563eb;">[Lô 1] – <span id="afd-qc-stat-orders">0</span> đơn  |  Tổng tất cả lô: 0 đơn</span>
                             <span id="afd-qc-ref-badge" style="font-size:10.5px; font-weight:600; color:#0284c7; background:#f0f9ff; border:1px solid #bae6fd; padding:1px 6px; border-radius:4px;">🌐 WMS Real-time</span>
                             <span style="display:none;" id="afd-qc-stat-expected">0</span>
                             <span style="display:none;" id="afd-qc-stat-skus">0</span>
                             <span style="display:none;" id="afd-qc-stat-ok">0</span>
                             <span style="display:none;" id="afd-qc-stat-err">0</span>
+                            <span style="display:none;" id="afd-qc-prog-fill"></span>
+                            <span style="display:none;" id="afd-qc-prog-pct">0%</span>
+                            <span style="display:none;" id="afd-qc-prog-lbl"></span>
                         </div>
-                        <button class="afd-btn" id="afd-batch-btn-del" style="height:26px; padding:0 8px; font-size:11px; color:#ef4444; border:1px solid #fca5a5; background:#fef2f2; font-weight:700;" title="Xóa trắng toàn bộ lô hiện tại">
+                        <button class="afd-btn" id="afd-batch-btn-del" style="height:28px; padding:0 12px; font-size:11px; color:#ffffff; border:1px solid #dc2626; background:#ef4444; font-weight:700; border-radius:6px;" title="Xóa trắng toàn bộ lô hiện tại">
                             ✕  Xóa Trắng Lô 1
                         </button>
                     </div>
@@ -759,30 +902,217 @@
                     </div>
 
                     <!-- Table -->
-                    <div class="afd-table-wrap" style="flex:1; min-height:160px; overflow-y:auto; border:1px solid #e2e8f0; border-radius:6px;">
-                        <table id="afd-qc-table">
+                    <div class="afd-table-wrap" style="flex:1; min-height:150px; overflow-y:auto; border:1px solid #cbd5e1; border-radius:6px;">
+                        <table id="afd-qc-table" class="afd-bold-table">
                             <thead>
                                 <tr>
-                                    <th style="width:50px; text-align:center;">STT</th>
-                                    <th style="width:220px;">LM Tracking Number</th>
-                                    <th style="width:240px;">SKU ID</th>
+                                    <th style="width:48px; text-align:center;">STT</th>
+                                    <th style="width:190px;">LM Tracking Number</th>
+                                    <th style="width:200px;">SKU ID</th>
+                                    <th style="width:250px; text-align:left;">Tên sản phẩm</th>
                                     <th style="width:110px; text-align:center;">Return Qty (WMS)</th>
                                     <th style="width:110px; text-align:center;">Receive Qty (Scan)</th>
-                                    <th style="width:120px;">Kiểm tra</th>
-                                    <th style="width:160px;">Trạng thái WMS</th>
+                                    <th style="width:120px; text-align:center;">Kiểm tra</th>
+                                    <th style="width:150px; text-align:center;">Trạng thái WMS</th>
                                     <th style="width:80px; text-align:center;">Thao tác</th>
                                 </tr>
                             </thead>
                             <tbody id="afd-qc-tbody">
-                                <tr><td colspan="8" style="text-align:center;color:#64748b;padding:24px;">Chưa quét đơn hàng nào. Hãy bắn mã đơn (Tracking) để tự động đọc SKU từ WMS!</td></tr>
+                                <tr><td colspan="9" style="text-align:center;color:#64748b;padding:24px;font-weight:600;">Chưa quét đơn hàng nào. Hãy bắn mã đơn (Tracking) để tự động đọc SKU từ WMS!</td></tr>
                             </tbody>
                         </table>
+                    </div>
+                </div>
+
+                <!-- ── Bottom Status Bar & Action Buttons (Nhận đủ / Dừng / Run WMS / Xuất Báo Cáo — 100% Giống Desktop tab_qc.py) ── -->
+                <div id="afd-qc-bottom-bar" style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:2px 4px 0 4px; flex-wrap:wrap; flex-shrink:0;">
+                    <div style="display:flex; align-items:center; gap:18px; flex-wrap:wrap;">
+                        <span id="afd-qc-bot-stat-ord" style="font-size:11.5px; font-weight:700; color:#2563eb;">Đơn đã scan: 0</span>
+                        <span id="afd-qc-bot-stat-sku" style="font-size:11.5px; font-weight:700; color:#059669;">SKU nhận: 0</span>
+                        <span id="afd-qc-bot-stat-data" style="font-size:11.5px; font-weight:600; color:#64748b;">Data WMS: Chưa tải</span>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-left:auto;">
+                        <button class="afd-btn" id="afd-qc-btn-fill-order" style="height:36px; background:#10b981; border-color:#059669; color:#ffffff; font-weight:700; font-size:11.5px; padding:0 16px; border-radius:6px;" title="Nhận đủ số lượng cho đơn đang chọn">
+                            ✓  NHẬN ĐỦ ĐƠN NÀY
+                        </button>
+                        <button class="afd-btn" id="afd-qc-btn-stop" style="height:36px; background:#94a3b8; border-color:#64748b; color:#ffffff; font-weight:700; font-size:11.5px; padding:0 16px; border-radius:6px;" disabled title="Dừng xử lý">
+                            ■  DỪNG
+                        </button>
+                        <button class="afd-btn" id="afd-qc-btn-start" style="height:36px; background:#2563eb; border-color:#1d4ed8; color:#ffffff; font-weight:700; font-size:11.5px; padding:0 20px; border-radius:6px;" title="Chạy tự động QC -> Judge -> Receive">
+                            ▶  RUN WMS (QC→RECEIVE)
+                        </button>
+                        <button class="afd-btn" id="afd-qc-btn-export" style="height:36px; background:#0284c7; border-color:#0369a1; color:#ffffff; font-weight:700; font-size:11.5px; padding:0 16px; border-radius:6px;" title="Xuất báo cáo Excel">
+                            ↓  XUẤT BÁO CÁO (EXCEL)
+                        </button>
                     </div>
                 </div>
             </div>
 
             <!-- Context Menu chuột phải cho bảng QC -->
-            <div id="afd-qc-ctx-menu" style="display:none; position:fixed; z-index:2147483647; background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:4px; min-width:200px; box-shadow:0 10px 25px rgba(0,0,0,0.15); font-size:12px; color:#0f172a;"></div>
+            <div id="afd-qc-ctx-menu" style="display:none; position:fixed; z-index:2147483647; background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:4px; min-width:220px; box-shadow:0 10px 25px rgba(0,0,0,0.18); font-size:12px; color:#0f172a;"></div>
+
+            <!-- ══════════════ MODAL DANH SÁCH ĐƠN HÀNG ĐÃ QUÉT (1:1 scanned_history_dialog.py) ══════════════ -->
+            <div class="afd-modal-overlay" id="afd-modal-scanned-history" style="display:none;">
+                <div class="afd-modal-dialog" style="width:1060px; max-width:96%; height:640px; max-height:92vh; background:#f8fafc;">
+                    <div class="afd-modal-header" style="background:#ffffff; border-bottom:1px solid #e2e8f0;">
+                        <span style="display:flex; align-items:center; gap:8px; font-weight:700; color:#0f172a;">
+                            <span>📋</span>
+                            <span>Danh Sách Đơn Đã Quét – Quản Lý Đơn Đã Chạy &amp; Chưa Chạy</span>
+                        </span>
+                        <button class="afd-btn-icon" id="afd-btn-close-history-modal" title="Đóng">✕</button>
+                    </div>
+                    <div class="afd-modal-body" style="padding:14px 16px; display:flex; flex-direction:column; gap:10px; overflow:hidden;">
+                        <!-- 1. Top Header Banner -->
+                        <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:10px 16px; flex-shrink:0;">
+                            <div style="font-size:14px; font-weight:800; color:#1e293b; margin-bottom:2px;">
+                                📋 DANH SÁCH ĐƠN HÀNG ĐÃ QUÉT (BẢO TOÀN ZERO-DATA-LOSS)
+                            </div>
+                            <div style="font-size:11.5px; color:#64748b;">
+                                Tự động lưu trữ vĩnh viễn toàn bộ đơn quét theo thời gian thực. Bấm '✕ Xóa' ở cột Thao Tác trên từng dòng để xóa đơn đó.
+                            </div>
+                        </div>
+
+                        <!-- 2. 4 Stat Cards -->
+                        <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; flex-shrink:0;">
+                            <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:8px; padding:10px; text-align:center;">
+                                <div id="afd-hist-card-total" style="font-size:20px; font-weight:800; color:#2563eb;">0</div>
+                                <div style="font-size:10.5px; font-weight:700; color:#64748b; margin-top:2px;">TỔNG ĐƠN ĐÃ QUÉT</div>
+                            </div>
+                            <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:8px; padding:10px; text-align:center;">
+                                <div id="afd-hist-card-done" style="font-size:20px; font-weight:800; color:#059669;">0</div>
+                                <div style="font-size:10.5px; font-weight:700; color:#64748b; margin-top:2px;">ĐÃ CHẠY WMS (HOÀN TẤT)</div>
+                            </div>
+                            <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:8px; padding:10px; text-align:center;">
+                                <div id="afd-hist-card-pending" style="font-size:20px; font-weight:800; color:#d97706;">0</div>
+                                <div style="font-size:10.5px; font-weight:700; color:#64748b; margin-top:2px;">CHƯA CHẠY WMS (PENDING)</div>
+                            </div>
+                            <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:8px; padding:10px; text-align:center;">
+                                <div id="afd-hist-card-skus" style="font-size:20px; font-weight:800; color:#0284c7;">0</div>
+                                <div style="font-size:10.5px; font-weight:700; color:#64748b; margin-top:2px;">TỔNG SỐ LƯỢNG SKU</div>
+                            </div>
+                        </div>
+
+                        <!-- 3. Segmented Tab Bar + Table Container -->
+                        <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:8px; padding:10px; display:flex; flex-direction:column; gap:8px; flex:1; min-height:0;">
+                            <div style="display:flex; justify-content:center;">
+                                <div style="display:inline-flex; background:#94a3b8; padding:3px; border-radius:8px; gap:4px;">
+                                    <button type="button" class="afd-hist-tab-btn active" id="afd-hist-tab-pending" onclick="window.__afdSwitchHistoryTab('pending')">
+                                        ⏳ ĐƠN CHƯA CHẠY (PENDING)
+                                    </button>
+                                    <button type="button" class="afd-hist-tab-btn" id="afd-hist-tab-done" onclick="window.__afdSwitchHistoryTab('done')">
+                                        ✅ ĐƠN ĐÃ CHẠY (HOÀN TẤT)
+                                    </button>
+                                    <button type="button" class="afd-hist-tab-btn" id="afd-hist-tab-all" onclick="window.__afdSwitchHistoryTab('all')">
+                                        🌐 TẤT CẢ LỊCH SỬ
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div style="flex:1; min-height:0; overflow-y:auto; border:1px solid #94a3b8; border-radius:4px;">
+                                <table class="afd-bold-table" style="width:100%; border-collapse:collapse;">
+                                    <thead>
+                                        <tr>
+                                            <th style="width:46px; text-align:center;">STT</th>
+                                            <th style="width:190px; text-align:left;">Mã Vận Đơn (Tracking)</th>
+                                            <th style="width:60px; text-align:center;">Lô</th>
+                                            <th style="width:60px; text-align:center;">Kho</th>
+                                            <th style="width:88px; text-align:center;">Box ID</th>
+                                            <th style="width:110px; text-align:center;">Số SKU</th>
+                                            <th style="width:125px; text-align:center;">Kiểm Tra</th>
+                                            <th style="width:155px; text-align:left;">Trạng Thái WMS</th>
+                                            <th style="width:145px; text-align:center;">Thời Gian Quét / Xử Lý</th>
+                                            <th style="width:82px; text-align:center;">Thao Tác</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="afd-hist-tbody">
+                                        <tr><td colspan="10" style="text-align:center; color:#64748b; padding:28px;">Chưa có đơn hàng nào trong danh sách này.</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <!-- 4. Bottom Action Controls -->
+                        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; flex-shrink:0;">
+                            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                                <button type="button" class="afd-btn" id="afd-hist-btn-restore" style="height:36px; background:#059669; border-color:#047857; color:#ffffff; font-weight:700; font-size:11.5px; padding:0 14px;">
+                                    🚀  PHỤC HỒI ĐƠN CHƯA CHẠY VÀO LÔ HIỆN TẠI
+                                </button>
+                                <button type="button" class="afd-btn" id="afd-hist-btn-copy" style="height:36px; background:#3b82f6; border-color:#2563eb; color:#ffffff; font-weight:700; font-size:11.5px; padding:0 14px;">
+                                    📋  Copy Mã Vận Đơn
+                                </button>
+                                <button type="button" class="afd-btn" id="afd-hist-btn-export" style="height:36px; background:#0284c7; border-color:#0369a1; color:#ffffff; font-weight:700; font-size:11.5px; padding:0 14px;">
+                                    📊  Xuất File Excel
+                                </button>
+                                <button type="button" class="afd-btn" id="afd-hist-btn-refresh" style="height:36px; background:#e2e8f0; border-color:#cbd5e1; color:#1e293b; font-weight:700; font-size:11.5px; padding:0 12px;">
+                                    🔄 Làm mới
+                                </button>
+                            </div>
+                            <div style="display:flex; align-items:center; gap:6px;">
+                                <button type="button" class="afd-btn" id="afd-hist-btn-clear" style="height:36px; background:#fee2e2; border-color:#fca5a5; color:#dc2626; font-weight:700; font-size:11px; padding:0 12px;">
+                                    🗑️ Xóa tất cả lịch sử
+                                </button>
+                                <button type="button" class="afd-btn" id="afd-hist-btn-close-bot" style="height:36px; background:#f1f5f9; border-color:#cbd5e1; color:#334155; font-weight:700; font-size:11.5px; padding:0 18px;">
+                                    Đóng
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ══════════════ MODAL: NHẬT KÝ HOẠT ĐỘNG WMS (LIVE CONSOLE & API) ══════════════ -->
+            <div class="afd-modal-overlay" id="afd-modal-wms-log" style="display:none;">
+                <div class="afd-modal-dialog" style="width:1040px; max-width:96%; height:620px; max-height:92vh; background:#0f172a; border:1px solid #334155; border-radius:12px; box-shadow:0 25px 50px -12px rgba(0, 0, 0, 0.7); display:flex; flex-direction:column; overflow:hidden;">
+                    <!-- Modal Header -->
+                    <div style="background:#1e293b; padding:10px 16px; border-bottom:1px solid #334155; display:flex; align-items:center; justify-content:space-between; flex-shrink:0;">
+                        <div style="display:flex; align-items:center; gap:10px;">
+                            <span style="font-size:16px;">📜</span>
+                            <span style="font-size:13px; font-weight:800; color:#f8fafc; letter-spacing:0.5px;">NHẬT KÝ WMS</span>
+                            <span id="afd-modal-qc-mode-lbl" style="font-size:10.5px; color:#34d399; font-weight:700; background:rgba(16,185,129,0.15); padding:2px 8px; border-radius:4px; border:1px solid rgba(16,185,129,0.3);">
+                                Chế độ: Quét Vận Đơn — Quét kiểm từng SKU
+                            </span>
+                        </div>
+                        <div style="display:flex; align-items:center; gap:8px;">
+                            <button class="afd-btn" id="afd-btn-copy-apis" style="height:26px; font-size:11px; padding:0 10px; background:#334155; border-color:#475569; color:#f8fafc; font-weight:600; cursor:pointer;" title="Sao chép toàn bộ request API Shopee WMS đã bắt được">
+                                📋 Copy API (<span id="afd-captured-count">0</span>)
+                            </button>
+                            <button class="afd-btn" id="afd-btn-clear-log" style="height:26px; font-size:11px; padding:0 10px; background:#7f1d1d; border-color:#991b1b; color:#fecaca; font-weight:600; cursor:pointer;" title="Xóa toàn bộ nội dung log hiện tại">
+                                🗑️ Xóa log
+                            </button>
+                            <button class="afd-btn-icon" id="afd-btn-close-log-modal" style="color:#94a3b8; font-size:15px; width:28px; height:28px; display:flex; align-items:center; justify-content:center; border-radius:6px; cursor:pointer; background:transparent; border:none;" title="Đóng (Esc)">✕</button>
+                        </div>
+                    </div>
+
+                    <!-- Modal Body (Terminal Log Viewer) -->
+                    <div style="padding:12px; flex:1; min-height:0; display:flex; flex-direction:column; background:#0b1120;">
+                        <div class="afd-log-box" id="afd-log-console" style="flex:1; height:100%; min-height:380px; max-height:none; background:#090d16; border:1px solid #1e293b; border-radius:8px; padding:12px; font-family:'JetBrains Mono', Consolas, monospace; font-size:11.5px; line-height:1.6; color:#94a3b8; overflow-y:auto;">
+                            <div class="afd-log-line ok">[SYS] Khởi tạo Shopee WMS Smart RPA – v4 (CustomTkinter 2026 Edition) thành công.</div>
+                            <div class="afd-log-line">[WMS] Kho: ${getWarehouseCode()} | CSRF: ${getCsrfToken() ? 'Đã xác thực' : 'Chưa có session'}</div>
+                        </div>
+                    </div>
+
+                    <!-- Modal Footer -->
+                    <div style="background:#1e293b; padding:8px 16px; border-top:1px solid #334155; display:flex; align-items:center; justify-content:space-between; flex-shrink:0;">
+                        <span style="font-size:11px; color:#64748b;">Mẹo: Bấm phím <b>Esc</b> hoặc click ra ngoài để đóng cửa sổ nhật ký.</span>
+                        <button class="afd-btn" id="afd-btn-close-log-modal-btn" style="height:28px; padding:0 16px; background:#475569; border-color:#64748b; color:#ffffff; font-weight:700; font-size:11px; cursor:pointer;">
+                            Đóng
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ══════════════ MODAL PHÓNG TO ẢNH SẢN PHẨM (600x600 ZOOM) ══════════════ -->
+            <div class="afd-modal-overlay" id="afd-modal-img-zoom" style="display:none;" onclick="if(event.target===this)this.style.display='none';">
+                <div class="afd-modal-dialog" style="width:620px; max-width:94%; background:#ffffff;">
+                    <div class="afd-modal-header">
+                        <span>🔍 Phóng To Ảnh Sản Phẩm (SKU Preview)</span>
+                        <button class="afd-btn-icon" onclick="document.getElementById('afd-modal-img-zoom').style.display='none';" title="Đóng">✕</button>
+                    </div>
+                    <div class="afd-modal-body" style="display:flex; align-items:center; justify-content:center; padding:16px; background:#f8fafc; min-height:460px;">
+                        <img id="afd-modal-img-zoom-src" src="" style="max-width:580px; max-height:560px; object-fit:contain; border-radius:8px; border:1px solid #cbd5e1; background:#ffffff;" alt="Zoom SKU">
+                    </div>
+                </div>
+            </div>
 
             <!-- ══════════════ MODAL SKU BLOCKLIST ══════════════ -->
             <div class="afd-modal-overlay" id="afd-modal-blocklist" style="display: none;">
@@ -797,7 +1127,8 @@
                         <div style="font-size:11.5px; color:#64748b; margin-bottom:8px; line-height:1.45;">
                             Dán danh sách SKU từ Excel hoặc gõ trực tiếp (mỗi SKU một dòng). Khi phát hiện đơn chứa SKU này, bot sẽ bật thanh cảnh báo đỏ và chặn nhận:
                         </div>
-                        <textarea id="afd-blocklist-textarea-modal" class="afd-textarea" placeholder="Dán danh sách mã SKU vào đây (Mỗi mã 1 dòng)..."></textarea>
+                        <textarea id="afd-blocklist-textarea-modal" class="afd-textarea" placeholder="Dán danh sách mã SKU vào đây (Mỗi mã 1 dòng)..." style="width:100%; height:180px; padding:8px; border:1px solid #cbd5e1; border-radius:6px; font-family:Consolas,monospace;"></textarea>
+                        <div id="afd-blocklist-count-badge" style="font-size:11px; color:#64748b; margin-top:4px;">0 SKU hợp lệ</div>
                     </div>
                     <div class="afd-modal-footer">
                         <button class="afd-btn afd-btn-danger" id="afd-btn-clear-blocklist">🗑️ Xóa hết</button>
@@ -816,6 +1147,7 @@
                         <span style="display:flex; align-items:center; gap:8px;">
                             <span style="font-size:16px;">🖨️</span>
                             <span style="font-weight:700;">Xem Trước &amp; In Phiếu Giao Nhận Hàng Trả</span>
+                            <span id="afd-print-stats-summary" style="font-size:11px; color:#0284c7; margin-left:8px;"></span>
                         </span>
                         <button class="afd-btn-icon" id="afd-btn-close-print-modal" title="Đóng">×</button>
                     </div>
@@ -839,31 +1171,60 @@
                                     </select>
                                 </div>
                                 <div style="display:flex; align-items:center; gap:6px;">
+                                    <span style="font-size:11px; font-weight:700; color:#64748b;">Ngày:</span>
+                                    <input type="text" id="afd-print-date-input" class="afd-input" style="height:28px; width:105px; padding:2px 8px; font-weight:700;">
+                                </div>
+                                <div style="display:flex; align-items:center; gap:6px;">
                                     <span style="font-size:11px; font-weight:700; color:#64748b;">Người nhận:</span>
                                     <input type="text" id="afd-print-receiver-input" class="afd-input" style="height:28px; width:135px; padding:2px 8px; font-weight:700;" value="Warehouse VND">
                                 </div>
                             </div>
                             <div style="display:flex; gap:8px;">
-                                <button class="afd-btn" id="afd-print-btn-export-excel" style="background:#059669; border-color:#047857; color:#ffffff; font-weight:700; height:30px;">📊 Xuất Excel</button>
-                                <button class="afd-btn afd-btn-primary" id="afd-print-btn-do-print" style="height:30px; padding:0 16px; font-weight:700;">🖨️ In Ngay (Ctrl+P)</button>
+                                <button class="afd-btn" id="afd-btn-do-excel" style="background:#059669; border-color:#047857; color:#ffffff; font-weight:700; height:30px;">📊 Xuất Excel</button>
+                                <button class="afd-btn afd-btn-primary" id="afd-btn-do-print" style="height:30px; padding:0 16px; font-weight:700;">🖨️ In Ngay (Ctrl+P)</button>
+                                <button class="afd-btn" id="afd-btn-cancel-print-modal" style="height:30px;">Đóng</button>
                             </div>
                         </div>
-                        <div id="afd-print-preview-container" style="background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; box-shadow:0 4px 12px rgba(0,0,0,0.08); padding:16px; min-height:420px; overflow-x:auto;"></div>
+                        <div id="afd-paper-sheet" style="background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; box-shadow:0 4px 12px rgba(0,0,0,0.08); padding:16px; min-height:420px; overflow-x:auto;"></div>
                     </div>
                 </div>
             </div>
 
             <!-- ══════════════ MODAL UPLOAD ARRIVING ══════════════ -->
             <div class="afd-modal-overlay" id="afd-modal-arr-upload" style="display:none;">
-                <div class="afd-modal-dialog" style="max-width:540px; width:92%;">
+                <div class="afd-modal-dialog" style="max-width:560px; width:92%;">
                     <div class="afd-modal-header">
                         <span style="display:flex; align-items:center; gap:6px;">
                             <span>📂</span> Nạp Danh Sách Vận Đơn Arriving (Excel / Text)
                         </span>
                         <button class="afd-btn-icon" id="afd-btn-close-arr-upload" title="Đóng">×</button>
                     </div>
-                    <div class="afd-modal-body">
-                        <textarea id="afd-arr-upload-textarea" class="afd-textarea" placeholder="Dán danh sách mã vận đơn vào đây...&#10;SPXVN045123456789&#10;SPXVN045987654321" style="height:140px;"></textarea>
+                    <div class="afd-modal-body" style="display:flex; flex-direction:column; gap:8px;">
+                        <div style="display:flex; gap:8px; align-items:center; justify-content:space-between; flex-wrap:wrap;">
+                            <div style="display:flex; gap:6px; align-items:center;">
+                                <span style="font-size:11px; font-weight:700;">3PL:</span>
+                                <select id="afd-arr-upload-3pl" class="afd-input" style="height:28px; padding:0 6px;">
+                                    <option value="AUTO">Tự động nhận diện</option>
+                                    <option value="SPX">SPX</option>
+                                    <option value="GHN">GHN</option>
+                                    <option value="WH">WH</option>
+                                </select>
+                                <span style="font-size:11px; font-weight:700;">Status:</span>
+                                <select id="afd-arr-upload-quality" class="afd-input" style="height:28px; padding:0 6px;">
+                                    <option value="Good">Good</option>
+                                    <option value="Damage">Damage</option>
+                                </select>
+                            </div>
+                            <div style="display:flex; gap:6px;">
+                                <label class="afd-btn" style="height:28px; background:#0284c7; color:#fff; cursor:pointer; margin:0;">
+                                    📁 Chọn File Excel
+                                    <input type="file" id="afd-arr-file-input" accept=".xlsx,.xls,.csv" style="display:none;">
+                                </label>
+                                <button type="button" class="afd-btn" id="afd-btn-arr-download-template" style="height:28px; background:#f1f5f9; border-color:#cbd5e1; color:#334155;">📥 Tải Mẫu</button>
+                            </div>
+                        </div>
+                        <textarea id="afd-arr-upload-textarea" class="afd-textarea" placeholder="Dán danh sách mã vận đơn vào đây...&#10;SPXVN045123456789&#10;SPXVN045987654321" style="height:150px; width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; font-family:Consolas,monospace;"></textarea>
+                        <span id="afd-arr-upload-count" style="font-size:11px; font-weight:700; color:#059669;">0 mã vận đơn hợp lệ</span>
                     </div>
                     <div class="afd-modal-footer">
                         <button class="afd-btn" id="afd-btn-cancel-arr-upload">Hủy</button>

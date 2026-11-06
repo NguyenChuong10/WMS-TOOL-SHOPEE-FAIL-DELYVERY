@@ -38,13 +38,42 @@
     const arrUploadQuality = document.getElementById('afd-arr-upload-quality');
     const btnDoArrUpload = document.getElementById('afd-btn-do-arr-upload');
 
-    arrWhs.value = getWarehouseCode();
+    function getActiveWh() {
+        const topWh = document.getElementById('afd-qc-wh-code');
+        if (topWh && topWh.value) return topWh.value;
+        if (arrWhs && arrWhs.value) return arrWhs.value;
+        return getWarehouseCode() || 'VNDL';
+    }
 
-    arrBtnSound.addEventListener('click', () => {
-        soundEnabled = !soundEnabled;
-        arrBtnSound.textContent = soundEnabled ? '🔊 Bật (Ting)' : '🔇 Tắt';
-        arrBtnSound.style.color = soundEnabled ? '#34d399' : '#94a3b8';
-    });
+    function getActiveQuality() {
+        const topStatus = document.getElementById('afd-top-status');
+        if (topStatus && topStatus.value) return topStatus.value;
+        if (arrQuality && arrQuality.value) return arrQuality.value;
+        return 'Good';
+    }
+
+    function getActiveCarrier() {
+        const top3pl = document.getElementById('afd-top-3pl');
+        if (top3pl && top3pl.value) return top3pl.value;
+        if (arrFilterCarrier && arrFilterCarrier.value) return arrFilterCarrier.value;
+        return 'ALL';
+    }
+
+    function setActiveCarrier(c) {
+        const top3pl = document.getElementById('afd-top-3pl');
+        if (top3pl) top3pl.value = c;
+        if (arrFilterCarrier) arrFilterCarrier.value = c;
+    }
+
+    if (arrWhs) arrWhs.value = getWarehouseCode();
+
+    if (arrBtnSound) {
+        arrBtnSound.addEventListener('click', () => {
+            soundEnabled = !soundEnabled;
+            arrBtnSound.textContent = soundEnabled ? '🔊 Bật (Ting)' : '🔇 Tắt';
+            arrBtnSound.style.color = soundEnabled ? '#34d399' : '#94a3b8';
+        });
+    }
 
     const arrList = [];
     let isArrRunning = false;
@@ -65,14 +94,14 @@
 
         let carrier = detectCarrier(tracking);
         // Nếu người dùng đang chọn bộ lọc ĐVVC cụ thể (GHN hoặc SPX), ưu tiên gán đơn theo ĐVVC đang chọn!
-        const currentActiveCarrier = arrFilterCarrier ? arrFilterCarrier.value : 'ALL';
+        const currentActiveCarrier = getActiveCarrier();
         if (currentActiveCarrier && currentActiveCarrier !== 'ALL') {
             carrier = currentActiveCarrier;
         }
 
-        const quality = arrQuality.value;
-        const wh = arrWhs.value || 'VNDL';
-        const mode = arrMode.value;
+        const quality = getActiveQuality();
+        const wh = getActiveWh();
+        const mode = arrMode ? arrMode.value : 'batch';
 
         const row = {
             stt: arrList.length + 1,
@@ -102,7 +131,7 @@
 
         try {
             // Bước 0: Đồng bộ kho ưu tiên và tự động dò kho của đơn (VNDL / VNDB) giống FDv2
-            const preferredWh = (wh || arrWhs.value || getWarehouseCode() || 'VNDL').toUpperCase();
+            const preferredWh = (wh || getActiveWh()).toUpperCase();
             await switchWarehouse(preferredWh);
             const det = await detectOrderWarehouseArriving(row.tracking, preferredWh);
 
@@ -252,8 +281,7 @@
     arrBtnScan.addEventListener('click', () => handleArriveScan(arrInput.value));
 
     function renderArriveTable() {
-        const filterCarrierEl = (typeof arrFilterCarrier !== 'undefined' && arrFilterCarrier) ? arrFilterCarrier : document.getElementById('afd-arr-filter-carrier');
-        const filterVal = filterCarrierEl ? filterCarrierEl.value : 'ALL';
+        const filterVal = getActiveCarrier();
 
         let spx = 0, ghn = 0, wh = 0;
         let totGood = 0, totDam = 0;
@@ -277,10 +305,10 @@
             }
         });
 
-        document.getElementById('afd-arr-stat-total').textContent = arrList.length;
-        document.getElementById('afd-arr-stat-spx').textContent = spx;
-        document.getElementById('afd-arr-stat-ghn').textContent = ghn;
-        document.getElementById('afd-arr-stat-wh').textContent = wh;
+        const _elTot = document.getElementById('afd-arr-stat-total'); if (_elTot) _elTot.textContent = arrList.length;
+        const _elSpx = document.getElementById('afd-arr-stat-spx'); if (_elSpx) _elSpx.textContent = spx;
+        const _elGhn = document.getElementById('afd-arr-stat-ghn'); if (_elGhn) _elGhn.textContent = ghn;
+        const _elWh = document.getElementById('afd-arr-stat-wh'); if (_elWh) _elWh.textContent = wh;
 
         const elSubTot = document.getElementById('afd-arr-stat-total-sub');
         if (elSubTot) elSubTot.innerHTML = `(<span style="color:#34d399;">${totGood} good</span> / <span style="color:#f87171;">${totDam} damage</span>)`;
@@ -310,31 +338,26 @@
         }
 
         let html = '';
-        const isLight = hud.classList.contains('afd-theme-light');
-        const numColor = isLight ? '#475569' : '#94a3b8';
-        const trackingColor = isLight ? '#0f172a' : '#f8fafc';
-        const whBg = isLight ? '#f1f5f9' : 'rgba(255,255,255,0.08)';
-
         displayList.forEach((r, idx) => {
             const origIdx = arrList.indexOf(r);
             const isOk = r.wmsResult.includes('Thành công') || r.wmsResult.includes('Đã Arrive');
-            const color = isOk ? (isLight ? '#059669' : '#34d399') : (r.wmsResult.includes('Lỗi') ? (isLight ? '#dc2626' : '#f87171') : (isLight ? '#b45309' : '#f59e0b'));
+            const isErr = r.wmsResult.includes('Lỗi');
+            const rowBg = isOk ? '#4ade80' : (isErr ? '#f87171' : '#93c5fd');
+            const rowFg = isOk ? '#052e16' : (isErr ? '#450a0a' : '#0f172a');
+            const delFg = isErr ? '#450a0a' : '#7f1d1d';
             const itemWh = r.wh || 'VNDL';
-            const whColor = itemWh === 'VNDL' ? '#ea580c' : '#7c3aed';
-            const carrierColor = r.carrier === 'SPX' ? (isLight ? '#059669' : '#34d399') : (r.carrier === 'GHN' ? (isLight ? '#0284c7' : '#38bdf8') : (isLight ? '#b45309' : '#f59e0b'));
-            const qualityColor = r.quality === 'Damage' ? (isLight ? '#dc2626' : '#f87171') : (isLight ? '#059669' : '#34d399');
 
             html += `
-                <tr>
-                    <td style="color:${numColor};font-size:11px;">${idx + 1}</td>
-                    <td><strong style="color:${trackingColor};user-select:text;">${r.tracking}</strong></td>
-                    <td style="text-align:center;"><span style="background:${whBg};border:1px solid ${isLight ? '#cbd5e1' : 'transparent'};padding:1px 6px;border-radius:4px;color:${whColor};font-weight:700;font-size:11px;">${itemWh}</span></td>
-                    <td style="text-align:center;"><span style="background:${whBg};border:1px solid ${isLight ? '#cbd5e1' : 'transparent'};padding:1px 6px;border-radius:4px;color:${carrierColor};font-weight:700;font-size:11px;">${r.carrier}</span></td>
-                    <td style="text-align:center;color:${qualityColor};font-weight:700;">${r.quality}</td>
-                    <td style="text-align:center;color:${isLight ? '#475569' : '#64748b'};font-size:11px;">${r.time}</td>
-                    <td style="color:${color};font-weight:600;">${r.wmsResult || r.status}</td>
+                <tr style="background:${rowBg} !important; color:${rowFg} !important; font-weight:700; border-bottom:1px solid rgba(15,23,42,0.12);">
+                    <td style="text-align:center;color:${rowFg} !important;font-weight:700;">${idx + 1}</td>
+                    <td style="color:${rowFg} !important;font-weight:800;user-select:text;">${r.tracking}</td>
+                    <td style="text-align:center;color:${rowFg} !important;font-weight:700;">${itemWh}</td>
+                    <td style="text-align:center;color:${rowFg} !important;font-weight:700;">${r.carrier}</td>
+                    <td style="text-align:center;color:${rowFg} !important;font-weight:700;">${r.quality}</td>
+                    <td style="text-align:center;color:${rowFg} !important;font-weight:700;font-size:11.5px;">${r.time}</td>
+                    <td style="color:${rowFg} !important;font-weight:700;">${r.wmsResult || r.status}</td>
                     <td style="text-align:center;">
-                        <button class="btn-del-row" onclick="window.__afdDeleteArrRow(${origIdx})" title="Xóa dòng này">❌</button>
+                        <button type="button" onclick="window.__afdDeleteArrRow(${origIdx})" style="background:transparent;border:none;color:${delFg};font-weight:800;font-size:12px;cursor:pointer;padding:2px 6px;" title="Xóa dòng này">✕ Xóa</button>
                     </td>
                 </tr>
             `;
@@ -377,7 +400,7 @@
         document.getElementById('afd-status-badge').className = 'afd-badge afd-badge-running';
         document.getElementById('afd-status-badge').textContent = 'Đang Arrive';
 
-        const wh = arrWhs.value;
+        const wh = getActiveWh();
         logMsg(`🚀 [ARRIVE RUN] Bắt đầu duyệt ${pending.length} đơn tại kho ${wh}...`);
 
         for (let i = 0; i < arrList.length; i++) {
@@ -422,7 +445,7 @@
             return;
         }
 
-        const filterCarrier = overrideCarrier || (arrFilterCarrier ? arrFilterCarrier.value : 'ALL');
+        const filterCarrier = overrideCarrier || getActiveCarrier();
         let list = arrList;
         if (filterCarrier && filterCarrier !== 'ALL' && filterCarrier !== 'AUTO') {
             const matched = arrList.filter(r => r.carrier === filterCarrier);
@@ -527,7 +550,7 @@
             const matched = arrList.filter(r => r.carrier === carrierVal);
             list = matched.length > 0 ? matched : arrList;
         } else {
-            const mainFilter = arrFilterCarrier ? arrFilterCarrier.value : 'ALL';
+            const mainFilter = getActiveCarrier();
             if (mainFilter !== 'ALL') {
                 const matched = arrList.filter(r => r.carrier === mainFilter);
                 list = matched.length > 0 ? matched : arrList;
@@ -536,7 +559,7 @@
 
         let finalCarrier = carrierVal;
         if (carrierVal === 'AUTO') {
-            const mainFilter = arrFilterCarrier ? arrFilterCarrier.value : 'ALL';
+            const mainFilter = getActiveCarrier();
             if (mainFilter !== 'ALL') {
                 finalCarrier = mainFilter;
             } else {
@@ -630,9 +653,9 @@
     // ── XỬ LÝ UPLOAD DATA & TEMPLATE CHO TAB ARRIVING ─────────────────────────
     function openArrUploadModal() {
         modalArrUpload.style.display = 'flex';
-        const current3pl = arrFilterCarrier ? arrFilterCarrier.value : 'ALL';
+        const current3pl = getActiveCarrier();
         arrUpload3pl.value = current3pl === 'ALL' ? 'AUTO' : current3pl;
-        arrUploadQuality.value = arrQuality ? arrQuality.value : 'Good';
+        arrUploadQuality.value = getActiveQuality();
         arrUploadTextarea.value = '';
         updateArrUploadCount();
         arrUploadTextarea.focus();
@@ -744,7 +767,7 @@
                 stt: arrList.length + 1,
                 tracking: code,
                 carrier,
-                wh: arrWhs ? arrWhs.value : 'VNDL',
+                wh: getActiveWh(),
                 quality: chosenQuality,
                 time: new Date().toTimeString().split(' ')[0],
                 status: 'Chờ Arrive',
@@ -774,7 +797,7 @@
         printDateInput.value = formatPrintDate(new Date());
         printReceiverInput.value = 'Warehouse VND';
 
-        const currentFilter = arrFilterCarrier ? arrFilterCarrier.value : 'ALL';
+        const currentFilter = getActiveCarrier();
         printCarrierSel.value = currentFilter === 'ALL' ? 'AUTO' : currentFilter;
 
         renderPaperSheet();
@@ -859,6 +882,13 @@
     }
 
     // Attach Event Listeners
+    const top3pl = document.getElementById('afd-top-3pl');
+    if (top3pl) {
+        top3pl.addEventListener('change', () => {
+            renderArriveTable();
+        });
+    }
+
     if (arrFilterCarrier) {
         arrFilterCarrier.addEventListener('change', () => {
             renderArriveTable();
@@ -873,7 +903,7 @@
             box.style.cursor = 'pointer';
             box.title = 'Bấm để hiển thị tất cả ĐVVC';
             box.addEventListener('click', () => {
-                if (arrFilterCarrier) arrFilterCarrier.value = 'ALL';
+                setActiveCarrier('ALL');
                 renderArriveTable();
                 logMsg('🔍 Đang hiển thị: Tất cả ĐVVC');
             });
@@ -887,7 +917,7 @@
             box.style.cursor = 'pointer';
             box.title = 'Bấm để lọc chỉ đơn SPX';
             box.addEventListener('click', () => {
-                if (arrFilterCarrier) arrFilterCarrier.value = 'SPX';
+                setActiveCarrier('SPX');
                 renderArriveTable();
                 logMsg('🔍 Đang lọc: Chỉ đơn SPX');
             });
@@ -901,7 +931,7 @@
             box.style.cursor = 'pointer';
             box.title = 'Bấm để lọc chỉ đơn GHN';
             box.addEventListener('click', () => {
-                if (arrFilterCarrier) arrFilterCarrier.value = 'GHN';
+                setActiveCarrier('GHN');
                 renderArriveTable();
                 logMsg('🔍 Đang lọc: Chỉ đơn GHN');
             });
@@ -915,7 +945,7 @@
             box.style.cursor = 'pointer';
             box.title = 'Bấm để lọc chỉ đơn WH (Khác)';
             box.addEventListener('click', () => {
-                if (arrFilterCarrier) arrFilterCarrier.value = 'WH';
+                setActiveCarrier('WH');
                 renderArriveTable();
                 logMsg('🔍 Đang lọc: Chỉ đơn WH (Khác)');
             });
@@ -923,7 +953,7 @@
     }
 
     if (arrBtnPrint) {
-        arrBtnPrint.addEventListener('click', openPrintModal);
+        if (arrBtnPrint) arrBtnPrint.addEventListener('click', openPrintModal);
     }
 
     if (btnClosePrintModal) btnClosePrintModal.addEventListener('click', closePrintModal);
@@ -936,7 +966,7 @@
 
     if (btnDoPrint) btnDoPrint.addEventListener('click', executePrintDirect);
     if (btnDoExcel) {
-        btnDoExcel.addEventListener('click', () => {
+        if (btnDoExcel) btnDoExcel.addEventListener('click', () => {
             exportArriveDeliverySheet(printCarrierSel.value, printReceiverInput.value, printDateInput.value);
         });
     }

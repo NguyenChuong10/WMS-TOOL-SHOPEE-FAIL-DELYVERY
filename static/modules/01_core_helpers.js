@@ -34,6 +34,169 @@
 
     const OPS_HOST = 'https://ops-nhanpt.site';
 
+    // Trích xuất dữ liệu đơn và SKU tự động từ các API WMS trả về (chuẩn Playwright APILearner)
+    function extractOrderDataFromWmsResponse(url, resJson) {
+        if (!resJson || typeof resJson !== 'object') return null;
+        if (resJson.retcode !== 0 && resJson.code !== 0) return null;
+        const lowerUrl = (url || '').toLowerCase();
+
+        const isOrderEndpoint = [
+            'get_qc_work_list',
+            'get_working_list_summary',
+            'get_working_list',
+            'get_qc_sku_info',
+            'scan_sku_id',
+            'scan_sheet_id',
+            'search_asn',
+            'search_asn_detail',
+            'search_sku_checked_list',
+            'get_to_receive_item_list'
+        ].some(k => lowerUrl.includes(k));
+
+        if (!isOrderEndpoint) return null;
+
+        const data = resJson.data;
+        if (!data) return null;
+
+        let list = [];
+        let inboundId = '';
+        let tracking = '';
+        let taskId = '';
+        let whCode = '';
+
+        if (Array.isArray(data)) {
+            list = data;
+        } else if (typeof data === 'object') {
+            inboundId = data.inbound_id || data.asn || data.asn_id || '';
+            tracking = data.return_tn || data.sheet_id || data.tracking_no || data.tracking || data.lm_tracking_no || '';
+            taskId = data.task_id || data.qc_task_id || '';
+            if (Array.isArray(data.outbound_whs_id_list) && data.outbound_whs_id_list.length > 0) {
+                whCode = String(data.outbound_whs_id_list[0]).trim().toUpperCase();
+            }
+            if (Array.isArray(data.list)) list = data.list;
+            else if (Array.isArray(data.sku_list)) list = data.sku_list;
+            else if (Array.isArray(data.item_list)) list = data.item_list;
+            else if (Array.isArray(data.items)) list = data.items;
+            else list = [data];
+        }
+
+        if (!inboundId && url.includes('inbound_id=')) {
+            inboundId = (url.split('inbound_id=')[1] || '').split('&')[0].trim();
+        }
+        if (!inboundId && url.includes('asn=')) {
+            inboundId = (url.split('asn=')[1] || '').split('&')[0].trim();
+        }
+        if (!tracking && url.includes('sheet_id=')) {
+            tracking = (url.split('sheet_id=')[1] || '').split('&')[0].trim();
+        }
+        if (!taskId && url.includes('task_id=')) {
+            taskId = (url.split('task_id=')[1] || '').split('&')[0].trim();
+        }
+
+        // Lọc SKU bình thường nếu có lẫn abnormal
+        const hasNormal = list.some(x => x && (x.is_abnormal === 0 || x.is_abnormal === '0' || x.is_abnormal === false));
+        if (hasNormal) {
+            list = list.filter(x => x && !(x.is_abnormal === 1 || x.is_abnormal === '1' || x.is_abnormal === true));
+        }
+
+        const skuEntries = [];
+        for (const it of list) {
+            if (!it || typeof it !== 'object') continue;
+            if (!tracking) {
+                tracking = it.return_tn || it.sheet_id || it.tracking_no || it.tracking || it.lm_tracking_no || '';
+            }
+            if (!inboundId) {
+                inboundId = it.inbound_id || it.asn || it.asn_id || '';
+            }
+            if (!taskId) {
+                taskId = it.task_id || it.qc_task_id || '';
+            }
+            if (!whCode && Array.isArray(it.outbound_whs_id_list) && it.outbound_whs_id_list.length > 0) {
+                whCode = String(it.outbound_whs_id_list[0]).trim().toUpperCase();
+            }
+            const nested = it.sku_list || it.item_list || it.items || it.sub_item_list;
+            if (Array.isArray(nested) && nested.length > 0) {
+                skuEntries.push(...nested.filter(x => x && typeof x === 'object'));
+            } else {
+                skuEntries.push(it);
+            }
+        }
+
+        const aggItems = {};
+        for (const it of skuEntries) {
+            let sId = '';
+            if (it.item_id && it.model_id) {
+                sId = `${it.item_id}_${it.model_id}`.trim();
+            }
+            if (!sId) {
+                sId = String(it.sku_id || it.sku_code || it.item_sku || it.variation_sku || it.sku || '').trim();
+            }
+            if (!sId || ['none', 'nan', 'null', ''].includes(sId.toLowerCase())) continue;
+
+            let q = Number(it.receivable_qty ?? it.return_qty ?? it.expected_qty ?? it.expect_qty ?? it.order_qty ?? it.qty ?? 1);
+            if (isNaN(q) || q <= 0) q = 1;
+            const name = String(it.sku_name || it.item_name || it.name || '').trim();
+            const imgs = Array.isArray(it.sku_images) ? it.sku_images : [];
+            const imgUrl = String(it.image_url || it.sku_image || it.image || imgs[0] || '').trim();
+
+            const bcs = [sId];
+            const bcFields = [it.upc_barcode, it.barcode, it.ean, it.upc, it.sku_code, it.item_id, it.model_id];
+            bcFields.forEach(b => {
+                if (b && String(b).trim() && !bcs.includes(String(b).trim())) bcs.push(String(b).trim());
+            });
+            if (Array.isArray(it.barcodes)) {
+                it.barcodes.forEach(b => {
+                    if (b && String(b).trim() && !bcs.includes(String(b).trim())) bcs.push(String(b).trim());
+                });
+            }
+
+            if (!aggItems[sId]) {
+                aggItems[sId] = {
+                    sku: sId,
+                    return_qty: q,
+                    returnQty: q,
+                    item_name: name,
+                    sku_name: name,
+                    image: imgUrl,
+                    barcodes: bcs,
+                    upcs: bcs
+                };
+            } else {
+                aggItems[sId].return_qty += q;
+                aggItems[sId].returnQty += q;
+                if (!aggItems[sId].item_name && name) {
+                    aggItems[sId].item_name = name;
+                    aggItems[sId].sku_name = name;
+                }
+                if (!aggItems[sId].image && imgUrl) aggItems[sId].image = imgUrl;
+                bcs.forEach(b => {
+                    if (!aggItems[sId].barcodes.includes(b)) aggItems[sId].barcodes.push(b);
+                });
+            }
+        }
+
+        const items = Object.values(aggItems);
+        const finalTracking = tracking || inboundId;
+        if (!finalTracking || items.length === 0) return null;
+
+        if (!whCode) {
+            const chk = (inboundId || finalTracking || '').toUpperCase();
+            if (chk.includes('RIVNDL') || chk.includes('VNDL')) whCode = 'VNDL';
+            else if (chk.includes('RIVNDB') || chk.includes('VNDB')) whCode = 'VNDB';
+        }
+
+        return {
+            tracking: finalTracking,
+            inbound_id: inboundId,
+            asn: inboundId,
+            task_id: taskId,
+            wh_code: whCode,
+            items: items
+        };
+    }
+    window.__afdExtractOrderData = extractOrderDataFromWmsResponse;
+
+
     // ── 0.1 TỰ ĐỘNG BẮT VÀ HỌC API WMS THỰC TẾ (API SNIFFER / RECORDER) ──────
     if (!window.CAPTURED_WMS_APIS) {
         window.CAPTURED_WMS_APIS = [];
@@ -59,6 +222,8 @@
             const response = await origFetch.apply(this, args);
 
             if (url.includes('/api/apps/process/returninbound/')) {
+                // Nếu tiến trình WMS tự động đang chạy, hoặc đang ở Hub (Desktop Web Mode), hoặc đang quét đơn -> Không bắt đơn ngầm
+                const skipSnifferDispatch = Boolean(window.__afdWmsRunning || window.__AFD_DESKTOP_WEB_MODE__ || window.__afdScanningTracking);
                 try {
                     const clone = response.clone();
                     const resJson = await clone.json();
@@ -76,6 +241,19 @@
                     const badge = document.getElementById('afd-captured-count');
                     if (badge) badge.textContent = window.CAPTURED_WMS_APIS.length;
                     console.log('📡 [CAPTURED WMS API]:', record);
+
+                    // Tự động phân tích và bắn sự kiện đơn hàng bắt được trực tiếp từ Web WMS (CHỈ KHI không bị skip)
+                    if (!skipSnifferDispatch) {
+                        try {
+                            const orderData = extractOrderDataFromWmsResponse(url, resJson);
+                            if (orderData && orderData.items && orderData.items.length > 0) {
+                                const trk = (orderData.tracking || orderData.inbound_id || '').trim().toUpperCase();
+                                if (!window.__afdScanningTracking || window.__afdScanningTracking !== trk) {
+                                    window.dispatchEvent(new CustomEvent('afd:web-order-captured', { detail: orderData }));
+                                }
+                            }
+                        } catch (eEvt) {}
+                    }
                 } catch (e) {}
             }
             return response;

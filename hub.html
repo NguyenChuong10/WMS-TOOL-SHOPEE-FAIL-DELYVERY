@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shopee WMS Smart RPA – v4 (CustomTkinter 2026 Edition) - Hub</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Segoe+UI:wght@400;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            background-color: #f1f5f9;
+            font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+        }
+        /* Chiếm 100% màn hình chuẩn Desktop App v4 */
+        body.afd-desktop-web-host #autofd-hud-panel.afd-maximized {
+            top: 0 !important;
+            left: 0 !important;
+            right: 0 !important;
+            bottom: 0 !important;
+            width: 100vw !important;
+            height: 100vh !important;
+            max-width: 100vw !important;
+            max-height: 100vh !important;
+            border-radius: 0 !important;
+            border: none !important;
+            box-shadow: none !important;
+        }
+    </style>
+</head>
+<body class="afd-desktop-web-host bg-slate-100 text-slate-900 antialiased select-none">
+
+    <!-- Fallback khi thu nhỏ cửa sổ -->
+    <div class="fixed inset-0 flex flex-col items-center justify-center p-6 bg-slate-100 z-0">
+        <div class="max-w-xl w-full bg-white rounded-2xl border border-slate-200 shadow-xl p-8 text-center">
+            <div class="w-14 h-14 mx-auto mb-4 rounded-2xl bg-blue-600 text-white flex items-center justify-center text-2xl shadow-lg shadow-blue-600/30">
+                📦
+            </div>
+            <h1 class="text-xl font-extrabold text-slate-900 mb-2">
+                Shopee WMS Smart RPA – v4 (CustomTkinter 2026 Edition)
+            </h1>
+            <p class="text-xs text-slate-500 mb-6 leading-relaxed">
+                Giao diện Hub Web chuẩn xác 100% bản Desktop App (Arriving Auto • QC → Judge → Receive • Đơn Đã Quét Zero-Data-Loss).
+            </p>
+            <div class="flex flex-wrap items-center justify-center gap-3">
+                <button type="button" onclick="reopenDesktopWebApp()" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow transition">
+                    <span>🖥️</span>
+                    <span>Mở Lại Cửa Sổ Desktop App</span>
+                </button>
+                <a href="/" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs shadow transition">
+                    <span>🏠</span>
+                    <span>Về Trang Chủ</span>
+                </a>
+                <button type="button" onclick="window.__afdOpenBookmarkletModal()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-orange-500 hover:bg-orange-600 text-white font-bold text-xs shadow transition">
+                    <span>🔖</span>
+                    <span>Lấy Bookmarklet</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Lấy Nút Kéo Bookmarklet (Tailwind CSS) -->
+    <div id="afd-bookmarklet-helper-modal" class="hidden fixed inset-0 z-[100000000] bg-slate-900/60 backdrop-blur-sm items-center justify-center p-4">
+        <div class="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-6 shadow-2xl text-center relative">
+            <button type="button" onclick="closeBookmarkletModal()" class="absolute top-3 right-3 w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center font-bold">
+                ✕
+            </button>
+            <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-orange-50 border border-orange-200 text-orange-600 text-xs font-bold mb-3">
+                <span>🔖</span>
+                <span>Chế Độ Nhúng Trực Tiếp Trên Web Shopee WMS</span>
+            </div>
+            <h3 class="text-base font-extrabold text-slate-900 mb-2">
+                Kéo Nút Này Lên Thanh Bookmark (Dấu Trang) Chrome
+            </h3>
+            <p class="text-xs text-slate-500 mb-5 leading-relaxed">
+                Ngoài việc dùng trên trang Hub này, bạn có thể kéo nút cam bên dưới thả lên thanh Bookmark của Chrome để bật HUD trực tiếp ngay trên tab Shopee WMS:
+            </p>
+            <div class="my-4">
+                <a id="autofd-bookmarklet-link"
+                   href="#"
+                   onclick="event.preventDefault(); alert('Hãy giữ chuột trái và KÉO nút màu cam này thả lên thanh Bookmark (Ctrl + Shift + B) của trình duyệt Chrome!');"
+                   class="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-xl bg-gradient-to-r from-orange-600 to-orange-500 text-white font-extrabold text-sm shadow-lg shadow-orange-500/30 cursor-grab select-none hover:scale-105 transition">
+                    <span>📦</span>
+                    <span>Auto Fail Delivery v4</span>
+                </a>
+            </div>
+            <div class="flex items-center justify-center gap-2 mt-5 pt-4 border-t border-slate-100">
+                <button type="button" onclick="copyBookmarkletCode()" class="px-3.5 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs">
+                    📋 Copy mã JavaScript Bookmarklet
+                </button>
+                <a href="/autofd/api/template" class="px-3.5 py-2 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold text-xs">
+                    📥 Tải File Mẫu In-Transit (.xlsx)
+                </a>
+                <button type="button" onclick="closeBookmarkletModal()" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs">
+                    Đóng
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        window.__AFD_DESKTOP_WEB_MODE__ = true;
+
+        window.__afdOpenBookmarkletModal = function() {
+            const m = document.getElementById('afd-bookmarklet-helper-modal');
+            if (m) {
+                m.classList.remove('hidden');
+                m.classList.add('flex');
+            }
+        };
+
+        function closeBookmarkletModal() {
+            const m = document.getElementById('afd-bookmarklet-helper-modal');
+            if (m) {
+                m.classList.add('hidden');
+                m.classList.remove('flex');
+            }
+        }
+
+        function copyBookmarkletCode() {
+            const link = document.getElementById('autofd-bookmarklet-link').getAttribute('href');
+            navigator.clipboard.writeText(link).then(() => {
+                if (window.__afdToast) window.__afdToast('Đã sao chép mã Bookmarklet vào Clipboard!', 'ok', 'Đã sao chép');
+            });
+        }
+
+        function reopenDesktopWebApp() {
+            const hud = document.getElementById('autofd-hud-panel');
+            if (hud) {
+                hud.style.display = 'flex';
+                hud.classList.remove('afd-minimized');
+                hud.classList.add('afd-maximized');
+            } else {
+                launchDesktopWebApp();
+            }
+        }
+
+        function launchDesktopWebApp() {
+            const old = document.getElementById('autofd-hud-panel');
+            if (old) old.remove();
+            window.__AUTO_FD_LOADED__ = false;
+            const s = document.createElement('script');
+            s.src = '/static/autofd_bookmarklet.js?t=' + Date.now();
+            document.body.appendChild(s);
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const origin = window.location.origin;
+            const bLink = document.getElementById('autofd-bookmarklet-link');
+            if (bLink) {
+                bLink.setAttribute('href', `javascript:(function(){var s=document.createElement('script');s.src='${origin}/static/autofd_bookmarklet.js?t='+Date.now();document.body.appendChild(s);})();`);
+            }
+            launchDesktopWebApp();
+        });
+    </script>
+</body>
+</html>
+

@@ -631,6 +631,13 @@
             try { saved = localStorage.getItem('hub_theme') || 'dark'; } catch (e) {}
             applyLocalTheme(saved);
 
+            // Tự động gán origin hiện tại (ví dụ: http://127.0.0.1:8005) vào nút kéo thả Bookmarklet
+            const bLink = document.getElementById('autofd-bookmarklet-link');
+            if (bLink) {
+                const origin = window.location.origin;
+                bLink.href = `javascript:(function(){var s=document.createElement('script');s.src='${origin}/static/autofd_bookmarklet.js?t='+Date.now();document.body.appendChild(s);})();`;
+            }
+
             // Toggle dropdown menu cho Avatar Central Hub
             const nav = document.getElementById('hubUserNav');
             const avatarBtn = document.getElementById('hubUserAvatarBtn');

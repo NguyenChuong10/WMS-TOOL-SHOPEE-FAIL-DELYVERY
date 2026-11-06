@@ -96,10 +96,10 @@ class ArrivingTabMixin:
         self.arr_tree.grid(row=0, column=0, sticky="nsew")
 
         font_family = "Segoe UI" if platform.system() == "Windows" else ".AppleSystemUIFont"
-        self.arr_tree.tag_configure("arr_ok",      background="#bbf7d0", foreground="#15803d", font=(font_family, 10, "bold"))
-        self.arr_tree.tag_configure("arr_err",     background="#fee2e2", foreground="#b91c1c", font=(font_family, 10, "bold"))
-        self.arr_tree.tag_configure("arr_nodata",  background="#fef9c3", foreground="#854d0e", font=(font_family, 10, "bold"))
-        self.arr_tree.tag_configure("arr_pending", background="#f1f5f9", foreground="#475569", font=(font_family, 10))
+        self.arr_tree.tag_configure("arr_ok",      background="#4ade80", foreground="#052e16", font=(font_family, 10, "bold"))
+        self.arr_tree.tag_configure("arr_err",     background="#f87171", foreground="#450a0a", font=(font_family, 10, "bold"))
+        self.arr_tree.tag_configure("arr_nodata",  background="#facc15", foreground="#422006", font=(font_family, 10, "bold"))
+        self.arr_tree.tag_configure("arr_pending", background="#93c5fd", foreground="#0f172a", font=(font_family, 10, "bold"))
 
         self.arr_tree.bind("<Button-1>", self._arr_tree_click)
         self.arr_tree.bind("<MouseWheel>",

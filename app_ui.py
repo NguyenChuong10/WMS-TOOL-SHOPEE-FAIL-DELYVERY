@@ -93,16 +93,16 @@ class ShopeeWMSApp(ArrivingTabMixin, QCTabMixin):
                         background="#ffffff",
                         foreground="#0f172a",
                         fieldbackground="#ffffff",
-                        font=(font_family, 10),
-                        rowheight=28,
+                        font=(font_family, 10, "bold"),
+                        rowheight=32,
                         borderwidth=0,
                         relief="flat")
         style.configure("Treeview.Heading",
-                        background="#f1f5f9",
-                        foreground="#1e293b",
+                        background="#cbd5e1",
+                        foreground="#0f172a",
                         font=(font_family, 10, "bold"),
                         relief="flat",
-                        padding=(6, 6))
+                        padding=(6, 7))
         style.map("Treeview.Heading", background=[("active", "#e2e8f0")])
         style.map("Treeview", background=[], foreground=[])
 
@@ -500,16 +500,18 @@ class ShopeeWMSApp(ArrivingTabMixin, QCTabMixin):
         else:
             # Nếu đơn đã được quét trước đó hoặc đang hiển thị dòng 'Chưa có data trên WMS'
             existing_rows = [r for r in self.order_rows if r["tracking"] == trk]
-            has_placeholder = any(r.get("sku") == "--- Chưa có data trên WMS ---" for r in existing_rows)
+            has_placeholder = any("Chưa có data" in str(r.get("sku", "")) for r in existing_rows)
 
             if has_placeholder:
-                # Xóa sạch dòng placeholder chưa có data và thay bằng các SKU thật vừa bắt được!
-                self.order_rows = [r for r in self.order_rows if not (r["tracking"] == trk and r.get("sku") == "--- Chưa có data trên WMS ---")]
+                # Xóa sạch dòng placeholder chưa có data in-place và thay bằng các SKU thật vừa bắt được!
+                self.order_rows[:] = [r for r in self.order_rows if not (r["tracking"] == trk and "Chưa có data" in str(r.get("sku", "")))]
                 for it in merged_items:
                     ret_q = int(it.get("return_qty", 1))
                     recv_q = ret_q if auto_fill else 0
                     chk_st = "Đủ ✓" if auto_fill else f"Chờ kiểm (0/{ret_q})"
                     self._add_row(trk, it["sku"], ret_q, recv_q, chk_st, "", is_combo=len(merged_items) > 1, item_name=it.get("item_name", ""), barcodes=it.get("barcodes", []), image=it.get("image", ""))
+                if hasattr(self, "_sync_order_to_history"):
+                    self._sync_order_to_history(trk)
                 self._refresh_table()
                 tot_q = sum(int(it.get("return_qty", 1)) for it in merged_items)
                 self._alert(f"Đã bắt đơn {trk}: {len(merged_items)} SKU ({tot_q} món)", "SUCCESS")
@@ -561,6 +563,8 @@ class ShopeeWMSApp(ArrivingTabMixin, QCTabMixin):
                         self._add_row(trk, it["sku"], ret_q, recv_q, chk_st, "", is_combo=is_combo, item_name=it.get("item_name", ""), barcodes=it.get("barcodes", []), image=it.get("image", ""))
                         updated = True
                 if updated:
+                    if hasattr(self, "_sync_order_to_history"):
+                        self._sync_order_to_history(trk)
                     self._refresh_table()
 
     def _on_pattern_learned(self, name: str):
