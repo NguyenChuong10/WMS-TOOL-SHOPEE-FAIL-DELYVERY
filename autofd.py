@@ -88,6 +88,7 @@ async def get_bookmarklet_js():
 
 
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+app.mount("/autofd/static", StaticFiles(directory=STATIC_DIR), name="autofd_static")
 
 
 

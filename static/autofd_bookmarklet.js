@@ -219,6 +219,12 @@
                 }
             } catch (e) {}
 
+            let targetUrl = url;
+            if (window.location.pathname.includes('/autofd') && targetUrl.startsWith('/api/')) {
+                targetUrl = '/autofd' + targetUrl;
+                args[0] = targetUrl;
+            }
+
             const response = await origFetch.apply(this, args);
 
             if (url.includes('/api/apps/process/returninbound/')) {
@@ -5615,7 +5621,11 @@
 
     function getHistoryApiBase() {
         const isLocal = (location.hostname === '127.0.0.1' || location.hostname === 'localhost');
-        return isLocal ? '' : (typeof OPS_HOST !== 'undefined' ? OPS_HOST : '');
+        if (isLocal) {
+            return location.pathname.includes('/autofd') ? '/autofd' : '';
+        }
+        const host = typeof OPS_HOST !== 'undefined' ? OPS_HOST : 'https://ops-nhanpt.site';
+        return `${host}/autofd`;
     }
 
     function loadLocalHistoryMirror() {

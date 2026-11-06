@@ -142,20 +142,26 @@
             }
         }
 
+        function getAutoFdPrefix() {
+            return window.location.pathname.includes('/autofd') ? '/autofd' : '';
+        }
+
         function launchDesktopWebApp() {
             const old = document.getElementById('autofd-hud-panel');
             if (old) old.remove();
             window.__AUTO_FD_LOADED__ = false;
+            const prefix = getAutoFdPrefix();
             const s = document.createElement('script');
-            s.src = '/static/autofd_bookmarklet.js?t=' + Date.now();
+            s.src = prefix + '/static/autofd_bookmarklet.js?t=' + Date.now();
             document.body.appendChild(s);
         }
 
         document.addEventListener('DOMContentLoaded', () => {
             const origin = window.location.origin;
+            const prefix = getAutoFdPrefix();
             const bLink = document.getElementById('autofd-bookmarklet-link');
             if (bLink) {
-                bLink.setAttribute('href', `javascript:(function(){var s=document.createElement('script');s.src='${origin}/static/autofd_bookmarklet.js?t='+Date.now();document.body.appendChild(s);})();`);
+                bLink.setAttribute('href', `javascript:(function(){var s=document.createElement('script');s.src='${origin}${prefix}/static/autofd_bookmarklet.js?t='+Date.now();document.body.appendChild(s);})();`);
             }
             launchDesktopWebApp();
         });

@@ -219,6 +219,12 @@
                 }
             } catch (e) {}
 
+            let targetUrl = url;
+            if (window.location.pathname.includes('/autofd') && targetUrl.startsWith('/api/')) {
+                targetUrl = '/autofd' + targetUrl;
+                args[0] = targetUrl;
+            }
+
             const response = await origFetch.apply(this, args);
 
             if (url.includes('/api/apps/process/returninbound/')) {

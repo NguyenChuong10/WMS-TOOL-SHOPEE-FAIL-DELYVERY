@@ -2131,7 +2131,11 @@
 
     function getHistoryApiBase() {
         const isLocal = (location.hostname === '127.0.0.1' || location.hostname === 'localhost');
-        return isLocal ? '' : (typeof OPS_HOST !== 'undefined' ? OPS_HOST : '');
+        if (isLocal) {
+            return location.pathname.includes('/autofd') ? '/autofd' : '';
+        }
+        const host = typeof OPS_HOST !== 'undefined' ? OPS_HOST : 'https://ops-nhanpt.site';
+        return `${host}/autofd`;
     }
 
     function loadLocalHistoryMirror() {
