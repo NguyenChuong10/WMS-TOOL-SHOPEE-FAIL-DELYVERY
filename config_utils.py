@@ -105,6 +105,13 @@ def load_config() -> dict:
                     cfg["warehouse"] = pd.get("wh_code")
                 if pd.get("csrf"):
                     cfg["csrf"] = pd.get("csrf")
+            # Tự động lưu bản sao sang config.json (đã nằm trong .gitignore) để bảo toàn session riêng trên server
+            if cfg.get("cookie") and not os.path.exists(CONFIG_PATH):
+                try:
+                    with open(CONFIG_PATH, "w", encoding="utf-8") as fc:
+                        json.dump(cfg, fc, ensure_ascii=False, indent=2)
+                except Exception:
+                    pass
         except Exception:
             pass
     return cfg

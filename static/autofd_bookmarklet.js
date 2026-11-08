@@ -2062,8 +2062,8 @@
                 ${p.icon}
             </div>
             <div style="flex:1; min-width:0; padding-right:4px;">
-                <div style="font-size:11.5px; font-weight:700; line-height:1.25; margin-bottom:2px;">${title || p.defaultTitle}</div>
-                <div style="font-size:11px; opacity:0.88; line-height:1.4; word-break:break-word;">${message}</div>
+                <div style="font-size:11.5px; font-weight:700; line-height:1.25; margin-bottom:2px;">${escapeHtml(title || p.defaultTitle)}</div>
+                <div style="font-size:11px; opacity:0.88; line-height:1.4; word-break:break-word;">${escapeHtml(message)}</div>
             </div>
             <button type="button" class="afd-shadcn-toast-close" title="Đóng">✕</button>
             <div style="position:absolute; bottom:0; left:0; right:0; height:2.5px; background:rgba(255,255,255,0.06);">
@@ -3169,10 +3169,10 @@
                 const statusColor = isColor ? (r.quality === 'Damage' ? '#dc2626' : '#16a34a') : '#000000';
                 rowsHtml += `
                     <tr>
-                        <td style="border:1px solid #000;padding:6px 10px;font-weight:700;font-family:'Times New Roman',Times,serif;font-size:14px;color:#000000;">${r.tracking}</td>
-                        <td style="border:1px solid #000;padding:6px 10px;text-align:center;font-weight:700;color:#000000;">${r.wh || 'VNDL'}</td>
+                        <td style="border:1px solid #000;padding:6px 10px;font-weight:700;font-family:'Times New Roman',Times,serif;font-size:14px;color:#000000;">${escapeHtml(r.tracking)}</td>
+                        <td style="border:1px solid #000;padding:6px 10px;text-align:center;font-weight:700;color:#000000;">${escapeHtml(r.wh || 'VNDL')}</td>
                         <td style="border:1px solid #000;padding:6px 10px;text-align:center;font-weight:600;color:#000000;">1</td>
-                        <td style="border:1px solid #000;padding:6px 10px;text-align:center;font-weight:700;color:${statusColor};">${r.quality || 'Good'}</td>
+                        <td style="border:1px solid #000;padding:6px 10px;text-align:center;font-weight:700;color:${statusColor};">${escapeHtml(r.quality || 'Good')}</td>
                         <td style="border:1px solid #000;padding:6px 10px;"></td>
                     </tr>
                 `;
@@ -3194,11 +3194,11 @@
                 </div>
                 <div style="flex:1;text-align:center;padding:0 10px;">
                     <h1 style="margin:0;font-size:19px;font-weight:bold;color:#000000;text-transform:uppercase;white-space:nowrap;letter-spacing:0.5px;font-family:'Times New Roman',Times,serif;">PHIẾU GIAO NHẬN HÀNG TRẢ</h1>
-                    <div style="font-size:13px;margin-top:3px;font-style:italic;color:#000000;font-family:'Times New Roman',Times,serif;">Ngày: ${dateVal}</div>
+                    <div style="font-size:13px;margin-top:3px;font-style:italic;color:#000000;font-family:'Times New Roman',Times,serif;">Ngày: ${escapeHtml(dateVal)}</div>
                 </div>
                 <div style="min-width:170px;text-align:right;font-size:13px;line-height:1.5;color:#000000;font-family:'Times New Roman',Times,serif;white-space:nowrap;">
-                    <div>Đơn vị vận chuyển: <strong style="color:#000000;">${finalCarrier}</strong></div>
-                    <div>Người nhận: <strong style="color:#000000;">${receiverVal}</strong></div>
+                    <div>Đơn vị vận chuyển: <strong style="color:#000000;">${escapeHtml(finalCarrier)}</strong></div>
+                    <div>Người nhận: <strong style="color:#000000;">${escapeHtml(receiverVal)}</strong></div>
                 </div>
             </div>
 
@@ -5069,19 +5069,21 @@
 
         bData.currentTracking = row.tracking;
         const itemStyle = 'padding:6px 12px; cursor:pointer; display:flex; align-items:center; gap:8px; transition:background 0.12s;';
+        const safeRowTrk = escapeHtml(row.tracking);
+        const safeRowSku = escapeHtml(row.sku);
         qcCtxMenu.innerHTML = `
             <div style="padding:5px 12px; font-size:10.5px; color:#94a3b8; border-bottom:1px solid #334155; font-weight:700;">
-                📦 ${row.tracking} • ${row.sku}
+                📦 ${safeRowTrk} • ${safeRowSku}
             </div>
-            <div class="afd-ctx-item" style="${itemStyle}" data-act="edit">✏️ Sửa số lượng nhận (Nhận: ${row.receiveQty})</div>
-            <div class="afd-ctx-item" style="${itemStyle}; color:#34d399;" data-act="fill-item">✓ Nhận đủ món này (${row.returnQty})</div>
-            <div class="afd-ctx-item" style="${itemStyle}; color:#10b981; font-weight:700;" data-act="fill-order">✓ Nhận đủ cả đơn (${row.tracking})</div>
+            <div class="afd-ctx-item" style="${itemStyle}" data-act="edit">✏️ Sửa số lượng nhận (Nhận: ${escapeHtml(row.receiveQty)})</div>
+            <div class="afd-ctx-item" style="${itemStyle}; color:#34d399;" data-act="fill-item">✓ Nhận đủ món này (${escapeHtml(row.returnQty)})</div>
+            <div class="afd-ctx-item" style="${itemStyle}; color:#10b981; font-weight:700;" data-act="fill-order">✓ Nhận đủ cả đơn (${safeRowTrk})</div>
             <div style="border-top:1px solid #334155; margin:3px 0;"></div>
-            <div class="afd-ctx-item" style="${itemStyle}; color:#38bdf8;" data-act="copy-trk">📋 Copy mã Tracking (${row.tracking})</div>
-            <div class="afd-ctx-item" style="${itemStyle}; color:#38bdf8;" data-act="copy-sku">📋 Copy mã SKU (${row.sku})</div>
+            <div class="afd-ctx-item" style="${itemStyle}; color:#38bdf8;" data-act="copy-trk">📋 Copy mã Tracking (${safeRowTrk})</div>
+            <div class="afd-ctx-item" style="${itemStyle}; color:#38bdf8;" data-act="copy-sku">📋 Copy mã SKU (${safeRowSku})</div>
             <div style="border-top:1px solid #334155; margin:3px 0;"></div>
             <div class="afd-ctx-item" style="${itemStyle}; color:#fca5a5;" data-act="del-row">✕ Xóa dòng SKU này</div>
-            <div class="afd-ctx-item" style="${itemStyle}; color:#f87171; font-weight:700;" data-act="del-order">🗑️ Xóa cả đơn (${row.tracking})</div>
+            <div class="afd-ctx-item" style="${itemStyle}; color:#f87171; font-weight:700;" data-act="del-order">🗑️ Xóa cả đơn (${safeRowTrk})</div>
             <div class="afd-ctx-item" style="${itemStyle}; color:#ef4444;" data-act="del-batch">✕ Xóa / Đóng Lô ${activeBatch}</div>
         `;
 

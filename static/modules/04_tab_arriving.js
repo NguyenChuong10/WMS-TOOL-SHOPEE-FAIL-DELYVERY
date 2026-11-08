@@ -612,10 +612,10 @@
                 const statusColor = isColor ? (r.quality === 'Damage' ? '#dc2626' : '#16a34a') : '#000000';
                 rowsHtml += `
                     <tr>
-                        <td style="border:1px solid #000;padding:6px 10px;font-weight:700;font-family:'Times New Roman',Times,serif;font-size:14px;color:#000000;">${r.tracking}</td>
-                        <td style="border:1px solid #000;padding:6px 10px;text-align:center;font-weight:700;color:#000000;">${r.wh || 'VNDL'}</td>
+                        <td style="border:1px solid #000;padding:6px 10px;font-weight:700;font-family:'Times New Roman',Times,serif;font-size:14px;color:#000000;">${escapeHtml(r.tracking)}</td>
+                        <td style="border:1px solid #000;padding:6px 10px;text-align:center;font-weight:700;color:#000000;">${escapeHtml(r.wh || 'VNDL')}</td>
                         <td style="border:1px solid #000;padding:6px 10px;text-align:center;font-weight:600;color:#000000;">1</td>
-                        <td style="border:1px solid #000;padding:6px 10px;text-align:center;font-weight:700;color:${statusColor};">${r.quality || 'Good'}</td>
+                        <td style="border:1px solid #000;padding:6px 10px;text-align:center;font-weight:700;color:${statusColor};">${escapeHtml(r.quality || 'Good')}</td>
                         <td style="border:1px solid #000;padding:6px 10px;"></td>
                     </tr>
                 `;
@@ -637,11 +637,11 @@
                 </div>
                 <div style="flex:1;text-align:center;padding:0 10px;">
                     <h1 style="margin:0;font-size:19px;font-weight:bold;color:#000000;text-transform:uppercase;white-space:nowrap;letter-spacing:0.5px;font-family:'Times New Roman',Times,serif;">PHIẾU GIAO NHẬN HÀNG TRẢ</h1>
-                    <div style="font-size:13px;margin-top:3px;font-style:italic;color:#000000;font-family:'Times New Roman',Times,serif;">Ngày: ${dateVal}</div>
+                    <div style="font-size:13px;margin-top:3px;font-style:italic;color:#000000;font-family:'Times New Roman',Times,serif;">Ngày: ${escapeHtml(dateVal)}</div>
                 </div>
                 <div style="min-width:170px;text-align:right;font-size:13px;line-height:1.5;color:#000000;font-family:'Times New Roman',Times,serif;white-space:nowrap;">
-                    <div>Đơn vị vận chuyển: <strong style="color:#000000;">${finalCarrier}</strong></div>
-                    <div>Người nhận: <strong style="color:#000000;">${receiverVal}</strong></div>
+                    <div>Đơn vị vận chuyển: <strong style="color:#000000;">${escapeHtml(finalCarrier)}</strong></div>
+                    <div>Người nhận: <strong style="color:#000000;">${escapeHtml(receiverVal)}</strong></div>
                 </div>
             </div>
 

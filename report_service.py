@@ -315,13 +315,21 @@ def parse_in_transit_excel(content: bytes, filename: str):
         return JSONResponse({"status": "error", "success": False, "message": f"Lỗi đọc file Excel: {str(e)}"}, status_code=400)
 
 
+def _sanitize_excel_cell(val: Any) -> Any:
+    """Chống Excel Formula Injection (CSV/XLSX Injection) khi chuỗi bắt đầu bằng =, +, -, @."""
+    if isinstance(val, str) and val and val[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return f"'{val}"
+    return val
+
+
 def build_export_excel(payload: ExportPayload):
     """Xuất danh sách đơn hàng sang file Excel định dạng đẹp."""
     wb = openpyxl.Workbook()
     ws = wb.active
-    ws.title = payload.title[:30]
+    safe_title = re.sub(r'[\\/*?:\[\]\r\n"]+', "_", payload.title or "Report").strip() or "Report"
+    ws.title = safe_title[:30]
 
-    ws.append(payload.columns)
+    ws.append([_sanitize_excel_cell(c) for c in payload.columns])
     for col_idx in range(1, len(payload.columns) + 1):
         cell = ws.cell(row=1, column=col_idx)
         cell.font = openpyxl.styles.Font(bold=True, color="FFFFFF")
@@ -329,7 +337,7 @@ def build_export_excel(payload: ExportPayload):
         cell.alignment = openpyxl.styles.Alignment(horizontal="center", vertical="center")
 
     for row in payload.rows:
-        ws.append(row)
+        ws.append([_sanitize_excel_cell(v) for v in row])
 
     for col in ws.columns:
         col_letter = openpyxl.utils.get_column_letter(col[0].column)
@@ -341,7 +349,8 @@ def build_export_excel(payload: ExportPayload):
     wb.save(buf)
     buf.seek(0)
 
-    filename = f"{payload.title.replace(' ', '_')}_{time.strftime('%Y%m%d_%H%M%S')}.xlsx"
+    safe_file_prefix = re.sub(r"[^A-Za-z0-9_\-]+", "_", safe_title)[:40] or "Report"
+    filename = f"{safe_file_prefix}_{time.strftime('%Y%m%d_%H%M%S')}.xlsx"
     return StreamingResponse(
         buf,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

@@ -37,6 +37,13 @@ def has_autofd_permission(perms: dict) -> bool:
     return False
 
 
+def _get_jwt_secret() -> str:
+    env_secret = os.environ.get("CENTRAL_HUB_SECRET_KEY", "").strip()
+    if env_secret:
+        return env_secret
+    return getattr(central_auth, "SECRET_KEY", "shopee_central_hub_super_secret")
+
+
 def verify_bookmarklet_login_service(req: BookmarkletLoginRequest):
     email = req.email.strip().lower()
     plain_password = req.password
@@ -45,6 +52,7 @@ def verify_bookmarklet_login_service(req: BookmarkletLoginRequest):
     if not os.path.exists(db_file):
         return JSONResponse({"success": False, "message": "Không tìm thấy cơ sở dữ liệu Central Hub!"}, status_code=500)
 
+    conn = None
     try:
         conn = sqlite3.connect(db_file)
         conn.row_factory = sqlite3.Row
@@ -53,11 +61,9 @@ def verify_bookmarklet_login_service(req: BookmarkletLoginRequest):
         user = c.fetchone()
 
         if not user:
-            conn.close()
             return JSONResponse({"success": False, "message": "Email hoặc mật khẩu không chính xác!"}, status_code=401)
 
         if user["status"] != "active":
-            conn.close()
             return JSONResponse({"success": False, "message": "Tài khoản của bạn đã bị khóa hoặc ngừng kích hoạt!"}, status_code=403)
 
         pw_ok = False
@@ -68,12 +74,10 @@ def verify_bookmarklet_login_service(req: BookmarkletLoginRequest):
             pw_ok = bcrypt.checkpw(plain_password.encode("utf-8"), user["password"].encode("utf-8"))
 
         if not pw_ok:
-            conn.close()
             return JSONResponse({"success": False, "message": "Email hoặc mật khẩu không chính xác!"}, status_code=401)
 
         c.execute("SELECT project, role FROM permissions WHERE user_id=?", (user["id"],))
         perms = {row["project"]: row["role"] for row in c.fetchall()}
-        conn.close()
 
         if not has_autofd_permission(perms):
             return JSONResponse({
@@ -88,7 +92,7 @@ def verify_bookmarklet_login_service(req: BookmarkletLoginRequest):
             "permissions": perms,
             "exp": datetime.utcnow() + timedelta(days=7)
         }
-        secret = getattr(central_auth, "SECRET_KEY", "shopee_central_hub_super_secret")
+        secret = _get_jwt_secret()
         algorithm = getattr(central_auth, "ALGORITHM", "HS256")
         token = jwt.encode(token_data, secret, algorithm=algorithm)
 
@@ -101,8 +105,14 @@ def verify_bookmarklet_login_service(req: BookmarkletLoginRequest):
             "token": token,
             "message": "Đăng nhập và xác thực thành công!"
         }
-    except Exception as e:
-        return JSONResponse({"success": False, "message": f"Lỗi xác thực: {str(e)}"}, status_code=500)
+    except Exception:
+        return JSONResponse({"success": False, "message": "Lỗi hệ thống khi xác thực đăng nhập!"}, status_code=500)
+    finally:
+        if conn:
+            try:
+                conn.close()
+            except Exception:
+                pass
 
 
 def verify_bookmarklet_token_service(req: BookmarkletTokenRequest):
@@ -110,9 +120,10 @@ def verify_bookmarklet_token_service(req: BookmarkletTokenRequest):
     if not token:
         return JSONResponse({"success": False, "message": "Token trống"}, status_code=401)
 
+    conn = None
     try:
         import jwt
-        secret = getattr(central_auth, "SECRET_KEY", "shopee_central_hub_super_secret")
+        secret = _get_jwt_secret()
         algorithm = getattr(central_auth, "ALGORITHM", "HS256")
         payload = jwt.decode(token, secret, algorithms=[algorithm])
         email = payload.get("sub", "").strip().lower()
@@ -124,12 +135,10 @@ def verify_bookmarklet_token_service(req: BookmarkletTokenRequest):
         c.execute("SELECT id, email, status FROM users WHERE LOWER(email)=?", (email,))
         user = c.fetchone()
         if not user or user["status"] != "active":
-            conn.close()
             return JSONResponse({"success": False, "message": "Tài khoản không hoạt động"}, status_code=401)
 
         c.execute("SELECT project, role FROM permissions WHERE user_id=?", (user["id"],))
         perms = {row["project"]: row["role"] for row in c.fetchall()}
-        conn.close()
 
         if not has_autofd_permission(perms):
             return JSONResponse({"success": False, "message": "Tài khoản chưa được cấp quyền Auto Fail Delivery"}, status_code=403)
@@ -142,6 +151,12 @@ def verify_bookmarklet_token_service(req: BookmarkletTokenRequest):
             "role": role_desc,
             "permissions": perms
         }
-    except Exception as e:
-        return JSONResponse({"success": False, "message": f"Token hết hạn hoặc không hợp lệ: {str(e)}"}, status_code=401)
+    except Exception:
+        return JSONResponse({"success": False, "message": "Token hết hạn hoặc không hợp lệ!"}, status_code=401)
+    finally:
+        if conn:
+            try:
+                conn.close()
+            except Exception:
+                pass
 

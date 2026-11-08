@@ -103,8 +103,8 @@
                 ${p.icon}
             </div>
             <div style="flex:1; min-width:0; padding-right:4px;">
-                <div style="font-size:11.5px; font-weight:700; line-height:1.25; margin-bottom:2px;">${title || p.defaultTitle}</div>
-                <div style="font-size:11px; opacity:0.88; line-height:1.4; word-break:break-word;">${message}</div>
+                <div style="font-size:11.5px; font-weight:700; line-height:1.25; margin-bottom:2px;">${escapeHtml(title || p.defaultTitle)}</div>
+                <div style="font-size:11px; opacity:0.88; line-height:1.4; word-break:break-word;">${escapeHtml(message)}</div>
             </div>
             <button type="button" class="afd-shadcn-toast-close" title="Đóng">✕</button>
             <div style="position:absolute; bottom:0; left:0; right:0; height:2.5px; background:rgba(255,255,255,0.06);">

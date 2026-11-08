@@ -92,7 +92,11 @@ async def strip_autofd_prefix_middleware(request: Request, call_next):
         request.scope["path"] = "/"
     elif path.startswith("/autofd/"):
         request.scope["path"] = path[len("/autofd"):]
-    return await call_next(request)
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    return response
 
 
 @app.get("/static/autofd_bookmarklet.js")
@@ -578,16 +582,31 @@ async def save_sku_block(payload: SkuBlockPayload):
 # =============================================================================
 # IN-TRANSIT PARSER, DATABASE & EXCEL EXPORT ROUTES
 # =============================================================================
+MAX_UPLOAD_BYTES = 25 * 1024 * 1024  # Giới hạn 25MB chống tràn RAM (DoS)
+
+
 @app.get("/api/get_intransit_db")
 async def get_intransit_db(warehouse: str = "VNDL", limit: int = 1500, status: Optional[str] = None):
-    return query_intransit_db(warehouse=warehouse, limit=limit, status=status)
+    safe_limit = min(max(1, int(limit or 1500)), 5000)
+    return query_intransit_db(warehouse=warehouse, limit=safe_limit, status=status)
 
 
 @app.post("/api/parse_in_transit")
 @app.post("/autofd/api/parse_in_transit")
 async def parse_in_transit(request: Request):
+    content_length = request.headers.get("content-length")
+    if content_length and content_length.isdigit() and int(content_length) > MAX_UPLOAD_BYTES:
+        return JSONResponse(
+            {"status": "error", "success": False, "message": "File tải lên vượt quá giới hạn 25MB!"},
+            status_code=413,
+        )
     raw_body = await request.body()
-    filename = request.headers.get("x-filename", "in_transit.xlsx")
+    if len(raw_body) > MAX_UPLOAD_BYTES:
+        return JSONResponse(
+            {"status": "error", "success": False, "message": "File tải lên vượt quá giới hạn 25MB!"},
+            status_code=413,
+        )
+    filename = os.path.basename(request.headers.get("x-filename", "in_transit.xlsx"))
     content_type = request.headers.get("content-type", "")
     file_bytes = raw_body
     if "multipart/form-data" in content_type and "boundary=" in content_type:
@@ -827,6 +846,27 @@ async def forward_to_real_wms(request: Request, endpoint_path: str):
     csrf = cookies.get("csrftoken", "") or cfg.get("csrf", "") or (learner_mgr.learner.csrf if learner_mgr.learner else "")
 
     clean_path = re.sub(r"^/autofd(?=/|$)", "", endpoint_path or "") or "/"
+
+    # Chặn SSRF / Path Traversal: chỉ cho phép chuyển tiếp đúng nhánh API của Shopee WMS
+    if (
+        not (clean_path.startswith("/api/apps/") or clean_path.startswith("/api/v2/apps/"))
+        or ".." in clean_path
+        or "//" in clean_path
+        or "\\" in clean_path
+        or "@" in clean_path
+        or "\r" in clean_path
+        or "\n" in clean_path
+    ):
+        return JSONResponse(
+            {"retcode": -1, "code": -1, "message": "Đường dẫn API WMS không hợp lệ!"},
+            status_code=400,
+        )
+
+    if request.method not in ("GET", "POST"):
+        return JSONResponse(
+            {"retcode": -1, "code": -1, "message": "Phương thức HTTP không được phép!"},
+            status_code=405,
+        )
 
     req_body = None
     body_json = {}
