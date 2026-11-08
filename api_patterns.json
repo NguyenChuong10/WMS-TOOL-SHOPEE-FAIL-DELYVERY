@@ -25,6 +25,14 @@
         "return_reason": 0
       }
     },
+    "qc_confirm_auto_judge": {
+      "url": "https://wms.ssc.shopee.vn/api/apps/process/returninbound/riqc/confirm_auto_judge",
+      "method": "POST",
+      "sample_payload": {
+        "inbound_id": "",
+        "auto_judge_item_list": []
+      }
+    },
     "judging_submit": {
       "url": "https://wms.ssc.shopee.vn/api/apps/process/returninbound/judge/next_item_judge",
       "method": "POST",
@@ -58,38 +66,48 @@
         "qty": 1,
         "uid_list": []
       }
-    },
-    "qc_confirm_auto_judge": {
-      "url": "https://wms.ssc.shopee.vn/api/apps/process/returninbound/riqc/confirm_auto_judge",
-      "method": "POST",
-      "sample_payload": {
-        "inbound_id": "",
-        "auto_judge_item_list": []
-      }
     }
   },
   "cookies": {
-    "DF": "100213527",
-    "_QPWSDCXHZQA": "cffd4456-908d-415d-e165-f2c55fd4cd39",
-    "REC7iLP4Q": "d4a3e66b-6d6d-4230-a0ae-933822607ea8",
-    "SPC_SEC_SI": "v1-T0ZXZXk4OEVldmMxaG8zYmwJ6WWiQlLQNyMxAIExgSCg5piYvHKu7H9b5fDotPSG4KeYsZQvGP74+n+3Eq7e+eaZP2P3LXE+3lczcmB9lAk=",
-    "SPC_R_T_IV": "Y2QzMktaUDF4NUZuZ2ZhRg==",
-    "SPC_T_IV": "Y2QzMktaUDF4NUZuZ2ZhRg==",
-    "SPC_B_SI": "nb/ZagAAAABTS296c3lUaxr9OwcAAAAAa2V1Sk53dVM=",
-    "SPC_SI": "nb/ZagAAAABTS296c3lUaxn9OwcAAAAASmdiVHZZV04=",
-    "SPC_F": "64Qxn3z46L6yR6436dR8fxE2cnPSTErx",
-    "REC_T_ID": "0b811520-d8f7-11f1-bf80-decba0fcf110",
-    "SPC_R_T_ID": "0xFRrsCerH9VB+lKXbA+IgtvptoZIGe9Bxjg01LL+8Lxx8uGSmxpT3kvSabNZLGuNyugO5x00YVtvfYclHFvxzOhjkbY87+9figsg90onNd4CQStIyUiot7iURBe644xgaL6R+iVD30BK62PtlqL/ozAKPfarQBBdVSw1V+Clpk=",
-    "SPC_T_ID": "0xFRrsCerH9VB+lKXbA+IgtvptoZIGe9Bxjg01LL+8Lxx8uGSmxpT3kvSabNZLGuNyugO5x00YVtvfYclHFvxzOhjkbY87+9figsg90onNd4CQStIyUiot7iURBe644xgaL6R+iVD30BK62PtlqL/ozAKPfarQBBdVSw1V+Clpk=",
-    "SPC_CLIENTID": "NjRReG4zejQ2TDZ5sfgojjyazmalcorg",
-    "csrftoken": "Wv6f9NkdBeFDQJl0L1e6FVfGxWuE6XRN",
+    "DF": "612898525",
+    "_QPWSDCXHZQA": "3113c645-6174-4151-b103-b0ddb78e0a93",
+    "REC7iLP4Q": "ba66e6cb-9716-4de2-94a7-abb4ad4ba2e3",
+    "SPC_CLIENTID": "TXMwYWhRRk03b1Rrnmsebrznljnrrikh",
+    "REC_T_ID": "9d1b5a14-cdd3-11f1-bcb9-c27ce23b77eb",
+    "SPC_T_ID": "4Pd2XDYW0iCMBeoFTd1MEeD7MZE1PoUCC4c6LQDdtIWmNgobA0fmXYKrhujgcqdXYeWaaT21Y1EiTGSIsRbPwRdfEhSbjTSaHyC4Pyc2IIgViWwUA5NxCFJee5ZrCVRxK82x+0sOZISOpQ6Xz7iEedmhQ3kSGtXxFCqA4u7i6TA=",
+    "SPC_T_IV": "d0dPZ2F0MmtjaFcxYlUwNg==",
+    "SPC_F": "Ms0ahQFM7oTkkWF0Y2eVMmciJTSIZ8Lo",
+    "SPC_R_T_ID": "4Pd2XDYW0iCMBeoFTd1MEeD7MZE1PoUCC4c6LQDdtIWmNgobA0fmXYKrhujgcqdXYeWaaT21Y1EiTGSIsRbPwRdfEhSbjTSaHyC4Pyc2IIgViWwUA5NxCFJee5ZrCVRxK82x+0sOZISOpQ6Xz7iEedmhQ3kSGtXxFCqA4u7i6TA=",
+    "SPC_R_T_IV": "d0dPZ2F0MmtjaFcxYlUwNg==",
+    "wms_device_id": "",
+    "NID": "CuUBCAESlwEBM9Agl35mBZF7ipFfObxctXZPx0hqIb_vbVboFlk5ovEtraqHe_y-cDPQXnNNPvfLvgYFh3PINgZUJSbKMDW2t_EJ28AEj4Yx7ffrBzGOZ1CQarSXapYtqFj2wJTKkmntjsI6D5aD4YjopycK9ZgH-c7QUl9Dh4FKI1TQBFj71pHuP9uSfnio7izDVskK-AIyaft0vNNDKAEyRQFwSkLPeHJsaTOPDecHR9_xcIKvFIEIGbB7WfJf2seCQ9W8IrHlhg9P9G1Pbl6nsLpujQwevXfEUI6PAzel4xrUFek8DA",
+    "SPC_B_SI": "OrnZagAAAAByZXJ0Tll1bt0u6wcAAAAAS1Ftd0ZFc2E=",
+    "SPC_SI": "OrnZagAAAAByZXJ0Tll1btwu6wcAAAAAQUpBd2IxdDA=",
+    "SPC_SEC_SI": "v1-a1FWWkJkUTZiRUNRS1ozdGm3wVNpXm0l31u+gMedJlfA38nQUxANOPHzPv8/4J4pqDfpt9V4CP04q6nkxVeIJbB+oHOswVb16VOZzAVNzQ4=",
+    "csrftoken": "ptMpqAGlnPidu6xOjHAQfjgzhGNxhSKh",
     "language": "en",
-    "_sapid": "4ea8f41b64ed18714bf5381912bf6308761dbdf0e907ba908116928b",
-    "shopee_webUnique_ccd": "g7b93izhL8mHMS9o%2BfoKBg%3D%3D%7CCfjpdHqXWdE%2BNS7Fdx9R8y3Fo%2FnrJTcic8zuy8H9jcMKuZeEXlW4YEz6RjlRVlnvhmRGRYbfsrY7ox4%3D%7CEZB7aaPGnEi%2BqMJl%7C08%7C3",
-    "ds": "0bd4b2f3bccdb092f6797cf7bca2847b"
+    "_sapid": "39ef1484067acdee3cb2d8869ae2fbf56f995b6aa70665f692bafa6d",
+    "shopee_webUnique_ccd": "7fT84BalEK4A04Bp1XpxVA%3D%3D%7CQQvmWhwEHASlY9m%2BJPlp%2BFuTyn9RZGXWOesGM%2BxvlmTyskthLYLdf4bE%2BRxvHrqfF1Bcep%2FOPgyiiQ%3D%3D%7C3gc9VAMp%2BkM4C8Rw%7C08%7C3",
+    "ds": "2a6303022e73d3d742e43e9e6577e889",
+    "SPC_B_EC": "ANLzAre0bK274efoZCZod0KXrhcRb/6S/7U5H/aLkjodh7NZ+/77HqrXKgEx/NAT4HDmjD4ydIGrfP+c+xbh67CNOU3Xi5u84fdGwTHt6PANw2mR0lST5bE+fWesylvMAb6LWmpOQnTYVhhB9kPSLT8ak/DE53y/VwS3GnfWq9EWaSiZgXm413Gs0rhsw8ZgU8Z4w+LqkeQibvlFC9vOb6CSvMYwhYvdLN5ZWNF031OF53uLz9Lisws+XOlFPMBEpx5F6SupyFk+a0O6YkhJbtbtVQGrKqHpuWy+yAQE++78E6pHm0F7jbT2zboiTg6niPMT5eqsJAzId7N2vK+zWgu5np42b0cWyVdTebVjyyCckT1hRQHsLpc4+z8br6VbT6gpnCM=.ABKXNDZEh/xP34FdO4WeieTJSGg07PEfZrhkVCOK7hie",
+    "wms_user_id": "854585",
+    "wms_user_skey": "v26LA5AmpRDvJFR9aSXWc8ANXQ1WyWGuoucexvCjpm38RMi3eg9qMr99BRntmnq5",
+    "wms_header": "",
+    "wms_display_name": "nguyendinhnguyenchuong@wms-vn-bpo.com",
+    "setting_timezone": "7",
+    "setting_lang": "en",
+    "sys_clean_old_cookie": "1",
+    "wms_setting_lang": "en",
+    "wms_setting_timezone": "7",
+    "wms_sys_type": "TRUE",
+    "wms_cid": "VN",
+    "setting_whs": "VNDL",
+    "setting_whs_v2": "VNDL",
+    "wms_setting_whs_v2": "VNDL",
+    "trace_id": "2993c71:RMSLIVEVN0ac1b78a4983621823511201"
   },
-  "csrf": "Wv6f9NkdBeFDQJl0L1e6FVfGxWuE6XRN",
-  "captured_at": "2026-11-06T11:04:41.852544",
-  "captured_at_ts": 1793937881.8525448,
+  "csrf": "ptMpqAGlnPidu6xOjHAQfjgzhGNxhSKh",
+  "captured_at": "2026-11-08T10:02:30.108502",
+  "captured_at_ts": 1794106950.1085024,
   "wh_code": "VNDL"
 }

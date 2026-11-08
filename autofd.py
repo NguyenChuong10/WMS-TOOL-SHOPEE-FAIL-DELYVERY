@@ -1,4 +1,5 @@
 import os
+import re
 import json
 from typing import List, Dict, Any, Optional
 
@@ -72,6 +73,16 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def strip_autofd_prefix_middleware(request: Request, call_next):
+    path = request.scope.get("path", "")
+    if path == "/autofd":
+        request.scope["path"] = "/"
+    elif path.startswith("/autofd/"):
+        request.scope["path"] = path[len("/autofd"):]
+    return await call_next(request)
 
 
 @app.get("/static/autofd_bookmarklet.js")
@@ -623,53 +634,64 @@ async def run_qc_receive_single(payload: QcReceiveSinglePayload):
 
 
 @app.get("/api/fetch_order_skus")
-async def api_fetch_order_skus(tracking: str, wh_code: str = "VNDL"):
-    client = get_client(wh_code)
-    if client and load_config().get("cookie"):
-        try:
-            asn, task_id, items = client.fetch_order_skus(tracking.strip())
-            if items:
+async def api_fetch_order_skus(request: Request, tracking: str, wh_code: str = "VNDL"):
+    if not _is_demo_mode(request):
+        client = get_client(wh_code)
+        if client and load_config().get("cookie"):
+            try:
+                asn, task_id, items = client.fetch_order_skus(tracking.strip())
+                norm_items = []
+                for it in (items or []):
+                    ret_q = int(it.get("return_qty", it.get("returnQty", it.get("qty", 1))) or 1)
+                    norm_items.append({
+                        **it,
+                        "sku": it.get("sku", ""),
+                        "sku_name": it.get("item_name") or it.get("name") or it.get("sku_name") or "",
+                        "returnQty": ret_q,
+                        "qty": ret_q,
+                        "upcs": it.get("barcodes") or it.get("upcs") or [],
+                        "image": it.get("image") or "",
+                    })
                 return {
                     "status": "ok",
                     "tracking": tracking.strip(),
                     "asn": asn,
                     "task_id": task_id,
                     "detected_wh": client.active_wh,
-                    "items": items,
+                    "items": norm_items,
                 }
-        except Exception as e:
-            print(f"[api_fetch_order_skus] Error calling client: {e}")
-    if not client:
-        clean_trk = tracking.strip()
-        wh = wh_code.strip().upper()
+            except Exception as e:
+                print(f"[api_fetch_order_skus] Error calling client: {e}")
         return {
             "status": "ok",
-            "tracking": clean_trk,
-            "asn": f"RI{wh}00012345",
-            "task_id": "TASK_20261101_01",
-            "detected_wh": wh,
-            "items": [
-                {
-                    "sku": "41719877008_253916948277",
-                    "sku_name": "Áo Thun Shopee Ops Test (Size L - Đen)",
-                    "name": "Áo Thun Shopee Ops Test (Size L - Đen)",
-                    "qty": 1,
-                    "returnQty": 1,
-                    "order_qty": 1,
-                    "upcs": ["8934868175223", "41719877008_253916948277"],
-                    "image": "https://cf.shopee.vn/file/vn-11134207-7r98o-lm6t2s8jvxr6fa"
-                }
-            ],
-            "mock": True
+            "tracking": tracking.strip(),
+            "asn": "",
+            "task_id": "",
+            "detected_wh": wh_code.strip().upper(),
+            "items": [],
         }
-    asn, task_id, items = client.fetch_order_skus(tracking.strip())
+
+    clean_trk = tracking.strip()
+    wh = wh_code.strip().upper()
     return {
         "status": "ok",
-        "tracking": tracking.strip(),
-        "asn": asn,
-        "task_id": task_id,
-        "detected_wh": client.active_wh,
-        "items": items,
+        "tracking": clean_trk,
+        "asn": f"RI{wh}00012345",
+        "task_id": "TASK_20261101_01",
+        "detected_wh": wh,
+        "items": [
+            {
+                "sku": "41719877008_253916948277",
+                "sku_name": "Áo Thun Shopee Ops Test (Size L - Đen)",
+                "name": "Áo Thun Shopee Ops Test (Size L - Đen)",
+                "qty": 1,
+                "returnQty": 1,
+                "order_qty": 1,
+                "upcs": ["8934868175223", "41719877008_253916948277"],
+                "image": "https://cf.shopee.vn/file/vn-11134207-7r98o-lm6t2s8jvxr6fa"
+            }
+        ],
+        "mock": True
     }
 
 
@@ -677,12 +699,58 @@ async def api_fetch_order_skus(tracking: str, wh_code: str = "VNDL"):
 # =============================================================================
 # WMS API TRANSPARENT PROXY & MOCK FALLBACK (CHUẨN 100% DESKTOP APP)
 # =============================================================================
+def _is_demo_mode(request: Request) -> bool:
+    if request.headers.get("x-afd-fake-api") == "1" or request.query_params.get("fake_api") == "1":
+        return True
+    host = (request.headers.get("host") or "").lower()
+    is_local = host.startswith("127.0.0.1") or host.startswith("localhost")
+    cfg = load_config()
+    has_cookie = bool(cfg.get("cookie")) or bool(learner_mgr.learner and learner_mgr.learner.cookies)
+    return is_local and not has_cookie
+
+
+def _persist_session_updates(cookies: dict, wh_code: str = "", csrf: str = ""):
+    try:
+        if os.path.exists(PATTERNS_PATH):
+            with open(PATTERNS_PATH, "r", encoding="utf-8") as fp:
+                pd = json.load(fp)
+            if isinstance(pd.get("cookies"), dict):
+                pd["cookies"].update(cookies)
+            else:
+                pd["cookies"] = dict(cookies)
+            if wh_code:
+                pd["wh_code"] = wh_code
+            if csrf:
+                pd["csrf"] = csrf
+            with open(PATTERNS_PATH, "w", encoding="utf-8") as fp:
+                json.dump(pd, fp, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
+    try:
+        if os.path.exists(CONFIG_PATH):
+            with open(CONFIG_PATH, "r", encoding="utf-8") as fc:
+                cfg = json.load(fc)
+            if isinstance(cfg, dict):
+                cfg["cookie"] = "; ".join(f"{k}={v}" for k, v in cookies.items())
+                if wh_code:
+                    cfg["warehouse"] = wh_code
+                if csrf:
+                    cfg["csrf"] = csrf
+                with open(CONFIG_PATH, "w", encoding="utf-8") as fc:
+                    json.dump(cfg, fc, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
+
+
 async def forward_to_real_wms(request: Request, endpoint_path: str):
     """
     Tự động chuyển tiếp request trực tiếp lên Shopee WMS nếu có session cookie sống
-    (được đồng bộ từ APILearner Chrome hoặc config.json).
+    (được đồng bộ từ APILearner Chrome, api_patterns.json hoặc config.json).
     Đảm bảo 100% tính năng và kết quả API đồng nhất với bản Desktop.
     """
+    if request.headers.get("x-afd-fake-api") == "1":
+        return None
+
     cfg = load_config()
     cookie_str = cfg.get("cookie", "")
     if not cookie_str and learner_mgr.learner and learner_mgr.learner.cookies:
@@ -694,35 +762,99 @@ async def forward_to_real_wms(request: Request, endpoint_path: str):
     cookies = parse_cookie_str(cookie_str)
     csrf = cookies.get("csrftoken", "") or cfg.get("csrf", "") or (learner_mgr.learner.csrf if learner_mgr.learner else "")
 
-    target_url = f"https://wms.ssc.shopee.vn{endpoint_path}"
+    clean_path = re.sub(r"^/autofd(?=/|$)", "", endpoint_path or "") or "/"
+
+    req_body = None
+    body_json = {}
+    if request.method in ("POST", "PUT", "PATCH"):
+        req_body = await request.body()
+        if req_body:
+            try:
+                body_json = json.loads(req_body.decode("utf-8", errors="ignore"))
+                if not isinstance(body_json, dict):
+                    body_json = {}
+            except Exception:
+                body_json = {}
+
+    # Đồng bộ chuyển kho (VNDL <-> VNDB) giống WMSApiClient.switch_warehouse
+    if clean_path.endswith("/set_user_setting") and body_json.get("name") == "whs":
+        new_wh = str(body_json.get("value") or "").strip().upper()
+        if new_wh in ("VNDL", "VNDB"):
+            cookies["setting_whs"] = new_wh
+            cookies["setting_whs_v2"] = new_wh
+            cookies["wms_setting_whs_v2"] = new_wh
+            _persist_session_updates(cookies, wh_code=new_wh, csrf=csrf)
+
+    # Nếu request có truyền wh_code trực tiếp (như arrival/scan_sheet_id), đảm bảo cookie kho đồng bộ
+    req_wh = str(body_json.get("wh_code") or request.query_params.get("wh_code") or "").strip().upper()
+    if req_wh in ("VNDL", "VNDB") and cookies.get("setting_whs") != req_wh:
+        cookies["setting_whs"] = req_wh
+        cookies["setting_whs_v2"] = req_wh
+        cookies["wms_setting_whs_v2"] = req_wh
+
+    # Đồng bộ wms_device_id khi thao tác Box ở bước Receiving (giống WMSApiClient)
+    dev_id = str(body_json.get("device_id") or request.query_params.get("device_id") or "").strip().upper()
+    if dev_id:
+        cookies["wms_device_id"] = dev_id
+
+    target_url = f"https://wms.ssc.shopee.vn{clean_path}"
     if request.url.query:
         target_url += f"?{request.url.query}"
+
+    referer = "https://wms.ssc.shopee.vn/v2/returninbound/qc"
+    if "/arrival/" in clean_path or clean_path.endswith("/set_user_setting"):
+        referer = "https://wms.ssc.shopee.vn/v2/returninbound/arrving"
+    elif "/judge/" in clean_path:
+        inb = body_json.get("inbound_id") or request.query_params.get("inbound_id") or ""
+        referer = f"https://wms.ssc.shopee.vn/v2/returninbound/judging?id={inb}" if inb else "https://wms.ssc.shopee.vn/v2/returninbound/judging"
+    elif "/receiving/" in clean_path:
+        referer = "https://wms.ssc.shopee.vn/v2/returninbound/rimassreceive"
 
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
         "Accept": "application/json, text/plain, */*",
+        "Accept-Language": "en-US,en;q=0.9,vi;q=0.8",
         "Origin": "https://wms.ssc.shopee.vn",
-        "Referer": "https://wms.ssc.shopee.vn/v2/returninbound/qc",
+        "Referer": referer,
+        "x-cctv-tenant-id": "WMS",
+        "priority": "u=1, i",
     }
     if csrf:
         headers["x-csrftoken"] = csrf
 
-    req_body = None
     if request.method in ("POST", "PUT", "PATCH"):
-        req_body = await request.body()
-        ct = request.headers.get("content-type")
-        if ct:
-            headers["Content-Type"] = ct
+        ct = request.headers.get("content-type") or "application/json;charset=UTF-8"
+        headers["Content-Type"] = ct
 
     import requests
     s = requests.Session()
     s.cookies.update(cookies)
     try:
         resp = s.request(request.method, target_url, headers=headers, data=req_body, timeout=16)
+        if resp.cookies:
+            updated = False
+            for c in resp.cookies:
+                if cookies.get(c.name) != c.value:
+                    cookies[c.name] = c.value
+                    updated = True
+            if updated:
+                _persist_session_updates(cookies, csrf=cookies.get("csrftoken", csrf))
         if resp.status_code == 200:
             return Response(content=resp.content, status_code=resp.status_code, media_type=resp.headers.get("content-type", "application/json"))
+        else:
+            print(f"[forward_to_real_wms] Non-200 ({resp.status_code}) from {target_url}: {resp.text[:200]}")
     except Exception as e:
         print(f"[forward_to_real_wms] Exception calling {target_url}: {e}")
+
+    if not _is_demo_mode(request):
+        return JSONResponse(
+            {
+                "retcode": -1,
+                "code": -1,
+                "message": "Không thể kết nối Shopee WMS hoặc phiên Cookie WMS đã hết hạn. Vui lòng kiểm tra kết nối / cập nhật Cookie WMS!",
+            },
+            status_code=200,
+        )
     return None
 
 # =============================================================================
@@ -812,6 +944,13 @@ async def mock_wms_riasn_detail(request: Request):
             "order_sn_list": ["241029ABCDE123"]
         }
     }
+
+
+@app.get("/api/apps/process/returninbound/riasn/get_oms_sku_list")
+async def mock_wms_riasn_oms_sku_list(request: Request):
+    real_res = await forward_to_real_wms(request, request.url.path)
+    if real_res: return real_res
+    return {"retcode": 0, "code": 0, "message": "success", "data": {"list": []}}
 
 
 @app.get("/api/apps/process/returninbound/riqc/search_asn")
@@ -927,7 +1066,21 @@ async def mock_wms_judge_all_judged(request: Request):
 async def mock_wms_judge_lists(request: Request):
     real_res = await forward_to_real_wms(request, request.url.path)
     if real_res: return real_res
-    return {"retcode": 0, "code": 0, "message": "success", "data": {"list": []}}
+    return {
+        "retcode": 0,
+        "code": 0,
+        "message": "success",
+        "data": {
+            "list": [
+                {
+                    "sku_id": "41719877008_253916948277",
+                    "qc_item_no": "QC_ITEM_20261101",
+                    "item_no": "QC_ITEM_20261101",
+                    "qty": 1
+                }
+            ]
+        }
+    }
 
 
 @app.post("/api/apps/process/returninbound/judge/scan_sku_id")
@@ -958,7 +1111,7 @@ async def mock_wms_recv_select(request: Request):
 async def mock_wms_recv_scan_sku(request: Request):
     real_res = await forward_to_real_wms(request, request.url.path)
     if real_res: return real_res
-    return {"retcode": 0, "code": 0, "message": "success", "data": {}}
+    return {"retcode": 0, "code": 0, "message": "success", "data": {"item_no": "RCV_ITEM_20261101"}}
 
 
 @app.get("/api/apps/process/returninbound/receiving/get_to_receive_item_list")
@@ -973,6 +1126,8 @@ async def mock_wms_recv_items(request: Request):
             "list": [
                 {
                     "sku_id": "41719877008_253916948277",
+                    "item_no": "RCV_ITEM_20261101",
+                    "qc_item_no": "QC_ITEM_20261101",
                     "qty": 1,
                     "to_receive_qty": 1
                 }
@@ -981,11 +1136,28 @@ async def mock_wms_recv_items(request: Request):
     }
 
 
+@app.get("/api/apps/process/returninbound/receiving/get_received_item_list")
+@app.get("/api/apps/process/returninbound/receiving/get_working_list")
+async def mock_wms_recv_working_lists(request: Request):
+    real_res = await forward_to_real_wms(request, request.url.path)
+    if real_res: return real_res
+    return {"retcode": 0, "code": 0, "message": "success", "data": {"list": []}}
+
+
 @app.post("/api/apps/process/returninbound/receiving/save_received_item")
 async def mock_wms_recv_save(request: Request):
     real_res = await forward_to_real_wms(request, request.url.path)
     if real_res: return real_res
     return {"retcode": 0, "code": 0, "message": "success", "data": {}}
+
+
+@app.api_route("/api/apps/{rest_of_path:path}", methods=["GET", "POST", "PUT", "DELETE", "PATCH"])
+@app.api_route("/api/v2/apps/{rest_of_path:path}", methods=["GET", "POST", "PUT", "DELETE", "PATCH"])
+async def catch_all_wms_proxy(request: Request, rest_of_path: str):
+    real_res = await forward_to_real_wms(request, request.url.path)
+    if real_res:
+        return real_res
+    return {"retcode": -1, "code": -1, "message": f"WMS endpoint not available in demo mode: {request.url.path}"}
 
 
 if __name__ == "__main__":

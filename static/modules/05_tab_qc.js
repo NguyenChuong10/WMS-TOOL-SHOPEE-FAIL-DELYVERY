@@ -1004,17 +1004,22 @@
             const refEntry = bData.referenceOrders[val] || null;
             let orderAsn = (refEntry && refEntry.asn) ? refEntry.asn : '';
             let wmsItems = [];
+            let isNotArrivedYet = false;
 
             try {
                 logMsg(`⏳ [WMS ĐỌC ĐƠN] Đang tra cứu mã ASN & danh sách SKU của đơn ${val} tại kho ${selectedWh}...`);
                 showQcAlert(`⏳ Đang tra cứu đơn ${val} trên WMS (${selectedWh})...`, 'info');
 
                 let orderInfo = await resolveOrderInfo(val, orderAsn);
+                if (orderInfo && orderInfo.notArrivedYet) {
+                    isNotArrivedYet = true;
+                }
 
                 // Kiểm tra sai kho tự động: Tiền tố ASN hoặc API WMS
                 let actualWh = '';
-                if (rawVal.includes('RIVNDB') && selectedWh === 'VNDL') actualWh = 'VNDB';
-                else if (rawVal.includes('RIVNDL') && selectedWh === 'VNDB') actualWh = 'VNDL';
+                const asnForWhCheck = orderInfo.asn || orderInfo.unarrivedAsn || rawVal;
+                if (asnForWhCheck.includes('RIVNDB') && selectedWh === 'VNDL') actualWh = 'VNDB';
+                else if (asnForWhCheck.includes('RIVNDL') && selectedWh === 'VNDB') actualWh = 'VNDL';
 
                 if (!actualWh && (!orderInfo.asn && (!orderInfo.skus || orderInfo.skus.length === 0))) {
                     actualWh = await detectOrderWarehouse(val, selectedWh);
@@ -1037,12 +1042,16 @@
                 orderAsn = orderInfo.asn || orderAsn || '';
                 const orderId = orderInfo.orderId || '';
 
-                if (orderAsn) {
+                if (isNotArrivedYet && !orderAsn) {
+                    logMsg(`  ⚠️ [CHƯA ARRIVE] Đơn ${val} (ASN: ${orderInfo.unarrivedAsn || 'WMS'}) đang ở cổng Arriving — CHƯA ARRIVE trên WMS!`, 'warn');
+                } else if (orderAsn) {
                     logMsg(`  → Tìm thấy ASN: ${orderAsn}${orderId ? ' (Order: ' + orderId + ')' : ''}`);
                 }
 
                 // Tra cứu danh sách SKU vật lý, Receivable Qty và mã vạch UPC chính xác từ WMS (chuẩn FDv2)
-                wmsItems = await fetchWmsOrderSkus(val, orderAsn, orderId, orderInfo.skus, orderInfo.qcTaskId || '');
+                if (!isNotArrivedYet && orderAsn) {
+                    wmsItems = await fetchWmsOrderSkus(val, orderAsn, orderId, orderInfo.skus, orderInfo.qcTaskId || '');
+                }
             } catch (errApi) {
                 logMsg(`⚠️ [WMS LỖI] Lỗi kết nối tra cứu đơn trực tiếp: ${errApi.message}`, 'warn');
             }
@@ -1190,25 +1199,34 @@
 
                 logMsg(`🎯 [ĐƠN WMS] ${val} (ASN: ${orderAsn || 'WMS'}) ➔ Tải thành công ${dedupedItems.length} SKU (Tổng cần trả: ${totalExpectedPieces} món).`, 'ok');
             } else {
+                const noDataSkuText = isNotArrivedYet ? '— (Đơn CHƯA ARRIVE trên WMS) —' : '— Chưa có data trên WMS —';
+                const noDataStatusText = isNotArrivedYet ? '⚠️ Chưa Arrive' : 'Không có data ⚠️';
                 bData.rows.push({
                     stt: bData.rows.length + 1,
                     tracking: val,
                     asn: orderAsn,
-                    sku: '— Chưa có data trên WMS —',
+                    sku: noDataSkuText,
                     sku_name: '',
                     returnQty: 0,
                     receiveQty: 0,
                     upcs: [],
                     image: '',
                     isGhost: false,
-                    checkStatus: 'Không có data ⚠️',
+                    checkStatus: noDataStatusText,
                     wmsResult: '',
                     isBlocked: false
                 });
                 bData.errorTrackings.add(val);
                 playBeepWarning();
-                showQcAlert(`[!] Đơn ${val} chưa có trong data In-Transit hoặc chưa Arrive trên WMS.`, 'warn');
-                logMsg(`⚠️ [ĐƠN] Đơn ${val} chưa có data trên WMS!`, 'warn');
+                if (isNotArrivedYet) {
+                    speakVoice('Chưa arrive');
+                    showQcAlert(`⚠️ Đơn ${val} CHƯA ARRIVE trên hệ thống WMS! Vui lòng Arrive đơn trước hoặc nạp file In-Transit.`, 'err');
+                    logMsg(`⚠️ [ĐƠN CHƯA ARRIVE] Đơn ${val} chưa được Arrive trên WMS!`, 'warn');
+                } else {
+                    speakVoice('Không có data');
+                    showQcAlert(`[!] Đơn ${val} chưa có trong data In-Transit hoặc chưa Arrive trên WMS.`, 'warn');
+                    logMsg(`⚠️ [ĐƠN] Đơn ${val} chưa có data trên WMS!`, 'warn');
+                }
             }
 
             syncOrderToHistory(val);

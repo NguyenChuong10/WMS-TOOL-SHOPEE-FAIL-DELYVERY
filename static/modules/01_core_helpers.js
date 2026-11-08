@@ -225,6 +225,14 @@
                 args[0] = targetUrl;
             }
 
+            try {
+                const fakeChk = document.getElementById('afd-top-fake-api');
+                if (fakeChk && fakeChk.checked && targetUrl.includes('/api/')) {
+                    args[1] = args[1] || {};
+                    args[1].headers = Object.assign({}, args[1].headers || {}, { 'x-afd-fake-api': '1' });
+                }
+            } catch (eFake) {}
+
             const response = await origFetch.apply(this, args);
 
             if (url.includes('/api/apps/process/returninbound/')) {
@@ -390,7 +398,34 @@
         return true;
     }
 
-    // Nhận diện kho của đơn cho Arriving và trả về { wh, scanResp } (Chuẩn FDv2)
+    // Nhận diện kho của đơn cho Arriving và trả về { wh, scanResp, asnId, channelId, alreadyArrived } (Chuẩn FDv2)
+    function _buildArriveDetectResult(wh, resp) {
+        let asnId = '';
+        let channelId = '50021';
+        let alreadyArrived = false;
+        if (resp && resp.retcode === 0 && resp.data) {
+            const lst = resp.data.list || [];
+            if (lst.length > 0 && lst[0]) {
+                asnId = lst[0].asn_id || lst[0].inbound_id || '';
+                channelId = lst[0].return_channel_id || '50021';
+            }
+            if (!asnId) {
+                asnId = resp.data.asn_id || resp.data.inbound_id || '';
+            }
+        } else if (resp && resp.message) {
+            const msgLow = String(resp.message).toLowerCase();
+            if (
+                msgLow.includes('not in pending/in transit status') ||
+                msgLow.includes('already arrived') ||
+                msgLow.includes('has arrived') ||
+                msgLow.includes('already')
+            ) {
+                alreadyArrived = true;
+            }
+        }
+        return { wh, scanResp: resp, asnId, channelId, alreadyArrived };
+    }
+
     async function detectOrderWarehouseArriving(tracking, preferredWh) {
         const tUp = String(tracking || '').trim().toUpperCase();
         let firstWh = preferredWh || getWarehouseCode() || 'VNDL';
@@ -414,10 +449,10 @@
                 if (lst.length > 0 && lst[0]) {
                     const whList = lst[0].outbound_whs_id_list || [];
                     const inb = String(lst[0].inbound_id || lst[0].asn_id || '').toUpperCase();
-                    if (whList.includes('VNDB') || inb.includes('RIVNDB')) return { wh: 'VNDB', scanResp: resp1 };
-                    if (whList.includes('VNDL') || inb.includes('RIVNDL')) return { wh: 'VNDL', scanResp: resp1 };
-                    if (whList.length > 0) return { wh: String(whList[0]).toUpperCase(), scanResp: resp1 };
-                    return { wh: firstWh, scanResp: resp1 };
+                    if (whList.includes('VNDB') || inb.includes('RIVNDB')) return _buildArriveDetectResult('VNDB', resp1);
+                    if (whList.includes('VNDL') || inb.includes('RIVNDL')) return _buildArriveDetectResult('VNDL', resp1);
+                    if (whList.length > 0) return _buildArriveDetectResult(String(whList[0]).toUpperCase(), resp1);
+                    return _buildArriveDetectResult(firstWh, resp1);
                 }
             }
             const msg = String(resp1?.message || '').toLowerCase();
@@ -429,9 +464,9 @@
                         headers: { 'Content-Type': 'application/json', 'x-csrftoken': getCsrfToken() },
                         body: JSON.stringify({ sheet_id: tracking, wh_code: 'VNDB' })
                     });
-                    return { wh: 'VNDB', scanResp: await rb.json() };
+                    return _buildArriveDetectResult('VNDB', await rb.json());
                 } catch (e) {
-                    return { wh: 'VNDB', scanResp: resp1 };
+                    return _buildArriveDetectResult('VNDB', resp1);
                 }
             } else if (msg.includes('belongs to vndl')) {
                 await switchWarehouse('VNDL');
@@ -441,9 +476,9 @@
                         headers: { 'Content-Type': 'application/json', 'x-csrftoken': getCsrfToken() },
                         body: JSON.stringify({ sheet_id: tracking, wh_code: 'VNDL' })
                     });
-                    return { wh: 'VNDL', scanResp: await rl.json() };
+                    return _buildArriveDetectResult('VNDL', await rl.json());
                 } catch (e) {
-                    return { wh: 'VNDL', scanResp: resp1 };
+                    return _buildArriveDetectResult('VNDL', resp1);
                 }
             }
         } catch (e) {}
@@ -460,19 +495,23 @@
                 if (lst2.length > 0 && lst2[0]) {
                     const whList2 = lst2[0].outbound_whs_id_list || [];
                     const inb2 = String(lst2[0].inbound_id || lst2[0].asn_id || '').toUpperCase();
-                    if (whList2.includes('VNDB') || inb2.includes('RIVNDB')) return { wh: 'VNDB', scanResp: resp2 };
-                    if (whList2.includes('VNDL') || inb2.includes('RIVNDL')) return { wh: 'VNDL', scanResp: resp2 };
-                    if (whList2.length > 0) return { wh: String(whList2[0]).toUpperCase(), scanResp: resp2 };
-                    return { wh: altWh, scanResp: resp2 };
+                    if (whList2.includes('VNDB') || inb2.includes('RIVNDB')) return _buildArriveDetectResult('VNDB', resp2);
+                    if (whList2.includes('VNDL') || inb2.includes('RIVNDL')) return _buildArriveDetectResult('VNDL', resp2);
+                    if (whList2.length > 0) return _buildArriveDetectResult(String(whList2[0]).toUpperCase(), resp2);
+                    return _buildArriveDetectResult(altWh, resp2);
                 }
             }
         } catch (e) {}
 
-        return { wh: firstWh, scanResp: resp1 };
+        return _buildArriveDetectResult(firstWh, resp1);
     }
 
     // Nhận diện kho của đơn cho QC / Receiving (Chuẩn FDv2)
     async function detectOrderWarehouse(tracking, knownAsn = '', preferredWh = '') {
+        if (knownAsn === 'VNDL' || knownAsn === 'VNDB') {
+            preferredWh = knownAsn;
+            knownAsn = '';
+        }
         for (const code of [knownAsn, tracking]) {
             const cUp = String(code || '').toUpperCase().trim();
             if (cUp.includes('RIVNDL')) return 'VNDL';

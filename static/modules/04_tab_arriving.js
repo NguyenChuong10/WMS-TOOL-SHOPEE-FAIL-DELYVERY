@@ -156,12 +156,13 @@
             }
 
             // Bước 1: Scan Sheet ID trên Arriving (nếu detect chưa trả asnId)
-            let d1 = {};
+            let d1 = det.scanResp || {};
+            const activeTargetWh = (row.wh || preferredWh || 'VNDL').toUpperCase();
             if (!asnId) {
                 const r1 = await fetch('/api/apps/process/returninbound/arrival/scan_sheet_id', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'x-csrftoken': getCsrfToken() },
-                    body: JSON.stringify({ sheet_id: row.tracking })
+                    body: JSON.stringify({ sheet_id: row.tracking, wh_code: activeTargetWh })
                 });
                 d1 = await r1.json();
 
@@ -177,28 +178,53 @@
                 }
             }
 
-            // Nếu không tìm thấy trong scan arrival, kiểm tra xem đơn ĐÃ ĐƯỢC ARRIVE TRƯỚC ĐÓ chưa
+            // Nếu bật chế độ Fake API (Demo), tạo mã ASN giả lập
             if (!asnId) {
-                const isLocal = (location.hostname === '127.0.0.1' || location.hostname === 'localhost');
-                if (isLocal) {
-                    asnId = `RI${preferredWh}26100199`;
+                const fakeApiChk = document.getElementById('afd-top-fake-api');
+                if (fakeApiChk && fakeApiChk.checked) {
+                    asnId = `RI${activeTargetWh}26100199`;
                 }
             }
             if (!asnId) {
-                const msg = d1.message || '';
-                const isAlready = msg.toLowerCase().includes('already') || msg.toLowerCase().includes('arrive') || msg.toLowerCase().includes('exist');
+                const msg = String(d1?.message || '').replace('GRPC ERROR:', '').trim();
+                const msgLow = msg.toLowerCase();
+                const isNotFound = (
+                    msgLow.includes('cannot find any inbound orders') ||
+                    msgLow.includes('no related ri') ||
+                    msgLow.includes("doesn't exist") ||
+                    msgLow.includes('does not exist')
+                );
+                const isAlready = !isNotFound && (
+                    msgLow.includes('not in pending/in transit status') ||
+                    msgLow.includes('already') ||
+                    msgLow.includes('has been arrived')
+                );
 
-                // Kiểm tra thêm qua RIQC xem ASN đã tồn tại trên WMS chưa
-                let hasAsnOnWms = false;
-                try {
-                    const rCheck = await fetch(`/api/apps/process/returninbound/riqc/scan_sheet_id?sheet_id=${encodeURIComponent(row.tracking)}`);
-                    const dCheck = await rCheck.json();
-                    if (dCheck.retcode === 0 && dCheck.data && ((dCheck.data.list && dCheck.data.list.length > 0) || dCheck.data.asn)) {
-                        hasAsnOnWms = true;
-                    }
-                } catch (e) {}
+                // Chỉ kiểm tra thêm qua RIQC nếu WMS không báo lỗi "không tồn tại"
+                let hasArrivedOnWms = false;
+                if (!isNotFound && !isAlready && (!msg || d1?.retcode === 0)) {
+                    try {
+                        const rCheck = await fetch(`/api/apps/process/returninbound/riqc/scan_sheet_id?sheet_id=${encodeURIComponent(row.tracking)}&pageno=1&count=10`);
+                        const dCheck = await rCheck.json();
+                        if (dCheck && dCheck.retcode === 0 && dCheck.data) {
+                            const lstC = dCheck.data.list || [];
+                            const foundTask = dCheck.data.task_id || dCheck.data.qc_task_id || (lstC[0] && (lstC[0].task_id || lstC[0].qc_task_id)) || '';
+                            const foundAsn = dCheck.data.asn || dCheck.data.inbound_id || (lstC[0] && (lstC[0].asn || lstC[0].inbound_id)) || '';
+                            if (foundTask && foundTask !== 'TASK_20261101_01') {
+                                hasArrivedOnWms = true;
+                            } else if (foundAsn && foundAsn !== 'RIVNDL26100199') {
+                                const rDet = await fetch(`/api/apps/process/returninbound/riasn/search_asn_detail?inbound_id=${encodeURIComponent(foundAsn)}`);
+                                const dDet = await rDet.json();
+                                const tStatus = dDet?.data?.task_status;
+                                if (dDet && dDet.retcode === 0 && tStatus !== undefined && tStatus !== null && Number(tStatus) !== 0 && Number(tStatus) !== 13) {
+                                    hasArrivedOnWms = true;
+                                }
+                            }
+                        }
+                    } catch (e) {}
+                }
 
-                if (isAlready || hasAsnOnWms) {
+                if (isAlready || hasArrivedOnWms) {
                     row.wmsResult = '✅ Đã Arrive (WMS)';
                     row.status = 'Đã Arrive';
                     speakVoice('Có');
@@ -206,8 +232,9 @@
                     renderArriveTable();
                     return;
                 } else {
-                    row.wmsResult = `❌ Lỗi: ${msg || 'Không tìm thấy ASN'}`;
-                    logMsg(`❌ [ARRIVE] Lỗi đơn ${row.tracking}: ${msg || 'Không tìm thấy ASN trên WMS'}`, 'err');
+                    const errText = isNotFound ? 'WMS không tìm thấy mã đơn' : (msg || 'Không tìm thấy ASN chờ Arrive trên WMS');
+                    row.wmsResult = `❌ Lỗi: ${errText}`;
+                    logMsg(`❌ [ARRIVE] Lỗi đơn ${row.tracking}: ${errText}`, 'err');
                     playBeepWarning();
                     renderArriveTable();
                     return;
@@ -246,8 +273,13 @@
                 speakVoice('Có');
                 logMsg(`✅ [ARRIVE] Đơn ${row.tracking} (${row.carrier}) -> ASN ${asnId} hoàn tất!`, 'ok');
             } else {
-                const msg2 = d2.message || 'WMS reject';
-                if (msg2.toLowerCase().includes('already') || msg2.toLowerCase().includes('arrive')) {
+                const msg2 = String(d2.message || 'WMS reject').replace('GRPC ERROR:', '').trim();
+                const msg2Low = msg2.toLowerCase();
+                if (
+                    msg2Low.includes('not in pending/in transit status') ||
+                    msg2Low.includes('already') ||
+                    msg2Low.includes('has been arrived')
+                ) {
                     row.wmsResult = '✅ Đã Arrive (WMS)';
                     row.status = 'Đã Arrive';
                     speakVoice('Có');
