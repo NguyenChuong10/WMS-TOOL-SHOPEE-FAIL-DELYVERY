@@ -66,9 +66,19 @@ def get_client(wh_code: str = "VNDL") -> Optional[WMSApiClient]:
 
 app = FastAPI(title="Auto Fail Delivery", docs_url=None, redoc_url=None)
 
+ALLOWED_ORIGINS = [
+    "https://ops-nhanpt.site",
+    "https://www.ops-nhanpt.site",
+    "https://wms.ssc.shopee.vn",
+    "http://localhost:8055",
+    "http://127.0.0.1:8055",
+    "http://localhost:8000",
+    "http://127.0.0.1:8000",
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -385,13 +395,14 @@ async def api_learner_status():
     pats = list(learner_mgr.learner.captured.keys()) if (learner_mgr.learner and learner_mgr.learner.captured) else list(load_patterns().keys())
     has_cookies = bool(learner_mgr.learner.cookies) if (learner_mgr.learner and learner_mgr.learner.cookies) else bool(load_config().get("cookie"))
     csrf = (learner_mgr.learner.csrf if learner_mgr.learner else "") or load_config().get("csrf", "")
+    masked_csrf = f"{csrf[:8]}..." if csrf else ""
     return {
         "running": learner_mgr.running,
         "wh_code": learner_mgr.wh_code,
         "logs": learner_mgr.logs[-15:],
         "patterns": pats,
         "has_cookies": has_cookies,
-        "csrf": csrf,
+        "csrf": masked_csrf,
         "captured_count": len(learner_mgr.captured_orders)
     }
 

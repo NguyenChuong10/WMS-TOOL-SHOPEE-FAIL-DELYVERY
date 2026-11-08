@@ -382,12 +382,12 @@
             html += `
                 <tr style="background:${rowBg} !important; color:${rowFg} !important; font-weight:700; border-bottom:1px solid rgba(15,23,42,0.12);">
                     <td style="text-align:center;color:${rowFg} !important;font-weight:700;">${idx + 1}</td>
-                    <td style="color:${rowFg} !important;font-weight:800;user-select:text;">${r.tracking}</td>
-                    <td style="text-align:center;color:${rowFg} !important;font-weight:700;">${itemWh}</td>
-                    <td style="text-align:center;color:${rowFg} !important;font-weight:700;">${r.carrier}</td>
-                    <td style="text-align:center;color:${rowFg} !important;font-weight:700;">${r.quality}</td>
-                    <td style="text-align:center;color:${rowFg} !important;font-weight:700;font-size:11.5px;">${r.time}</td>
-                    <td style="color:${rowFg} !important;font-weight:700;">${r.wmsResult || r.status}</td>
+                    <td style="color:${rowFg} !important;font-weight:800;user-select:text;">${escapeHtml(r.tracking)}</td>
+                    <td style="text-align:center;color:${rowFg} !important;font-weight:700;">${escapeHtml(itemWh)}</td>
+                    <td style="text-align:center;color:${rowFg} !important;font-weight:700;">${escapeHtml(r.carrier)}</td>
+                    <td style="text-align:center;color:${rowFg} !important;font-weight:700;">${escapeHtml(r.quality)}</td>
+                    <td style="text-align:center;color:${rowFg} !important;font-weight:700;font-size:11.5px;">${escapeHtml(r.time)}</td>
+                    <td style="color:${rowFg} !important;font-weight:700;">${escapeHtml(r.wmsResult || r.status)}</td>
                     <td style="text-align:center;">
                         <button type="button" onclick="window.__afdDeleteArrRow(${origIdx})" style="background:transparent;border:none;color:${delFg};font-weight:800;font-size:12px;cursor:pointer;padding:2px 6px;" title="Xóa dòng này">✕ Xóa</button>
                     </td>

@@ -651,6 +651,16 @@
 
     let skuBlockSet = new Set(loadSavedSkuBlock());
 
+    function escapeHtml(val) {
+        if (val === null || val === undefined) return '';
+        return String(val)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
     // ── 6. TẠO GIAO DIỆN FLOATING HUD PANEL (SHOPEE WMS SMART RPA v4 - DESKTOP 2026 EDITION) ──
     const hud = document.createElement('div');
     hud.id = 'autofd-hud-panel';
@@ -2929,12 +2939,12 @@
             html += `
                 <tr style="background:${rowBg} !important; color:${rowFg} !important; font-weight:700; border-bottom:1px solid rgba(15,23,42,0.12);">
                     <td style="text-align:center;color:${rowFg} !important;font-weight:700;">${idx + 1}</td>
-                    <td style="color:${rowFg} !important;font-weight:800;user-select:text;">${r.tracking}</td>
-                    <td style="text-align:center;color:${rowFg} !important;font-weight:700;">${itemWh}</td>
-                    <td style="text-align:center;color:${rowFg} !important;font-weight:700;">${r.carrier}</td>
-                    <td style="text-align:center;color:${rowFg} !important;font-weight:700;">${r.quality}</td>
-                    <td style="text-align:center;color:${rowFg} !important;font-weight:700;font-size:11.5px;">${r.time}</td>
-                    <td style="color:${rowFg} !important;font-weight:700;">${r.wmsResult || r.status}</td>
+                    <td style="color:${rowFg} !important;font-weight:800;user-select:text;">${escapeHtml(r.tracking)}</td>
+                    <td style="text-align:center;color:${rowFg} !important;font-weight:700;">${escapeHtml(itemWh)}</td>
+                    <td style="text-align:center;color:${rowFg} !important;font-weight:700;">${escapeHtml(r.carrier)}</td>
+                    <td style="text-align:center;color:${rowFg} !important;font-weight:700;">${escapeHtml(r.quality)}</td>
+                    <td style="text-align:center;color:${rowFg} !important;font-weight:700;font-size:11.5px;">${escapeHtml(r.time)}</td>
+                    <td style="color:${rowFg} !important;font-weight:700;">${escapeHtml(r.wmsResult || r.status)}</td>
                     <td style="text-align:center;">
                         <button type="button" onclick="window.__afdDeleteArrRow(${origIdx})" style="background:transparent;border:none;color:${delFg};font-weight:800;font-size:12px;cursor:pointer;padding:2px 6px;" title="Xóa dòng này">✕ Xóa</button>
                     </td>
@@ -3692,9 +3702,10 @@
 
         let html = '';
         Array.from(skuBlockSet).forEach(sku => {
-            html += `<span class="afd-block-chip" title="SKU đang bị chặn: ${sku}">` +
-                `<span>${sku}</span>` +
-                `<button type="button" class="afd-block-chip-del" onclick="window.__afdRemoveBlockSku('${sku}')" title="Bỏ chặn SKU ${sku}">✕</button>` +
+            const safeSku = escapeHtml(sku);
+            html += `<span class="afd-block-chip" title="SKU đang bị chặn: ${safeSku}">` +
+                `<span>${safeSku}</span>` +
+                `<button type="button" class="afd-block-chip-del" data-sku="${safeSku}" onclick="window.__afdRemoveBlockSku(this.getAttribute('data-sku'))" title="Bỏ chặn SKU ${safeSku}">✕</button>` +
             `</span>`;
         });
         containerBlockChips.innerHTML = html;
@@ -5250,23 +5261,26 @@
             const isComboOrder = (trackingSkuCount[r.tracking] || 0) > 1 && r.returnQty > 0;
             const skuDisplay = isComboOrder ? `[★ COMBO] ${r.sku}` : r.sku;
             const isCurrentOrder = Boolean(bData.currentTracking && r.tracking === bData.currentTracking);
+            const safeTrk = escapeHtml(r.tracking);
+            const safeSkuDisplay = escapeHtml(skuDisplay);
+            const safeSkuName = escapeHtml(r.sku_name || '');
 
             html += `
                 <tr class="afd-row-${styleKey} ${isCurrentOrder ? 'afd-row-active' : ''}"
-                    data-tracking="${r.tracking}"
+                    data-tracking="${safeTrk}"
                     data-idx="${idx}"
                     style="background:${st.bg} !important; color:${st.fg} !important; font-weight:700; cursor:pointer; border-bottom:1px solid rgba(15,23,42,0.12);"
                     onclick="window.__afdSelectQcRow(${idx})"
                     oncontextmenu="window.__afdOpenQcCtxMenu(event, ${idx})"
                     title="Click để xem ảnh SKU / Chuột phải mở menu / Nhấp đúp cột Receive Qty để sửa SL">
                     <td style="text-align:center; color:${st.fg} !important; font-weight:700;">${idx + 1}</td>
-                    <td style="color:${st.fg} !important; font-weight:700; white-space:nowrap;">${r.tracking}</td>
-                    <td style="color:${st.fg} !important; font-weight:700; white-space:nowrap;" title="${skuDisplay}">${skuDisplay}</td>
-                    <td style="text-align:left; color:${st.fg} !important; font-weight:600; font-size:11.5px; max-width:240px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${r.sku_name || ''}">${r.sku_name || '—'}</td>
-                    <td style="text-align:center; color:${st.fg} !important; font-weight:700;">${r.returnQty}</td>
-                    <td style="text-align:center; color:${st.fg} !important; font-weight:800; text-decoration:underline dotted;" ondblclick="window.__afdEditQcRowQty(${idx})" title="Nhấp đúp để sửa số lượng nhận">${r.receiveQty}</td>
-                    <td style="text-align:center; color:${st.fg} !important; font-weight:700;">${r.checkStatus}</td>
-                    <td style="text-align:center; color:${st.fg} !important; font-weight:700;">${r.wmsResult || ''}</td>
+                    <td style="color:${st.fg} !important; font-weight:700; white-space:nowrap;">${safeTrk}</td>
+                    <td style="color:${st.fg} !important; font-weight:700; white-space:nowrap;" title="${safeSkuDisplay}">${safeSkuDisplay}</td>
+                    <td style="text-align:left; color:${st.fg} !important; font-weight:600; font-size:11.5px; max-width:240px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${safeSkuName}">${safeSkuName || '—'}</td>
+                    <td style="text-align:center; color:${st.fg} !important; font-weight:700;">${escapeHtml(r.returnQty)}</td>
+                    <td style="text-align:center; color:${st.fg} !important; font-weight:800; text-decoration:underline dotted;" ondblclick="window.__afdEditQcRowQty(${idx})" title="Nhấp đúp để sửa số lượng nhận">${escapeHtml(r.receiveQty)}</td>
+                    <td style="text-align:center; color:${st.fg} !important; font-weight:700;">${escapeHtml(r.checkStatus)}</td>
+                    <td style="text-align:center; color:${st.fg} !important; font-weight:700;">${escapeHtml(r.wmsResult || '')}</td>
                     <td style="text-align:center;">
                         <button type="button" onclick="event.stopPropagation(); window.__afdDeleteQcRow(${idx})" style="background:transparent;border:none;color:${st.delFg};font-weight:800;font-size:12px;cursor:pointer;padding:2px 6px;" title="Xóa dòng / đơn này">✕ Xóa</button>
                     </td>
@@ -6098,19 +6112,20 @@
                 : `⏳ ${rawWmsSt || 'Chờ chạy WMS'}`;
             const timeStr = rec.completed_at || rec.updated_at || rec.scanned_at || '';
 
+            const safeTrk = escapeHtml(trk);
             html += `
                 <tr class="${isDone ? 'afd-hist-done' : 'afd-hist-pending'}" style="background:${rowBg} !important; color:${rowFg} !important; font-weight:700; border-bottom:1px solid rgba(15,23,42,0.12);">
                     <td style="text-align:center; padding:8px 6px; color:${rowFg} !important; font-weight:700;">${idx + 1}</td>
-                    <td style="text-align:left; padding:8px 10px; color:${rowFg} !important; font-weight:800;">${trk}</td>
-                    <td style="text-align:center; padding:8px 6px; color:${rowFg} !important; font-weight:700;">${batchStr}</td>
-                    <td style="text-align:center; padding:8px 6px; color:${rowFg} !important; font-weight:700;">${whStr}</td>
-                    <td style="text-align:center; padding:8px 6px; color:${rowFg} !important; font-weight:700;">${boxStr}</td>
-                    <td style="text-align:center; padding:8px 6px; color:${rowFg} !important; font-weight:700;">${skuSummary}</td>
-                    <td style="text-align:center; padding:8px 6px; color:${rowFg} !important; font-weight:700;">${checkStr}</td>
-                    <td style="text-align:center; padding:8px 6px; color:${rowFg} !important; font-weight:700;">${wmsStr}</td>
-                    <td style="text-align:center; padding:8px 6px; color:${rowFg} !important; font-weight:700; font-size:11.5px;">${timeStr}</td>
+                    <td style="text-align:left; padding:8px 10px; color:${rowFg} !important; font-weight:800;">${safeTrk}</td>
+                    <td style="text-align:center; padding:8px 6px; color:${rowFg} !important; font-weight:700;">${escapeHtml(batchStr)}</td>
+                    <td style="text-align:center; padding:8px 6px; color:${rowFg} !important; font-weight:700;">${escapeHtml(whStr)}</td>
+                    <td style="text-align:center; padding:8px 6px; color:${rowFg} !important; font-weight:700;">${escapeHtml(boxStr)}</td>
+                    <td style="text-align:center; padding:8px 6px; color:${rowFg} !important; font-weight:700;">${escapeHtml(skuSummary)}</td>
+                    <td style="text-align:center; padding:8px 6px; color:${rowFg} !important; font-weight:700;">${escapeHtml(checkStr)}</td>
+                    <td style="text-align:center; padding:8px 6px; color:${rowFg} !important; font-weight:700;">${escapeHtml(wmsStr)}</td>
+                    <td style="text-align:center; padding:8px 6px; color:${rowFg} !important; font-weight:700; font-size:11.5px;">${escapeHtml(timeStr)}</td>
                     <td style="text-align:center; padding:8px 6px;">
-                        <button type="button" onclick="window.__afdDeleteHistoryOrder('${trk}')" style="background:transparent;border:none;color:${delFg};font-weight:800;font-size:12px;cursor:pointer;padding:2px 6px;" title="Xóa đơn ${trk}">✕ Xóa</button>
+                        <button type="button" data-tracking="${safeTrk}" onclick="window.__afdDeleteHistoryOrder(this.getAttribute('data-tracking'))" style="background:transparent;border:none;color:${delFg};font-weight:800;font-size:12px;cursor:pointer;padding:2px 6px;" title="Xóa đơn ${safeTrk}">✕ Xóa</button>
                     </td>
                 </tr>
             `;
