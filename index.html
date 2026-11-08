@@ -355,7 +355,7 @@
                         <span>Không thấy thanh Bookmark?</span>
                     </button>
 
-                    <a href="https://wms.ssc.shopee.vn/v2/returninbound/arrving" target="_blank" class="inline-flex items-center gap-2 h-9 px-4 rounded-md text-xs font-semibold border border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-300 hover:bg-sky-500/20 shadow-sm transition-colors">
+                    <a href="https://wms.ssc.shopee.vn/v2/returninbound/arrving" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 h-9 px-4 rounded-md text-xs font-semibold border border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-300 hover:bg-sky-500/20 shadow-sm transition-colors">
                         <i class="fa-solid fa-arrow-up-right-from-square"></i>
                         <span>Mở WMS Return Inbound</span>
                     </a>
@@ -496,6 +496,15 @@
     </main>
 
     <script>
+        function escapeHtmlText(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
         // shadcn/ui Toast Notification Bar Helper
         function showShadcnToast(message, type = 'info', title = '', duration = 4200) {
             const viewport = document.getElementById('shadcn-toast-viewport');
@@ -544,8 +553,8 @@
                     ${t.icon}
                 </div>
                 <div class="flex-1 min-w-0 pr-2">
-                    <div class="text-xs font-bold tracking-tight text-white">${title || t.defaultTitle}</div>
-                    <div class="text-xs text-zinc-300 mt-0.5 leading-relaxed break-words">${message}</div>
+                    <div class="text-xs font-bold tracking-tight text-white">${escapeHtmlText(title || t.defaultTitle)}</div>
+                    <div class="text-xs text-zinc-300 mt-0.5 leading-relaxed break-words">${escapeHtmlText(message)}</div>
                 </div>
                 <button type="button" class="shrink-0 rounded-md p-1 text-zinc-400 hover:text-white hover:bg-white/10 transition-colors text-xs leading-none" onclick="this.parentElement.remove()">
                     ✕

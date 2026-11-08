@@ -8196,7 +8196,7 @@
 
             console.log('[AutoFD Auth] Response status:', resp.status);
             const data = await resp.json();
-            console.log('[AutoFD Auth] Result data:', data);
+            console.log('[AutoFD Auth] Result success:', Boolean(data && data.success));
 
             if (resp.ok && data.success) {
                 localStorage.setItem('autofd_central_token', data.token);

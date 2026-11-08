@@ -45,18 +45,18 @@ class ScannedHistoryManager:
         """Ghi nhận hoặc cập nhật trạng thái của một mã đơn vừa quét."""
         if not tracking:
             return
-        clean_trk = str(tracking).strip().upper()
+        clean_trk = str(tracking).strip().upper()[:120]
         now_str = time.strftime("%Y-%m-%d %H:%M:%S")
         with _LOCK:
             data = self._read_data()
             orders = data.setdefault("orders", {})
             entry = orders.get(clean_trk, {})
 
-            entry["tracking"] = str(tracking).strip()
-            entry["batch_num"] = batch_num
-            entry["wh_code"] = wh_code
+            entry["tracking"] = str(tracking).strip()[:120]
+            entry["batch_num"] = max(1, min(int(batch_num or 1), 999))
+            entry["wh_code"] = str(wh_code or "VNDL").strip().upper()[:16]
             if box_id:
-                entry["box_id"] = box_id
+                entry["box_id"] = str(box_id).strip()[:64]
             elif "box_id" not in entry:
                 entry["box_id"] = ""
 
@@ -65,9 +65,10 @@ class ScannedHistoryManager:
             entry["last_updated"] = now_str
 
             if skus is not None and len(skus) > 0:
-                entry["skus"] = skus
-                entry["total_sku_count"] = len(skus)
-                entry["total_qty"] = sum(int(it.get("return_qty") or it.get("qty") or 1) for it in skus)
+                bounded_skus = list(skus)[:500]
+                entry["skus"] = bounded_skus
+                entry["total_sku_count"] = len(bounded_skus)
+                entry["total_qty"] = sum(int(it.get("return_qty") or it.get("qty") or 1) for it in bounded_skus if isinstance(it, dict))
             elif "skus" not in entry:
                 entry["skus"] = []
                 entry["total_sku_count"] = 0
@@ -123,17 +124,19 @@ class ScannedHistoryManager:
             data["updated_at"] = now_str
             self._write_data(data)
 
-    def delete_order(self, tracking: str):
+    def delete_order(self, tracking: str) -> bool:
         """Xóa một đơn khỏi lịch sử."""
         if not tracking:
-            return
-        clean_trk = str(tracking).strip().upper()
+            return False
+        clean_trk = str(tracking).strip().upper()[:120]
         with _LOCK:
             data = self._read_data()
             orders = data.setdefault("orders", {})
             if clean_trk in orders:
                 del orders[clean_trk]
                 self._write_data(data)
+                return True
+        return False
 
     def get_all_orders(self) -> List[Dict[str, Any]]:
         with _LOCK:

@@ -96,6 +96,7 @@ async def strip_autofd_prefix_middleware(request: Request, call_next):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
     return response
 
 
@@ -266,7 +267,7 @@ async def get_session():
         "has_cookie": bool(cookie_str),
         "warehouse": cfg.get("warehouse", "VNDL"),
         "user": user_display,
-        "csrf": csrf[:12] + "..." if csrf else "",
+        "csrf": csrf[:8] + "..." if csrf else "",
         "patterns": list(patterns.keys()),
     }
 
@@ -279,15 +280,19 @@ class SessionPayload(BaseModel):
 @app.post("/api/session")
 async def update_session(payload: SessionPayload):
     try:
+        wh = (payload.warehouse or "VNDL").strip().upper()
+        if wh not in ("VNDL", "VNDB"):
+            wh = "VNDL"
         data = {
             "cookie": payload.cookie.strip(),
-            "warehouse": (payload.warehouse or "VNDL").strip().upper(),
+            "warehouse": wh,
         }
         with open(CONFIG_PATH, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
         return {"status": "ok", "message": "Đã lưu WMS Session thành công!"}
     except Exception as e:
-        return JSONResponse({"status": "error", "message": str(e)}, status_code=500)
+        print(f"[update_session] Error: {e}")
+        return JSONResponse({"status": "error", "message": "Không thể lưu cấu hình phiên làm việc."}, status_code=500)
 
 
 
@@ -571,12 +576,13 @@ class SkuBlockPayload(BaseModel):
 @app.post("/api/sku_block")
 async def save_sku_block(payload: SkuBlockPayload):
     try:
-        clean_skus = [s.strip() for s in payload.skus if s.strip()]
+        clean_skus = [s.strip()[:120] for s in payload.skus[:5000] if s and s.strip()]
         with open(SKU_BLOCK_PATH, "w", encoding="utf-8") as f:
             json.dump(clean_skus, f, ensure_ascii=False, indent=2)
         return {"status": "ok", "count": len(clean_skus)}
     except Exception as e:
-        return JSONResponse({"status": "error", "message": str(e)}, status_code=500)
+        print(f"[save_sku_block] Error: {e}")
+        return JSONResponse({"status": "error", "message": "Không thể lưu danh sách SKU Block."}, status_code=500)
 
 
 # =============================================================================
@@ -713,7 +719,8 @@ async def run_qc_receive_single(payload: QcReceiveSinglePayload):
             }
         return {"status": "error", "message": msg}
     except Exception as e:
-        return JSONResponse({"status": "error", "message": str(e)}, status_code=500)
+        print(f"[run_qc_receive_single] Error: {e}")
+        return JSONResponse({"status": "error", "message": "Lỗi xử lý đơn hàng trên máy chủ."}, status_code=500)
 
 
 @app.get("/api/fetch_order_skus")
@@ -868,10 +875,22 @@ async def forward_to_real_wms(request: Request, endpoint_path: str):
             status_code=405,
         )
 
+    query_str = request.url.query or ""
+    if "\r" in query_str or "\n" in query_str:
+        return JSONResponse(
+            {"retcode": -1, "code": -1, "message": "Tham số truy vấn không hợp lệ!"},
+            status_code=400,
+        )
+
     req_body = None
     body_json = {}
-    if request.method in ("POST", "PUT", "PATCH"):
+    if request.method == "POST":
         req_body = await request.body()
+        if req_body and len(req_body) > 5 * 1024 * 1024:
+            return JSONResponse(
+                {"retcode": -1, "code": -1, "message": "Dữ liệu gửi lên vượt quá giới hạn cho phép!"},
+                status_code=413,
+            )
         if req_body:
             try:
                 body_json = json.loads(req_body.decode("utf-8", errors="ignore"))
@@ -931,24 +950,24 @@ async def forward_to_real_wms(request: Request, endpoint_path: str):
         headers["Content-Type"] = ct
 
     import requests
-    s = requests.Session()
-    s.cookies.update(cookies)
-    try:
-        resp = s.request(request.method, target_url, headers=headers, data=req_body, timeout=16)
-        if resp.cookies:
-            updated = False
-            for c in resp.cookies:
-                if cookies.get(c.name) != c.value:
-                    cookies[c.name] = c.value
-                    updated = True
-            if updated:
-                _persist_session_updates(cookies, csrf=cookies.get("csrftoken", csrf))
-        if resp.status_code == 200:
-            return Response(content=resp.content, status_code=resp.status_code, media_type=resp.headers.get("content-type", "application/json"))
-        else:
-            print(f"[forward_to_real_wms] Non-200 ({resp.status_code}) from {target_url}: {resp.text[:200]}")
-    except Exception as e:
-        print(f"[forward_to_real_wms] Exception calling {target_url}: {e}")
+    with requests.Session() as s:
+        s.cookies.update(cookies)
+        try:
+            resp = s.request(request.method, target_url, headers=headers, data=req_body, timeout=16)
+            if resp.cookies:
+                updated = False
+                for c in resp.cookies:
+                    if cookies.get(c.name) != c.value:
+                        cookies[c.name] = c.value
+                        updated = True
+                if updated:
+                    _persist_session_updates(cookies, csrf=cookies.get("csrftoken", csrf))
+            if resp.status_code == 200:
+                return Response(content=resp.content, status_code=resp.status_code, media_type=resp.headers.get("content-type", "application/json"))
+            else:
+                print(f"[forward_to_real_wms] Non-200 ({resp.status_code}) from {target_url}: {resp.text[:200]}")
+        except Exception as e:
+            print(f"[forward_to_real_wms] Exception calling {target_url}: {e}")
 
     if not _is_demo_mode(request):
         return JSONResponse(
@@ -1255,13 +1274,13 @@ async def mock_wms_recv_save(request: Request):
     return {"retcode": 0, "code": 0, "message": "success", "data": {}}
 
 
-@app.api_route("/api/apps/{rest_of_path:path}", methods=["GET", "POST", "PUT", "DELETE", "PATCH"])
-@app.api_route("/api/v2/apps/{rest_of_path:path}", methods=["GET", "POST", "PUT", "DELETE", "PATCH"])
+@app.api_route("/api/apps/{rest_of_path:path}", methods=["GET", "POST"])
+@app.api_route("/api/v2/apps/{rest_of_path:path}", methods=["GET", "POST"])
 async def catch_all_wms_proxy(request: Request, rest_of_path: str):
     real_res = await forward_to_real_wms(request, request.url.path)
     if real_res:
         return real_res
-    return {"retcode": -1, "code": -1, "message": f"WMS endpoint not available in demo mode: {request.url.path}"}
+    return {"retcode": -1, "code": -1, "message": "WMS endpoint not available in demo mode"}
 
 
 if __name__ == "__main__":
