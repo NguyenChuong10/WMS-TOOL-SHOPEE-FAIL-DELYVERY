@@ -1034,24 +1034,24 @@
                         <!-- 4. Bottom Action Controls -->
                         <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; flex-shrink:0;">
                             <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                                <button type="button" class="afd-btn" id="afd-hist-btn-restore" style="height:36px; background:#059669; border-color:#047857; color:#ffffff; font-weight:700; font-size:11.5px; padding:0 14px;">
+                                <button type="button" class="afd-btn" id="afd-hist-btn-restore" onclick="window.__afdRestorePendingOrders && window.__afdRestorePendingOrders()" style="height:36px; background:#059669; border-color:#047857; color:#ffffff; font-weight:700; font-size:11.5px; padding:0 14px;">
                                     🚀  PHỤC HỒI ĐƠN CHƯA CHẠY VÀO LÔ HIỆN TẠI
                                 </button>
-                                <button type="button" class="afd-btn" id="afd-hist-btn-copy" style="height:36px; background:#3b82f6; border-color:#2563eb; color:#ffffff; font-weight:700; font-size:11.5px; padding:0 14px;">
+                                <button type="button" class="afd-btn" id="afd-hist-btn-copy" onclick="window.__afdCopyHistoryOrders && window.__afdCopyHistoryOrders()" style="height:36px; background:#3b82f6; border-color:#2563eb; color:#ffffff; font-weight:700; font-size:11.5px; padding:0 14px;">
                                     📋  Copy Mã Vận Đơn
                                 </button>
-                                <button type="button" class="afd-btn" id="afd-hist-btn-export" style="height:36px; background:#0284c7; border-color:#0369a1; color:#ffffff; font-weight:700; font-size:11.5px; padding:0 14px;">
+                                <button type="button" class="afd-btn" id="afd-hist-btn-export" onclick="window.__afdExportHistoryOrders && window.__afdExportHistoryOrders()" style="height:36px; background:#0284c7; border-color:#0369a1; color:#ffffff; font-weight:700; font-size:11.5px; padding:0 14px;">
                                     📊  Xuất File Excel
                                 </button>
-                                <button type="button" class="afd-btn" id="afd-hist-btn-refresh" style="height:36px; background:#e2e8f0; border-color:#cbd5e1; color:#1e293b; font-weight:700; font-size:11.5px; padding:0 12px;">
+                                <button type="button" class="afd-btn" id="afd-hist-btn-refresh" onclick="window.__afdRefreshHistoryOrders && window.__afdRefreshHistoryOrders()" style="height:36px; background:#e2e8f0; border-color:#cbd5e1; color:#1e293b; font-weight:700; font-size:11.5px; padding:0 12px;">
                                     🔄 Làm mới
                                 </button>
                             </div>
                             <div style="display:flex; align-items:center; gap:6px;">
-                                <button type="button" class="afd-btn" id="afd-hist-btn-clear" style="height:36px; background:#fee2e2; border-color:#fca5a5; color:#dc2626; font-weight:700; font-size:11px; padding:0 12px;">
+                                <button type="button" class="afd-btn" id="afd-hist-btn-clear" onclick="window.__afdClearHistoryOrders && window.__afdClearHistoryOrders()" style="height:36px; background:#fee2e2; border-color:#fca5a5; color:#dc2626; font-weight:700; font-size:11px; padding:0 12px;">
                                     🗑️ Xóa tất cả lịch sử
                                 </button>
-                                <button type="button" class="afd-btn" id="afd-hist-btn-close-bot" style="height:36px; background:#f1f5f9; border-color:#cbd5e1; color:#334155; font-weight:700; font-size:11.5px; padding:0 18px;">
+                                <button type="button" class="afd-btn" id="afd-hist-btn-close-bot" onclick="document.getElementById('afd-modal-scanned-history').style.display='none'" style="height:36px; background:#f1f5f9; border-color:#cbd5e1; color:#334155; font-weight:700; font-size:11.5px; padding:0 18px;">
                                     Đóng
                                 </button>
                             </div>

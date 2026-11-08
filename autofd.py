@@ -423,10 +423,13 @@ async def get_sku_block():
 class ScannedRecordPayload(BaseModel):
     tracking: str
     batch_num: int = 1
+    batch_idx: Optional[int] = None
     wh_code: str = "VNDL"
     box_id: str = ""
     skus: List[Dict[str, Any]] = []
+    items: List[Dict[str, Any]] = []
     is_done: bool = False
+    wms_completed: Optional[bool] = None
     wms_status: str = ""
     check_status: str = ""
 
@@ -434,21 +437,60 @@ class ScannedRecordPayload(BaseModel):
 class ScannedMarkDonePayload(BaseModel):
     tracking: str
     wms_status: str = "WMS Hoàn tất (OK)"
+    box_id: str = ""
 
 
 class ScannedDeletePayload(BaseModel):
     tracking: str
 
 
-@app.get("/api/scanned_history")
-@app.get("/autofd/api/scanned_history")
-async def api_get_scanned_history():
-    all_orders = history_mgr.get_all_orders()
-    pending_orders = history_mgr.get_pending_orders()
-    done_orders = history_mgr.get_done_orders()
+def _normalize_history_order(o: Dict[str, Any]) -> Dict[str, Any]:
+    raw_skus = o.get("skus") or o.get("items") or []
+    is_done = bool(o.get("wms_completed")) or (o.get("status") == "DONE")
+    total_qty = int(o.get("total_qty") or o.get("total_receive") or o.get("total_return") or 0)
+    if total_qty == 0 and raw_skus:
+        total_qty = sum(int(it.get("return_qty") or it.get("receive_qty") or it.get("qty") or 1) for it in raw_skus)
+    sku_cnt = int(o.get("total_sku_count") or o.get("sku_count") or len(raw_skus))
+    batch_val = int(o.get("batch_num") or o.get("batch_idx") or 1)
+    return {
+        **o,
+        "tracking": o.get("tracking", ""),
+        "batch_num": batch_val,
+        "batch_idx": batch_val,
+        "wh_code": o.get("wh_code", "VNDL"),
+        "box_id": o.get("box_id", ""),
+        "skus": raw_skus,
+        "items": raw_skus,
+        "total_sku_count": sku_cnt,
+        "sku_count": sku_cnt,
+        "total_qty": total_qty,
+        "total_return": total_qty,
+        "total_receive": total_qty,
+        "status": "DONE" if is_done else "PENDING",
+        "wms_completed": is_done,
+        "check_status": o.get("check_status", "Đủ ✓" if is_done else "Chờ kiểm"),
+        "wms_status": o.get("wms_status", "WMS Hoàn tất (OK)" if is_done else "⏳ Chờ chạy WMS"),
+        "scanned_at": o.get("scanned_at", ""),
+        "updated_at": o.get("last_updated") or o.get("updated_at") or o.get("scanned_at") or "",
+        "completed_at": o.get("done_at") or o.get("completed_at") or "",
+    }
+
+
+def _build_history_summary_response() -> Dict[str, Any]:
+    all_orders = [_normalize_history_order(o) for o in history_mgr.get_all_orders()]
+    pending_orders = [o for o in all_orders if not o.get("wms_completed")]
+    done_orders = [o for o in all_orders if o.get("wms_completed")]
     total_skus = sum(int(o.get("total_qty", 0) or 0) for o in all_orders)
+    summary = {
+        "total": len(all_orders),
+        "done": len(done_orders),
+        "pending": len(pending_orders),
+        "total_skus": total_skus,
+    }
     return {
         "status": "ok",
+        "summary": summary,
+        "records": all_orders,
         "total": len(all_orders),
         "done": len(done_orders),
         "pending": len(pending_orders),
@@ -459,34 +501,45 @@ async def api_get_scanned_history():
     }
 
 
+@app.get("/api/scanned_history")
+@app.get("/autofd/api/scanned_history")
+async def api_get_scanned_history():
+    return _build_history_summary_response()
+
+
 @app.post("/api/scanned_history/record")
 @app.post("/autofd/api/scanned_history/record")
 async def api_record_scanned_order(payload: ScannedRecordPayload):
+    effective_skus = payload.skus if payload.skus else payload.items
+    effective_batch = payload.batch_idx if payload.batch_idx is not None else payload.batch_num
+    effective_done = bool(payload.wms_completed) if payload.wms_completed is not None else payload.is_done
     history_mgr.record_order(
         tracking=payload.tracking,
-        batch_num=payload.batch_num,
+        batch_num=effective_batch,
         wh_code=payload.wh_code,
         box_id=payload.box_id,
-        skus=payload.skus,
-        is_done=payload.is_done,
+        skus=effective_skus,
+        is_done=effective_done,
         wms_status=payload.wms_status,
         check_status=payload.check_status,
     )
-    return {"status": "ok"}
+    return _build_history_summary_response()
 
 
 @app.post("/api/scanned_history/mark_done")
 @app.post("/autofd/api/scanned_history/mark_done")
 async def api_mark_done_scanned_order(payload: ScannedMarkDonePayload):
     history_mgr.mark_order_done(payload.tracking, wms_status=payload.wms_status)
-    return {"status": "ok"}
+    return _build_history_summary_response()
 
 
 @app.post("/api/scanned_history/delete")
 @app.post("/autofd/api/scanned_history/delete")
 async def api_delete_scanned_order(payload: ScannedDeletePayload):
     ok = history_mgr.delete_order(payload.tracking)
-    return {"status": "ok", "deleted": ok}
+    res = _build_history_summary_response()
+    res["deleted"] = ok
+    return res
 
 
 @app.post("/api/scanned_history/clear")
