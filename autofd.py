@@ -42,6 +42,7 @@ from report_service import (
     build_export_excel,
     build_template_excel,
 )
+from dem_after_ob_router import dem_router
 
 # Tự động đồng bộ các file trong static/modules/*.js sang static/autofd_bookmarklet.js khi khởi động
 bundle_bookmarklet_js()
@@ -94,7 +95,8 @@ async def strip_autofd_prefix_middleware(request: Request, call_next):
         request.scope["path"] = path[len("/autofd"):]
     response = await call_next(request)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
-    response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    if "Content-Security-Policy" not in response.headers:
+        response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
     return response
@@ -1272,6 +1274,10 @@ async def mock_wms_recv_save(request: Request):
     real_res = await forward_to_real_wms(request, request.url.path)
     if real_res: return real_res
     return {"retcode": 0, "code": 0, "message": "success", "data": {}}
+
+
+# Tích hợp phân hệ Quản Lý Dữ Liệu Hoàn Hàng DEM After OB (vnd_dem_after_OB)
+app.include_router(dem_router)
 
 
 @app.api_route("/api/apps/{rest_of_path:path}", methods=["GET", "POST"])

@@ -9,3 +9,6 @@ wms_chrome_profile/
 python-portable/
 config.json
 scanned_orders_history.json
+*service_account*.json
+vnd_dem_after_OB/temp_uploads/*.xlsx
+vnd_dem_after_OB/temp_uploads/*.xls
