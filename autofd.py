@@ -42,7 +42,6 @@ from report_service import (
     build_export_excel,
     build_template_excel,
 )
-from dem_after_ob_router import dem_router
 
 # Tự động đồng bộ các file trong static/modules/*.js sang static/autofd_bookmarklet.js khi khởi động
 bundle_bookmarklet_js()
@@ -1276,8 +1275,14 @@ async def mock_wms_recv_save(request: Request):
     return {"retcode": 0, "code": 0, "message": "success", "data": {}}
 
 
-# Tích hợp phân hệ Quản Lý Dữ Liệu Hoàn Hàng DEM After OB (vnd_dem_after_OB)
-app.include_router(dem_router)
+# Chuyển hướng sang phân hệ Quản Lý DEM After OB độc lập (/dem/)
+@app.get("/dem")
+@app.get("/autofd/dem")
+@app.get("/vnd_dem")
+@app.get("/autofd/vnd_dem")
+def redirect_to_standalone_dem():
+    return RedirectResponse(url="/dem/", status_code=307)
+
 
 
 @app.api_route("/api/apps/{rest_of_path:path}", methods=["GET", "POST"])

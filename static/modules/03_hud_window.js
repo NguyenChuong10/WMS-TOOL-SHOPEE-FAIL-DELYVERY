@@ -577,31 +577,15 @@
         const btnQc = document.getElementById('afd-tabbtn-qc');
         const panelArr = document.getElementById('afd-panel-arr');
         const panelQc = document.getElementById('afd-panel-qc');
-        const panelDem = document.getElementById('afd-panel-dem');
         const topTaskSel = document.getElementById('afd-top-task');
         if (btnArr) btnArr.classList.toggle('active', tab === 'arr');
         if (btnQc) btnQc.classList.toggle('active', tab === 'qc');
         if (panelArr) panelArr.classList.toggle('active', tab === 'arr');
         if (panelQc) panelQc.classList.toggle('active', tab === 'qc');
-        if (panelDem) panelDem.classList.toggle('active', tab === 'dem');
         if (topTaskSel) {
-            topTaskSel.value = tab === 'arr' ? 'Arriving' : (tab === 'dem' ? 'DEM-After-OB' : 'QC-Judge-Receive');
+            topTaskSel.value = tab === 'arr' ? 'Arriving' : 'QC-Judge-Receive';
         }
-        if (tab === 'dem') {
-            const demIframe = document.getElementById('afd-dem-iframe');
-            const demNewTab = document.getElementById('afd-dem-open-newtab');
-            const isLocal = window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost';
-            const demUrl = isLocal
-                ? (window.location.origin + '/autofd/dem')
-                : (window.location.hostname.includes('ops-nhanpt.site') ? '/autofd/dem' : (OPS_HOST + '/autofd/dem'));
-            if (demNewTab) demNewTab.href = demUrl;
-            if (demIframe) {
-                demIframe.setAttribute('data-src', demUrl);
-                if (!demIframe.src || demIframe.src === 'about:blank') {
-                    demIframe.src = demUrl;
-                }
-            }
-        } else if (tab === 'arr') {
+        if (tab === 'arr') {
             const inp = document.getElementById('afd-arr-input');
             if (inp) inp.focus();
         } else {

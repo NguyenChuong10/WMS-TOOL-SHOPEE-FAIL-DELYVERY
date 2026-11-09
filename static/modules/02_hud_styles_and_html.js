@@ -625,7 +625,6 @@
             </div>
             <div class="afd-header-actions">
                 <a href="/" id="afd-btn-home" style="display:inline-flex; align-items:center; gap:4px; text-decoration:none; padding:2px 8px; border-radius:6px; font-size:11px; font-weight:700; color:#2563eb; background:#eff6ff; border:1px solid #bfdbfe; margin-right:4px;" title="Quay lại Trang Chủ (Landing Page)">🏠 Trang Chủ</a>
-                <button id="afd-btn-open-dem" onclick="if(window.__afdSwitchTab)window.__afdSwitchTab('dem');" title="Mở phân hệ Quản Lý Dữ Liệu Hoàn Hàng DEM After OB (VNDL / VNDB)" style="width:auto; padding:0 8px; font-size:11px; font-weight:700; color:#7c3aed; background:#f5f3ff; border:1px solid #ddd6fe; margin-right:4px;">📊 DEM After OB</button>
                 <div id="afd-auth-badge" style="display:none; align-items:center; gap:5px; font-size:11px; padding:2px 8px; border-radius:9999px; background:#f1f5f9; border:1px solid #cbd5e1; color:#0f172a; margin-right:4px;">
                     <span style="color:#2563eb;">👤</span>
                     <span id="afd-auth-user-email" style="font-weight:600; max-width:130px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">User</span>
@@ -646,10 +645,9 @@
                 <!-- Task Dropdown -->
                 <div class="afd-topbar-item">
                     <span class="afd-topbar-label">Task:</span>
-                    <select id="afd-top-task" class="afd-topbar-select" style="width:185px;" onchange="window.__afdSwitchTab(this.value === 'Arriving' ? 'arr' : (this.value === 'DEM-After-OB' ? 'dem' : 'qc'))">
+                    <select id="afd-top-task" class="afd-topbar-select" style="width:185px;" onchange="window.__afdSwitchTab(this.value === 'Arriving' ? 'arr' : 'qc')">
                         <option value="QC-Judge-Receive">QC-Judge-Receive</option>
                         <option value="Arriving">Arriving</option>
-                        <option value="DEM-After-OB">DEM After OB (VNDL/VNDB)</option>
                     </select>
                 </div>
 
@@ -948,27 +946,7 @@
                         </button>
                     </div>
                 </div>
-            </div>
-
-            <!-- ══════════════ TAB 3: QUẢN LÝ DỮ LIỆU HOÀN HÀNG DEM AFTER OB (VNDL / VNDB) ══════════════ -->
-            <div class="afd-panel-tab" id="afd-panel-dem" style="flex:1; min-height:0;">
-                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; background:#ffffff; border:1px solid #e2e8f0; border-radius:8px; padding:6px 12px; flex-shrink:0;">
-                    <div style="display:flex; align-items:center; gap:8px;">
-                        <span style="font-size:14px;">📊</span>
-                        <span style="font-size:12px; font-weight:800; color:#0f172a;">Quản Lý Dữ Liệu Hoàn Hàng DEM After OB (VNDL • VNDB • Data Suite 21 Cột)</span>
-                    </div>
-                    <div style="display:flex; align-items:center; gap:6px;">
-                        <button type="button" class="afd-btn" onclick="const f=document.getElementById('afd-dem-iframe'); if(f) f.src=f.getAttribute('data-src')||'/autofd/dem';" style="height:28px; padding:0 10px; font-size:11px; font-weight:700; background:#f1f5f9; border-color:#cbd5e1; color:#334155;">🔄 Tải lại</button>
-                        <a id="afd-dem-open-newtab" href="/autofd/dem" target="_blank" rel="noopener noreferrer" class="afd-btn" style="height:28px; padding:0 12px; font-size:11px; font-weight:700; background:#7c3aed; border-color:#6d28d9; color:#ffffff; text-decoration:none;">↗ Mở Toàn Trang Mới</a>
-                        <button type="button" class="afd-btn" onclick="window.__afdSwitchTab('qc')" style="height:28px; padding:0 10px; font-size:11px; font-weight:700; background:#2563eb; border-color:#1d4ed8; color:#ffffff;">← Quay lại QC-Receive</button>
-                    </div>
-                </div>
-                <div style="flex:1; min-height:380px; border:1px solid #cbd5e1; border-radius:8px; overflow:hidden; background:#0f172a; display:flex;">
-                    <iframe id="afd-dem-iframe" src="about:blank" style="width:100%; height:100%; border:none; flex:1;" title="DEM After OB"></iframe>
-                </div>
-            </div>
-
-            <!-- Context Menu chuột phải cho bảng QC -->
+            </div><!-- Context Menu chuột phải cho bảng QC -->
             <div id="afd-qc-ctx-menu" style="display:none; position:fixed; z-index:2147483647; background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:4px; min-width:220px; box-shadow:0 10px 25px rgba(0,0,0,0.18); font-size:12px; color:#0f172a;"></div>
 
             <!-- ══════════════ MODAL DANH SÁCH ĐƠN HÀNG ĐÃ QUÉT (1:1 scanned_history_dialog.py) ══════════════ -->
