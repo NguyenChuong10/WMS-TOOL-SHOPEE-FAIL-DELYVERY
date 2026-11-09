@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Auto Fail Delivery | Shopee Return Automation</title>
+    <title>Return Inbound Tự Động Trên Trình Duyệt | Shopee Return Automation</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
@@ -206,6 +206,22 @@
             background-color: rgba(244, 63, 94, 0.12);
             color: #fb7185;
         }
+
+        @media (max-width: 768px) {
+            html, body {
+                overflow-x: hidden !important;
+                width: 100% !important;
+                max-width: 100vw !important;
+            }
+            .hub-user-avatar {
+                width: 30px !important;
+                height: 30px !important;
+                min-width: 30px !important;
+                font-size: 11px !important;
+                line-height: 30px !important;
+            }
+        }
+    
     </style>
 </head>
 <body class="min-h-screen bg-grid-pattern antialiased selection:bg-orange-500/20 selection:text-orange-500 relative overflow-x-hidden">
@@ -222,18 +238,13 @@
     <!-- Header (shadcn/ui Navbar) -->
     <header class="sticky top-0 z-50 w-full border-b border-border/80 bg-background/85 backdrop-blur-xl supports-[backdrop-filter]:bg-background/70">
         <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-            <a href="/" class="flex items-center gap-3 group focus:outline-none">
-                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-orange-500 to-orange-700 flex items-center justify-center text-lg shadow-lg shadow-orange-500/25 ring-1 ring-white/15 group-hover:scale-105 transition-transform">
+            <a href="/" class="flex items-center gap-2.5 sm:gap-3 group focus:outline-none min-w-0">
+                <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl bg-gradient-to-br from-orange-500 to-orange-700 flex items-center justify-center text-base sm:text-lg shadow-md shadow-orange-500/25 ring-1 ring-white/15 shrink-0 group-hover:scale-105 transition-transform">
                     📦
                 </div>
-                <div class="flex flex-col">
-                    <div class="flex items-center gap-2">
-                        <span class="text-base font-bold tracking-tight text-foreground">Auto Fail Delivery</span>
-                        <span class="inline-flex items-center rounded-md bg-orange-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-orange-600 dark:text-orange-400 ring-1 ring-inset ring-orange-500/25">
-                            FDv2 Engine
-                        </span>
-                    </div>
-                    <span class="text-xs text-muted-foreground font-medium">WMS Return Automation • Shopee Ops Hub</span>
+                <div class="flex flex-col min-w-0">
+                    <span class="text-sm sm:text-base font-bold tracking-tight text-foreground truncate">Return Inbound Tự Động</span>
+                    <span class="text-[11px] sm:text-xs text-muted-foreground font-medium hidden sm:block truncate">WMS Return Automation • Shopee Ops Hub</span>
                 </div>
             </a>
 
@@ -250,13 +261,18 @@
 
                 <div class="h-4 w-[1px] bg-border mx-1 hidden md:block"></div>
 
-                <a href="/autofd/hub" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold text-white bg-gradient-to-r from-blue-600 to-indigo-600 shadow-sm hover:from-blue-500 hover:to-indigo-500 transition-all shadow-blue-500/20" title="Mở Trang Hub (Giao diện chuẩn App Desktop)">
-                    <span>🖥️</span> <span>Trang Hub (Desktop UI)</span>
-                </a>
+                
 
-                <a href="/autofd/dem" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold text-white bg-gradient-to-r from-violet-600 to-purple-600 shadow-sm hover:from-violet-500 hover:to-purple-500 transition-all shadow-violet-500/20" title="Quản Lý Dữ Liệu Hoàn Hàng DEM After OB (VNDL & VNDB & Data Suite)">
+                <a href="/autofd/dem" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold text-white bg-gradient-to-r from-violet-600 to-purple-600 shadow-sm hover:from-violet-500 hover:to-purple-500 transition-all shadow-violet-500/20" title="Quản Lý Dữ Liệu Hoàn Hàng DEM After OB (VNDL & VNDB & Data Suite)">
                     <span>📊</span> <span>DEM After OB</span>
                 </a>
+
+                
+
+                <button type="button" id="btnThemeToggle" onclick="toggleLocalTheme()" class="inline-flex items-center justify-center gap-1.5 h-8 px-2.5 sm:px-3 rounded-md text-xs font-medium border border-input bg-background hover:bg-accent hover:text-accent-foreground shadow-sm transition-colors" title="Đổi giao diện Sáng / Tối">
+                    <span id="themeIcon">🌙</span>
+                    <span id="themeText" class="hidden sm:inline">Tối</span>
+                </button>
 
                 <a href="/" title="Về Central Hub" class="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-md text-xs font-semibold border border-input bg-background hover:bg-accent hover:text-accent-foreground shadow-sm transition-colors">
                     <svg width="13" height="13" viewBox="0 0 576 512" fill="currentColor" class="text-orange-500"><path d="M575.8 255.5c0 18-15 32.1-32 32.1h-32l.7 160.2c0 2.7-.2 5.4-.5 8.1V472c0 22.1-17.9 40-40 40H456c-1.1 0-2.2 0-3.3-.1c-1.4 .1-2.8 .1-4.2 .1H416 392c-22.1 0-40-17.9-40-40V448 384c0-17.7-14.3-32-32-32H256c-17.7 0-32 14.3-32 32v64 24c0 22.1-17.9 40-40 40H160 128.5c-1.5 0-3-.1-4.5-.2c-1.2 .1-2.4 .2-3.6 .2H104c-22.1 0-40-17.9-40-40V360c0-.9 0-1.9 .1-2.8V287.6H32c-18 0-32-14-32-32.1c0-9 3-17 10-24L266.4 8c7-7 15-8 22-8s15 2 21 7L564.8 231.5c8 7 12 15 11 24z"/></svg>
@@ -281,10 +297,7 @@
                     </div>
                 </div>
 
-                <button type="button" id="btnThemeToggle" onclick="toggleLocalTheme()" class="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-md text-xs font-medium border border-input bg-background hover:bg-accent hover:text-accent-foreground shadow-sm transition-colors" title="Đổi giao diện Sáng / Tối">
-                    <span id="themeIcon">🌙</span>
-                    <span id="themeText">Tối</span>
-                </button>
+                
             </div>
         </div>
     </header>
@@ -302,9 +315,8 @@
                 <span>Trực tiếp trên Shopee WMS • Live API Tốc Độ Cao • 100% Không Lỗi Login</span>
             </div>
 
-            <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight text-foreground leading-[1.15] mb-4">
-                Trợ Lý Tự Động Hóa <br class="hidden sm:inline" />
-                <span class="bg-gradient-to-r from-orange-500 via-amber-500 to-orange-600 bg-clip-text text-transparent">Return Inbound &amp; QC Receive</span>
+            <h1 class="text-2xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-foreground leading-[1.2] mb-3 sm:mb-4 uppercase">
+                <span class="bg-gradient-to-r from-orange-500 via-amber-500 to-orange-600 bg-clip-text text-transparent">RETURN INBOUND TỰ ĐỘNG</span> <br class="hidden sm:inline" />TRÊN TRÌNH DUYỆT
             </h1>
 
             <p class="text-sm sm:text-base text-muted-foreground leading-relaxed">
@@ -321,9 +333,9 @@
                    href="javascript:(function(){var s=document.createElement('script');s.src='https://ops-nhanpt.site/autofd/static/autofd_bookmarklet.js?t='+Date.now();document.body.appendChild(s);})();"
                    title="Kéo nút này vào thanh Bookmark (Dấu trang) của trình duyệt Chrome"
                    onclick="event.preventDefault(); showShadcnToast('Hãy giữ chuột và KÉO nút này thả lên thanh Bookmark (Dấu trang) của trình duyệt!', 'warning', 'Kéo & Thả vào Bookmark');"
-                   class="group relative inline-flex items-center gap-3 rounded-xl bg-gradient-to-r from-orange-600 to-orange-500 px-8 py-4 text-base sm:text-lg font-bold text-white shadow-lg shadow-orange-500/30 ring-1 ring-white/20 hover:shadow-orange-500/50 hover:-translate-y-0.5 active:translate-y-0 transition-all cursor-grab select-none">
+                   class="group relative inline-flex items-center justify-center gap-3 rounded-xl bg-gradient-to-r from-orange-600 to-orange-500 px-6 sm:px-8 py-3.5 sm:py-4 text-base sm:text-lg font-bold text-white shadow-lg shadow-orange-500/30 ring-1 ring-white/20 hover:shadow-orange-500/50 hover:-translate-y-0.5 active:translate-y-0 transition-all cursor-grab select-none w-full sm:w-auto">
                     <span class="text-xl group-hover:rotate-12 transition-transform">📦</span>
-                    <span>Auto Fail Delivery</span>
+                    <span>Return Inbound Tự Động</span>
                     <span class="ml-1 rounded-md bg-black/20 px-2 py-0.5 text-[11px] font-mono font-semibold text-orange-100">HUD v2.5</span>
                 </a>
 
@@ -333,63 +345,26 @@
                 </p>
 
                 <!-- Action Toolbar (shadcn/ui Button group) -->
-                <div class="mt-6 flex flex-wrap items-center justify-center gap-2.5">
-                    <a href="/autofd/hub" class="inline-flex items-center gap-2 h-9 px-4 rounded-md text-xs font-bold border border-blue-500/50 bg-blue-600 text-white hover:bg-blue-500 shadow-md shadow-blue-500/30 transition-all">
+                <div class="mt-6 flex flex-col sm:flex-row flex-wrap items-center justify-center gap-2.5 w-full">
+                    <a href="/autofd/hub" class="inline-flex items-center justify-center gap-2 h-10 sm:h-9 px-4 rounded-lg sm:rounded-md text-xs font-bold border border-blue-500/50 bg-blue-600 text-white hover:bg-blue-500 shadow-md shadow-blue-500/30 transition-all w-full sm:w-auto">
                         <i class="fa-solid fa-desktop"></i>
                         <span>🖥️ Mở Trang Hub (Giao Diện App Desktop)</span>
                     </a>
 
-                    <a href="/autofd/dem" class="inline-flex items-center gap-2 h-9 px-4 rounded-md text-xs font-bold border border-violet-500/50 bg-violet-600 text-white hover:bg-violet-500 shadow-md shadow-violet-500/30 transition-all">
+                    <a href="/autofd/dem" class="inline-flex items-center justify-center gap-2 h-10 sm:h-9 px-4 rounded-lg sm:rounded-md text-xs font-bold border border-violet-500/50 bg-violet-600 text-white hover:bg-violet-500 shadow-md shadow-violet-500/30 transition-all w-full sm:w-auto">
                         <i class="fa-solid fa-database"></i>
                         <span>📊 Quản Lý DEM After OB (VNDL / VNDB)</span>
                     </a>
 
-                    <button type="button" onclick="launchLocalHudPreview()" class="inline-flex items-center gap-2 h-9 px-4 rounded-md text-xs font-bold border border-emerald-500/40 bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 hover:bg-emerald-500/25 shadow-sm transition-colors">
-                        <i class="fa-solid fa-desktop"></i>
-                        <span>Mở thử Cửa Sổ HUD ngay trên trang này</span>
+                    <button type="button" onclick="launchLocalHudPreview()" class="inline-flex items-center justify-center gap-2 h-10 sm:h-9 px-4 rounded-lg sm:rounded-md text-xs font-bold border border-emerald-500/40 bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 hover:bg-emerald-500/25 shadow-sm transition-colors w-full sm:w-auto">
+                        <i class="fa-solid fa-window-restore"></i>
+                        <span>Mở thử Cửa Sổ HUD nổi</span>
                     </button>
 
-                    <button type="button" onclick="copyBookmarkletCode()" class="inline-flex items-center gap-2 h-9 px-4 rounded-md text-xs font-semibold border border-input bg-background hover:bg-accent hover:text-accent-foreground shadow-sm transition-colors">
-                        <i class="fa-regular fa-copy text-orange-500"></i>
-                        <span>Sao chép mã JavaScript</span>
-                    </button>
-
-                    <a href="/autofd/api/template" onclick="showShadcnToast('Đang tải xuống file mẫu In-Transit (.xlsx)...', 'success', 'Tải File Mẫu')" class="inline-flex items-center gap-2 h-9 px-4 rounded-md text-xs font-semibold border border-orange-500/30 bg-orange-500/10 text-orange-600 dark:text-orange-300 hover:bg-orange-500/20 shadow-sm transition-colors">
-                        <i class="fa-solid fa-file-excel"></i>
-                        <span>Tải File Mẫu In-Transit (.xlsx)</span>
-                    </a>
-
-                    <button type="button" onclick="toggleHowTo()" class="inline-flex items-center gap-2 h-9 px-4 rounded-md text-xs font-semibold border border-input bg-background hover:bg-accent hover:text-accent-foreground shadow-sm transition-colors">
-                        <i class="fa-regular fa-circle-question text-amber-500"></i>
-                        <span>Không thấy thanh Bookmark?</span>
-                    </button>
-
-                    <a href="https://wms.ssc.shopee.vn/v2/returninbound/arrving" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 h-9 px-4 rounded-md text-xs font-semibold border border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-300 hover:bg-sky-500/20 shadow-sm transition-colors">
+                    <a href="https://wms.ssc.shopee.vn/v2/returninbound/arrving" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center gap-2 h-10 sm:h-9 px-4 rounded-lg sm:rounded-md text-xs font-semibold border border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-300 hover:bg-sky-500/20 shadow-sm transition-colors w-full sm:w-auto">
                         <i class="fa-solid fa-arrow-up-right-from-square"></i>
                         <span>Mở WMS Return Inbound</span>
                     </a>
-                </div>
-            </div>
-
-            <!-- Inline Collapsible shadcn/ui Alert Banner for Bookmark Help -->
-            <div id="howto-alert-banner" class="hidden mt-6 text-left max-w-2xl mx-auto rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs sm:text-sm text-foreground shadow-sm">
-                <div class="flex items-start justify-between gap-3">
-                    <div class="flex items-start gap-3">
-                        <div class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-500/20 text-amber-500 font-bold">
-                            💡
-                        </div>
-                        <div>
-                            <h4 class="font-bold text-amber-600 dark:text-amber-300 mb-1">Cách hiển thị thanh Bookmark (Dấu trang) trên Google Chrome</h4>
-                            <ol class="list-decimal list-inside space-y-1 text-muted-foreground text-xs leading-relaxed">
-                                <li>Nhấn tổ hợp phím tắt <kbd class="px-1.5 py-0.5 rounded bg-background border border-border font-mono text-[11px] font-semibold text-orange-500">Ctrl + Shift + B</kbd> (hoặc <kbd class="px-1.5 py-0.5 rounded bg-background border border-border font-mono text-[11px] font-semibold text-orange-500">Cmd + Shift + B</kbd> trên Mac).</li>
-                                <li>Hoặc bấm biểu tượng <strong>3 chấm dọc (⋮)</strong> ở góc trên bên phải Chrome ➔ <strong>Dấu trang và danh sách (Bookmarks)</strong> ➔ <strong>Hiển thị thanh dấu trang</strong>.</li>
-                                <li>Giữ chuột trái vào nút cam <strong>📦 Auto Fail Delivery</strong> và kéo thả lên thanh vừa hiện ra.</li>
-                            </ol>
-                        </div>
-                    </div>
-                    <button type="button" onclick="toggleHowTo()" class="rounded-md p-1 text-muted-foreground hover:text-foreground hover:bg-accent transition-colors" title="Đóng hướng dẫn">
-                        ✕
-                    </button>
                 </div>
             </div>
         </div>
