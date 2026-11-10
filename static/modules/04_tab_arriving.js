@@ -79,6 +79,40 @@
     let isArrRunning = false;
     let stopArrFlag = false;
 
+    // ── BẢO TOÀN DỮ LIỆU ZERO-DATA-LOSS (CHỐNG MẤT DỮ LIỆU KHI RELOAD/TẮT TAB) ──
+    const ARR_STORAGE_KEY = 'autofd_arriving_list_v4';
+
+    function saveArriveStorage() {
+        try {
+            if (!arrList || arrList.length === 0) {
+                localStorage.removeItem(ARR_STORAGE_KEY);
+            } else {
+                localStorage.setItem(ARR_STORAGE_KEY, JSON.stringify(arrList));
+            }
+        } catch (e) {
+            console.warn('[ARRIVE] Không thể lưu cache:', e);
+        }
+    }
+
+    function loadArriveStorage() {
+        try {
+            const raw = localStorage.getItem(ARR_STORAGE_KEY);
+            if (!raw) return;
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+                arrList.length = 0;
+                arrList.push(...parsed);
+                renderArriveTable();
+                logMsg(`💾 [BẢO TOÀN DỮ LIỆU] Đã tự động khôi phục ${arrList.length} đơn Arriving từ phiên quét trước.`, 'ok');
+                setTimeout(() => {
+                    afdToast(`Đã tự động khôi phục ${arrList.length} đơn Arrive từ phiên quét trước (chống mất dữ liệu).`, 'ok', 'Bảo toàn dữ liệu Arriving', 4000);
+                }, 400);
+            }
+        } catch (e) {
+            console.warn('[ARRIVE] Lỗi đọc cache:', e);
+        }
+    }
+
     // Scan Single Action in Tab 1
     async function handleArriveScan(code) {
         const tracking = code.trim().toUpperCase();
@@ -356,6 +390,7 @@
 
         if (arrList.length === 0) {
             arrTbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:#64748b;padding:14px;">Chưa có đơn hàng nào được quét</td></tr>';
+            saveArriveStorage();
             return;
         }
 
@@ -395,6 +430,7 @@
             `;
         });
         arrTbody.innerHTML = html;
+        saveArriveStorage();
     }
 
     window.__afdDeleteArrRow = function (idx) {
@@ -1011,4 +1047,19 @@
     if (arrFileInput) arrFileInput.addEventListener('change', handleArrFileSelected);
     if (arrUploadTextarea) arrUploadTextarea.addEventListener('input', updateArrUploadCount);
     if (btnDoArrUpload) btnDoArrUpload.addEventListener('click', executeArrUpload);
+
+    // ── KHỞI CHẠY TỰ ĐỘNG KHÔI PHỤC DỮ LIỆU & CẢNH BÁO BẢO TOÀN (ZERO-DATA-LOSS) ──
+    loadArriveStorage();
+
+    window.addEventListener('beforeunload', (e) => {
+        try {
+            const pending = arrList.filter(r => !r.wmsResult.includes('Thành công') && !r.wmsResult.includes('Đã Arrive'));
+            if (pending.length > 0) {
+                e.preventDefault();
+                e.returnValue = 'Bạn còn đơn hàng Arrive chưa hoàn tất trên WMS. Dữ liệu đã được lưu tự động, bạn có chắc chắn muốn rời đi hoặc tải lại trang không?';
+                return e.returnValue;
+            }
+        } catch (err) {}
+    });
+
 
