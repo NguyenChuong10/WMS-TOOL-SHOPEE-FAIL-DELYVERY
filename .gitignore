@@ -1,14 +1,37 @@
+# Python & IDE
 __pycache__/
 *.py[cod]
 *$py.class
-.env
+.venv/
+venv/
 .vscode/
 .idea/
+
+# Build & Dist artifacts (PyInstaller)
+build/
+dist/
+*.spec
+
+# Môi trường & Log
+.env
 *.log
+data/logs/*.log
+
+# Dữ liệu runtime & Session nhạy cảm (không commit cookie/token lên Git)
+config/config.json
+config/api_patterns.json
+data/*
+!data/.gitkeep
+
+# Tương thích các file runtime cũ nếu từng tồn tại ở gốc
+config.json
+api_patterns.json
+scanned_orders_history.json
+wms_session_cache.json
 wms_chrome_profile/
 python-portable/
-config.json
-scanned_orders_history.json
 *service_account*.json
+
+# Upload tạm (nếu có phân hệ mở rộng đi kèm)
 vnd_dem_after_OB/temp_uploads/*.xlsx
 vnd_dem_after_OB/temp_uploads/*.xls

@@ -236,8 +236,10 @@
             const response = await origFetch.apply(this, args);
 
             if (url.includes('/api/apps/process/returninbound/')) {
-                // Nếu tiến trình WMS tự động đang chạy, hoặc đang ở Hub (Desktop Web Mode), hoặc đang quét đơn -> Không bắt đơn ngầm
-                const skipSnifferDispatch = Boolean(window.__afdWmsRunning || window.__AFD_DESKTOP_WEB_MODE__ || window.__afdScanningTracking);
+                const reqHeaders = (args[1] && args[1].headers) || {};
+                const isPipelineReq = Boolean(reqHeaders['x-afd-pipeline-req'] || reqHeaders['X-Afd-Pipeline-Req']);
+                // Bỏ qua bắt đơn ngầm nếu là request từ pipeline, hoặc đang ở Hub (Desktop Web Mode), hoặc đang quét đơn
+                const skipSnifferDispatch = Boolean(isPipelineReq || window.__AFD_DESKTOP_WEB_MODE__ || window.__afdScanningTracking);
                 try {
                     const clone = response.clone();
                     const resJson = await clone.json();
@@ -660,4 +662,409 @@
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#39;');
     }
+
+    // Alias chống ReferenceError khi gọi playBeepOk() ở 05_tab_qc.js
+    function playBeepOk() {
+        if (typeof playSuccessDing === 'function') playSuccessDing();
+    }
+
+    function playPhysicalAlertSound() {
+        if (!soundEnabled) return;
+        try {
+            const ctx = new (window.AudioContext || window.webkitAudioContext)();
+            [880, 660, 880].forEach((freq, i) => {
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(freq, ctx.currentTime + i * 0.18);
+                gain.gain.setValueAtTime(0.16, ctx.currentTime + i * 0.18);
+                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.18 + 0.14);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(ctx.currentTime + i * 0.18);
+                osc.stop(ctx.currentTime + i * 0.18 + 0.15);
+            });
+        } catch (e) {}
+    }
+
+    // ── 6. CẤU HÌNH TURBO 3-WAVE & PHÂN LOẠI LỖI 3 TẦNG (1:1 với Python core) ──
+    const PIPELINE_CFG_KEY = 'autofd_pipeline_cfg_v1';
+    function loadPipelineConfig() {
+        const defaults = { qcWorkers: 5, judgeWorkers: 5, receiveWorkers: 2, maxRetries: 2, autoFallbackBox: true };
+        try {
+            const raw = localStorage.getItem(PIPELINE_CFG_KEY);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                return {
+                    qcWorkers: Math.max(1, Math.min(12, parseInt(parsed.qcWorkers, 10) || 5)),
+                    judgeWorkers: Math.max(1, Math.min(12, parseInt(parsed.judgeWorkers, 10) || 5)),
+                    receiveWorkers: Math.max(1, Math.min(6, parseInt(parsed.receiveWorkers, 10) || 2)),
+                    maxRetries: Math.max(0, Math.min(4, parseInt(parsed.maxRetries ?? 2, 10))),
+                    autoFallbackBox: parsed.autoFallbackBox !== false
+                };
+            }
+        } catch (e) {}
+        return defaults;
+    }
+
+    function savePipelineConfig(cfg) {
+        try {
+            localStorage.setItem(PIPELINE_CFG_KEY, JSON.stringify(cfg));
+        } catch (e) {}
+    }
+
+    const AFD_ERROR_TIER = {
+        AUTH_EXPIRED: 'AUTH_EXPIRED',
+        TIER1_TRANSIENT: 'TIER1_TRANSIENT',
+        TIER2_BOX_CONSTRAINT: 'TIER2_BOX_CONSTRAINT',
+        TIER3_HARD_BUSINESS: 'TIER3_HARD_BUSINESS'
+    };
+
+    function classifyWmsError(phase, { retcode = null, httpStatus = null, message = '', rawBody = '', explicitCode = '' } = {}) {
+        const phaseNorm = String(phase || 'UNKNOWN').toUpperCase();
+        const msgClean = String(message || '').replace(/GRPC ERROR:/gi, '').trim();
+        const msgLow = msgClean.toLowerCase();
+        const combinedLow = `${msgLow} ${String(rawBody || '').slice(0, 400).toLowerCase()}`.trim();
+
+        const authKws = ['csrf', 'unauthorized', 'not login', 'not logged in', 'please login', 'session expired', 'login required', 'invalid token', 'token expired', '<!doctype html', '<html'];
+        if (explicitCode === 'AUTH_EXPIRED' || httpStatus === 401 || httpStatus === 403 || authKws.some(k => combinedLow.includes(k))) {
+            return {
+                tier: AFD_ERROR_TIER.AUTH_EXPIRED,
+                phase: phaseNorm,
+                code: 'AUTH_EXPIRED',
+                retcode,
+                httpStatus,
+                message: msgClean || `HTTP ${httpStatus || 401} - Phiên WMS đã hết hạn`,
+                userSummary: '🔒 Hết phiên đăng nhập WMS / CSRF hết hạn',
+                physicalAction: 'Đăng nhập lại Shopee WMS rồi bấm chạy tiếp.',
+                retryable: false
+            };
+        }
+
+        if (explicitCode === 'WRONG_WAREHOUSE') {
+            return {
+                tier: AFD_ERROR_TIER.TIER3_HARD_BUSINESS,
+                phase: phaseNorm,
+                code: 'WRONG_WAREHOUSE',
+                retcode,
+                httpStatus,
+                message: msgClean || 'Đơn thuộc kho khác',
+                userSummary: `🔴 Sai kho: ${msgClean}`,
+                physicalAction: 'RÚT KHỎI RỔ VẬT LÝ và chuyển đúng khu vực kho.',
+                retryable: false
+            };
+        }
+
+        if (explicitCode === 'NO_ASN') {
+            return {
+                tier: AFD_ERROR_TIER.TIER3_HARD_BUSINESS,
+                phase: phaseNorm,
+                code: 'NO_ASN',
+                retcode,
+                httpStatus,
+                message: msgClean || 'Không tìm thấy ASN trên WMS',
+                userSummary: '🔴 Không tìm thấy ASN / Chưa Arrive',
+                physicalAction: 'RÚT KHỎI RỔ VẬT LÝ — kiểm tra lại Arrive hoặc tra tay WMS.',
+                retryable: false
+            };
+        }
+
+        const boxKws = ['similar', 'cannot mix', 'can not mix', 'not allow mix', 'box with good', 'put in the box with good', 'box full', 'box is full', 'container full', 'device full', 'max capacity', 'exceed max', 'device occupied', 'invalid device'];
+        if (explicitCode === 'SIMILAR_SKU' || explicitCode === 'BOX_FULL' || explicitCode === 'DAMAGE_GOOD_MIX_CONFLICT' || boxKws.some(k => msgLow.includes(k))) {
+            const isDmgMix = explicitCode === 'DAMAGE_GOOD_MIX_CONFLICT' || msgLow.includes('box with good');
+            const isSim = !isDmgMix && (explicitCode === 'SIMILAR_SKU' || msgLow.includes('similar') || msgLow.includes('mix'));
+            return {
+                tier: AFD_ERROR_TIER.TIER2_BOX_CONSTRAINT,
+                phase: phaseNorm,
+                code: isDmgMix ? 'DAMAGE_GOOD_MIX_CONFLICT' : (isSim ? 'SIMILAR_SKU' : 'BOX_FULL'),
+                retcode,
+                httpStatus,
+                message: msgClean || 'Lỗi ràng buộc Box trên WMS',
+                userSummary: isDmgMix ? '🟠 Xung đột Rổ Good/Damage (Không thể để chung rổ)' : (isSim ? '🟠 Trùng SKU cùng loại (Similar SKU)' : `🟠 Rổ đầy / Lỗi Box: ${msgClean.slice(0, 50)}`),
+                physicalAction: isDmgMix ? 'ĐỔI ĐÚNG RỔ CHẴN (Hàng Damage) hoặc RỔ LẺ (Hàng Good) rồi bấm Chạy lại.' : (isSim ? 'CHUYỂN SANG RỔ PHỤ hoặc đổi mã Box mới rồi bấm Chạy lại nhóm Similar.' : 'ĐỔI SANG RỔ MỚI rồi bấm Chạy lại đơn lỗi.'),
+                retryable: false
+            };
+        }
+
+        const transientRetcodes = new Set([-3042000, -3071009, -1, 429, 500, 502, 503, 504]);
+        const transientHttp = new Set([408, 425, 429, 500, 502, 503, 504]);
+        const transientKws = ['not found receivetask', 'receivetask', 'timeout', 'timed out', 'failed to fetch', 'network', 'too many requests', 'rate limit', 'system busy', 'system error', 'try again', 'lock', 'busy', 'bad gateway', 'service unavailable'];
+        const hardNotFound = ['cannot find any inbound', 'no related ri', "doesn't exist", 'does not exist', 'cancelled', 'canceled', 'closed', 'invalid sku'].some(w => msgLow.includes(w)) && !msgLow.includes('receivetask');
+
+        if (!hardNotFound && (transientRetcodes.has(retcode) || transientHttp.has(httpStatus) || transientKws.some(k => msgLow.includes(k)))) {
+            const isRcvTask = msgLow.includes('receivetask') || retcode === -3071009;
+            return {
+                tier: AFD_ERROR_TIER.TIER1_TRANSIENT,
+                phase: phaseNorm,
+                code: isRcvTask ? 'RECEIVE_TASK_NOT_READY' : (retcode === -3042000 ? 'WMS_BUSY_LOCK' : 'TRANSIENT_NETWORK'),
+                retcode,
+                httpStatus,
+                message: msgClean || 'Lỗi tạm thời từ server WMS',
+                userSummary: isRcvTask ? '🟡 WMS chưa kịp tạo ReceiveTask (tự thử lại)' : `🟡 Lỗi tạm thời: ${(msgClean || 'Mạng/Server').slice(0, 50)}`,
+                physicalAction: 'Nếu vẫn lỗi sau Auto-Retry: RÚT KHỎI RỔ VẬT LÝ hoặc bấm Chạy lại.',
+                retryable: true
+            };
+        }
+
+        return {
+            tier: AFD_ERROR_TIER.TIER3_HARD_BUSINESS,
+            phase: phaseNorm,
+            code: explicitCode || 'BUSINESS_ERROR',
+            retcode,
+            httpStatus,
+            message: msgClean || 'Lỗi nghiệp vụ WMS',
+            userSummary: `🔴 Lỗi ${phaseNorm}: ${(msgClean || 'WMS từ chối').slice(0, 60)}`,
+            physicalAction: 'RÚT KHỎI RỔ VẬT LÝ — kiểm tra trực tiếp trên WMS.',
+            retryable: false
+        };
+    }
+
+    // ── 7. JS WAREHOUSE COORDINATOR (Điều phối đa Lô & chống trùng Box/Kho 1:1 Desktop) ──
+    const jsWarehouseCoordinator = {
+        activeWh: 'VNDL',
+        runningBatches: new Map(), // batchNum -> { whCode, boxId, fallbackBoxId, boxIds: Set, startTime }
+        waitingQueue: [],          // [{ batchNum, whCode, boxId, fallbackBoxId, boxIds: Set, startFn }]
+        activeBoxes: new Map(),    // boxId -> batchNum
+
+        hasRunning() {
+            return this.runningBatches.size > 0;
+        },
+        canScanWarehouse(targetWh) {
+            const wh = String(targetWh || 'VNDL').trim().toUpperCase();
+            if (this.runningBatches.size === 0) return { ok: true, reason: 'IDLE' };
+            for (const info of this.runningBatches.values()) {
+                if (info.whCode !== wh) {
+                    return { ok: false, reason: `Đang có Lô ${Array.from(this.runningBatches.keys()).join(', ')} chạy ở kho ${this.activeWh}` };
+                }
+            }
+            return { ok: true, reason: 'SAME_WH' };
+        },
+        _collectBoxes(b1, b2) {
+            const s = new Set();
+            const c1 = String(b1 || '').trim().toUpperCase();
+            const c2 = String(b2 || '').trim().toUpperCase();
+            if (c1) s.add(c1);
+            if (c2) s.add(c2);
+            return s;
+        },
+        canStartBatch(batchNum, whCode, boxId, fallbackBoxId = '', startFn = null) {
+            const wh = String(whCode || 'VNDL').trim().toUpperCase();
+            const b1 = String(boxId || '').trim().toUpperCase();
+            const b2 = String(fallbackBoxId || '').trim().toUpperCase();
+            const boxes = this._collectBoxes(b1, b2);
+
+            if (this.runningBatches.has(batchNum)) {
+                return { canRun: false, status: 'ALREADY_RUNNING', message: `Lô ${batchNum} đang chạy WMS!` };
+            }
+            for (const bx of boxes) {
+                const owner = this.activeBoxes.get(bx);
+                if (owner !== undefined && owner !== batchNum) {
+                    return { canRun: false, status: 'ERROR_BOX_COLLISION', message: `Trùng Mã Box [${bx}] — đang được sử dụng bởi Lô ${owner}!` };
+                }
+            }
+
+            if (this.runningBatches.size === 0) {
+                this.activeWh = wh;
+                this.runningBatches.set(batchNum, { whCode: wh, boxId: b1, fallbackBoxId: b2, boxIds: boxes, startTime: Date.now() });
+                boxes.forEach(bx => this.activeBoxes.set(bx, batchNum));
+                window.__afdWmsRunning = true;
+                return { canRun: true, status: 'DIRECT', message: 'Chạy ngay' };
+            }
+
+            let sameWh = true;
+            for (const info of this.runningBatches.values()) {
+                if (info.whCode !== wh) { sameWh = false; break; }
+            }
+            if (sameWh) {
+                this.runningBatches.set(batchNum, { whCode: wh, boxId: b1, fallbackBoxId: b2, boxIds: boxes, startTime: Date.now() });
+                boxes.forEach(bx => this.activeBoxes.set(bx, batchNum));
+                window.__afdWmsRunning = true;
+                return { canRun: true, status: 'PARALLEL', message: 'Chạy song song cùng kho' };
+            }
+
+            if (!this.waitingQueue.some(q => q.batchNum === batchNum)) {
+                this.waitingQueue.push({ batchNum, whCode: wh, boxId: b1, fallbackBoxId: b2, boxIds: boxes, startFn });
+                boxes.forEach(bx => this.activeBoxes.set(bx, batchNum));
+            }
+            return {
+                canRun: false,
+                status: 'QUEUED',
+                message: `Lô ${batchNum} (${wh}) đã xếp hàng đợi! Sẽ tự chạy ngay khi kho ${this.activeWh} hoàn tất.`
+            };
+        },
+        releaseBatch(batchNum) {
+            this.runningBatches.delete(batchNum);
+            this.waitingQueue = this.waitingQueue.filter(q => q.batchNum !== batchNum);
+            for (const [bx, owner] of Array.from(this.activeBoxes.entries())) {
+                if (owner === batchNum) this.activeBoxes.delete(bx);
+            }
+            const readyToStart = [];
+            if (this.runningBatches.size === 0 && this.waitingQueue.length > 0) {
+                const nextWh = this.waitingQueue[0].whCode;
+                this.activeWh = nextWh;
+                const keep = [];
+                for (const item of this.waitingQueue) {
+                    if (item.whCode === nextWh) {
+                        this.runningBatches.set(item.batchNum, {
+                            whCode: nextWh,
+                            boxId: item.boxId,
+                            fallbackBoxId: item.fallbackBoxId,
+                            boxIds: item.boxIds,
+                            startTime: Date.now()
+                        });
+                        item.boxIds.forEach(bx => this.activeBoxes.set(bx, item.batchNum));
+                        readyToStart.push(item);
+                    } else {
+                        keep.push(item);
+                    }
+                }
+                this.waitingQueue = keep;
+            }
+            window.__afdWmsRunning = this.runningBatches.size > 0;
+            readyToStart.forEach(item => {
+                if (typeof item.startFn === 'function') {
+                    setTimeout(() => item.startFn(), 50);
+                }
+            });
+            return readyToStart;
+        },
+        getSummaryText() {
+            const runIds = Array.from(this.runningBatches.keys());
+            const qIds = this.waitingQueue.map(q => q.batchNum);
+            if (!runIds.length && !qIds.length) return '';
+            const parts = [];
+            if (runIds.length) parts.push(`⚡ Đang chạy Lô ${runIds.join(', ')} [${this.activeWh}]`);
+            if (qIds.length) parts.push(`⏳ Chờ kho: Lô ${qIds.join(', ')}`);
+            return parts.join(' | ');
+        }
+    };
+    window.__afdWarehouseCoord = jsWarehouseCoordinator;
+
+    // ── 7.1 QUY TẮC RỔ LẺ (GOOD) / RỔ CHẴN (DAMAGE) & BẢNG MÃ QC DAMAGE (v5.1) ──
+    const DEFAULT_DAMAGE_TYPE = 6;
+    const DEFAULT_DAMAGE_DEGREE = 1;
+    const AFD_DAMAGE_TYPES = [
+        { code: 6,  en: 'Physical Damage - 3PL Error',   vi: 'Lỗi 3PL vận chuyển' },
+        { code: 13, en: 'Product Breakage',              vi: 'Bể vỡ sản phẩm' },
+        { code: 14, en: 'Packaging Breakage',            vi: 'Rách/vỡ bao bì' },
+        { code: 21, en: 'Outer packaging damage',        vi: 'Móp/hỏng hộp ngoài' },
+        { code: 7,  en: 'Physical Damage',               vi: 'Hư hỏng vật lý chung' },
+        { code: 11, en: 'Physical damage - Buyer Error', vi: 'Lỗi người mua làm hỏng' },
+        { code: 10, en: 'Physical damage - Seller Error',vi: 'Lỗi nhà bán đóng gói' },
+        { code: 5,  en: 'Physical Damage - WH Error',    vi: 'Lỗi kho làm hỏng' },
+        { code: 17, en: 'Unsealed',                      vi: 'Mất niêm phong / Đã bóc' },
+        { code: 15, en: 'Tags & Labels Missing',         vi: 'Mất tem nhãn' },
+        { code: 16, en: 'Lack of Parts',                 vi: 'Thiếu phụ kiện/linh kiện' },
+        { code: 18, en: 'Wrong Item',                    vi: 'Sai hàng' },
+        { code: 22, en: 'Missing Item',                  vi: 'Thiếu hàng' },
+        { code: 23, en: 'Received products in used condition', vi: 'Hàng đã qua sử dụng' },
+        { code: 2,  en: 'Manufacturing Defect',          vi: 'Lỗi nhà sản xuất' },
+        { code: 3,  en: 'Expiring',                      vi: 'Sắp hết hạn' },
+        { code: 4,  en: 'Expired',                       vi: 'Đã hết hạn' },
+        { code: 1,  en: 'Cannot QC',                     vi: 'Không thể QC' },
+        { code: 19, en: 'Others',                        vi: 'Lý do khác' }
+    ];
+    const AFD_DAMAGE_DEGREES = [
+        { code: 1,  label: 'Minor (1%-10%)',      short: '1%-10%' },
+        { code: 2,  label: 'Minor (11%-20%)',     short: '11%-20%' },
+        { code: 3,  label: 'Moderate (21%-30%)',  short: '21%-30%' },
+        { code: 4,  label: 'Moderate (31%-40%)',  short: '31%-40%' },
+        { code: 5,  label: 'Major (41%-50%)',     short: '41%-50%' },
+        { code: 6,  label: 'Major (51%-60%)',     short: '51%-60%' },
+        { code: 7,  label: 'Severe (61%-70%)',    short: '61%-70%' },
+        { code: 8,  label: 'Severe (71%-80%)',    short: '71%-80%' },
+        { code: 9,  label: 'Critical (81%-90%)',  short: '81%-90%' },
+        { code: 10, label: 'Critical (91%-100%)', short: '91%-100%' }
+    ];
+    const AFD_REMARK_PRESETS = ['Hư hỏng 3PL', 'Móp hộp', 'Rách bao bì', 'Bể vỡ', 'Chảy nước', 'Mất niêm phong'];
+    const AFD_GOOD_BOX_PRESETS = {
+        VNDL: ['RIB00123', 'RIB00125', 'RIB00127', 'RIB00129', 'RIB00131'],
+        VNDB: ['RIB00301', 'RIB00711', 'RIB00713', 'RIB00715', 'RIB00717', 'RIB00719']
+    };
+    const AFD_DAMAGE_BOX_PRESETS = {
+        VNDL: ['RIB00124', 'RIB00126', 'RIB00128', 'RIB00130', 'RIB00132'],
+        VNDB: ['RIB00302', 'RIB00712', 'RIB00714', 'RIB00716', 'RIB00718', 'RIB00720']
+    };
+
+    function getBoxParity(boxId) {
+        const s = String(boxId || '').trim().toUpperCase();
+        if (!s) return 'UNKNOWN';
+        const m = s.match(/(\d+)$/);
+        if (!m) return 'UNKNOWN';
+        const num = parseInt(m[1], 10);
+        if (isNaN(num)) return 'UNKNOWN';
+        return (num % 2 === 1) ? 'ODD' : 'EVEN';
+    }
+
+    function suggestPairedBox(boxId, toDamage = true, whCode = 'VNDL') {
+        const s = String(boxId || '').trim().toUpperCase();
+        const wh = String(whCode || 'VNDL').trim().toUpperCase();
+        const m = s.match(/^(.*?)(\d+)$/);
+        if (!m) {
+            const presets = toDamage ? AFD_DAMAGE_BOX_PRESETS : AFD_GOOD_BOX_PRESETS;
+            return (presets[wh] || presets.VNDL)[0];
+        }
+        const prefix = m[1];
+        const digits = m[2];
+        const width = digits.length;
+        const num = parseInt(digits, 10);
+        if (toDamage) {
+            const target = (num % 2 === 1) ? (num + 1) : num;
+            return `${prefix}${String(target).padStart(width, '0')}`;
+        } else {
+            const target = (num % 2 === 0) ? Math.max(1, num - 1) : num;
+            return `${prefix}${String(target).padStart(width, '0')}`;
+        }
+    }
+
+    function validateBoxForQualityMode(boxId, isDamageMode, whCode = 'VNDL') {
+        const clean = String(boxId || '').trim().toUpperCase();
+        const wh = String(whCode || 'VNDL').trim().toUpperCase();
+        if (!clean) {
+            const sug = suggestPairedBox('', isDamageMode, wh);
+            return { ok: false, message: 'Mã Box ID không được để trống!', suggestedBox: sug };
+        }
+        const parity = getBoxParity(clean);
+        if (parity === 'UNKNOWN') {
+            return { ok: true, message: '', suggestedBox: clean };
+        }
+        if (isDamageMode && parity === 'ODD') {
+            const sug = suggestPairedBox(clean, true, wh);
+            const ex = (AFD_DAMAGE_BOX_PRESETS[wh] || AFD_DAMAGE_BOX_PRESETS.VNDL).slice(0, 4).join(', ');
+            return {
+                ok: false,
+                message: `Rổ [${clean}] là RỔ LẺ (dành cho Hàng GOOD)!\nTrang QC-Judge-Receive (Damage) bắt buộc dùng RỔ CHẴN (VD kho ${wh}: ${ex}).`,
+                suggestedBox: sug
+            };
+        }
+        if (!isDamageMode && parity === 'EVEN') {
+            const sug = suggestPairedBox(clean, false, wh);
+            const ex = (AFD_GOOD_BOX_PRESETS[wh] || AFD_GOOD_BOX_PRESETS.VNDL).slice(0, 4).join(', ');
+            return {
+                ok: false,
+                message: `Rổ [${clean}] là RỔ CHẴN (dành cho Hàng DAMAGE)!\nTrang QC-Judge-Receive (Good) bắt buộc dùng RỔ LẺ (VD kho ${wh}: ${ex}).`,
+                suggestedBox: sug
+            };
+        }
+        return { ok: true, message: '', suggestedBox: clean };
+    }
+
+    function formatDamageBadge(damageType, damageDegree, remark = '') {
+        const dt = Number(damageType || DEFAULT_DAMAGE_TYPE);
+        const dd = Number(damageDegree || DEFAULT_DAMAGE_DEGREE);
+        const degObj = AFD_DAMAGE_DEGREES.find(x => x.code === dd);
+        const degShort = degObj ? degObj.short : `D${dd}`;
+        const rem = String(remark || '').trim();
+        if (rem) {
+            const shortRem = rem.length <= 16 ? rem : (rem.slice(0, 14) + '..');
+            return `🔴T${dt}•D${dd} (${degShort}) [${shortRem}]`;
+        }
+        return `🔴T${dt}•D${dd} (${degShort})`;
+    }
+
+    window.__afdValidateBoxParity = validateBoxForQualityMode;
+    window.__afdGetBoxParity = getBoxParity;
+    window.__afdSuggestPairedBox = suggestPairedBox;
+    window.__afdFormatDamageBadge = formatDamageBadge;
+
 

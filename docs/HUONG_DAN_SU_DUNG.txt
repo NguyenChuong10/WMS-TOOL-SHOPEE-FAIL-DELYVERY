@@ -1,0 +1,39 @@
+================================================================================
+         HƯỚNG DẪN SỬ DỤNG SHOPEE WMS SMART RPA v5.1 (AUTO FAIL DELIVERY)
+================================================================================
+
+1. CẤU TRÚC THƯ MỤC CHUẨN v5.1:
+- CHAY_APP_v5.bat          : Menu khởi chạy nhanh (CustomTkinter / PySide6 / Web Server)
+- FDauto_v4.py             : Entrypoint Desktop App chính (CustomTkinter)
+- FDauto_v4_pyside.py      : Entrypoint Desktop App (PySide6)
+- autofd.py                : Entrypoint Web Server FastAPI (Port 8005)
+- config/                  : Cấu hình (settings.py) & mẫu (*.example.json)
+- core/                    : Nghiệp vụ lõi (WMSApiClient, WavePipelineEngine, ErrorClassifier,
+                             APILearner, SessionStateManager, ScannedHistoryManager,
+                             WarehouseCoordinator, SoundService)
+- desktop/                 : Giao diện Desktop (ctk_app.py, tab_arriving.py, tab_qc.py, ...)
+- web/ & static/           : FastAPI backend & Bookmarklet JS (modules 01..07)
+- scripts/build_exe.py     : Script đóng gói bản .exe độc lập vào dist/
+- tests/                   : Bộ kiểm thử tự động (unittest)
+- data/                    : Dữ liệu runtime (cache, history, chrome profile, logs)
+
+2. CÁCH CHẠY TOOL TRÊN WINDOWS:
+- Bản đóng gói độc lập: Chạy trực tiếp dist\Shopee_WMS_Smart_RPA_v5.1.exe
+- Bản mã nguồn Python : Nhấp đúp CHAY_APP_v5.bat rồi chọn [1] (hoặc [2], [3]).
+
+3. QUY TRÌNH SỬ DỤNG NHANH:
+- Bước 1 (Kết nối phiên): Bấm "Kết nối và học API" -> đăng nhập Shopee WMS trên Chrome
+  -> bấm nút "Xong" khi thấy báo "Session hợp lệ".
+- Bước 2 (Chọn Kho & Chế độ):
+  * Chọn đúng Kho: VNDL hoặc VNDB.
+  * Chọn tab: Arriving | QC Good (Rổ Lẻ) | QC Damage (Rổ Chẵn).
+- Bước 3 (Tab Arriving):
+  * Quét từng mã, dán qua "IMPORT LIST", hoặc nạp file qua "UPLOAD FILE".
+  * Bấm "RUN WMS (ARRIVING)" để xác nhận Arrive và "XUẤT EXCEL" (tự tách 2 cột VNDL / VNDB).
+- Bước 4 (Tab QC Good / QC Damage):
+  * Nhập/chọn đúng Mã Box ID (Good = Rổ Lẻ, Damage = Rổ Chẵn).
+  * Quét Mã Vận Đơn -> quét Mã SKU từng món (hoặc bật "Tự nhận đủ").
+  * Cột KHU / VỊ TRÍ & LỐI tự động hiển thị (VNDL: A1, XS, B, C | VNDB: A, B, C, D)
+    kèm giọng đọc tên Khu.
+  * Bấm "RUN WMS (QC -> RECEIVE)" để đẩy 3-Wave tự động vào Box.
+================================================================================

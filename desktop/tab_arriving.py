@@ -11,9 +11,44 @@ import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 import customtkinter as ctk
 
-from constants import pd
-from sound_service import SoundService
-from wms_api_client import WMSApiClient
+from config.settings import pd
+from core.sound_service import SoundService
+from core.wms_api_client import WMSApiClient
+
+
+def build_arriving_export_rows(arriving_rows: list):
+    """Tách danh sách Arriving thành 2 cột riêng biệt (Đơn VNDL, Đơn VNDB) và bảng chi tiết đầy đủ."""
+    vndl_list = [r for r in arriving_rows if str(r.get("whs", "")).strip().upper() == "VNDL"]
+    vndb_list = [r for r in arriving_rows if str(r.get("whs", "")).strip().upper() == "VNDB"]
+    other_list = [r for r in arriving_rows if str(r.get("whs", "")).strip().upper() not in ("VNDL", "VNDB")]
+
+    max_len = max(len(vndl_list), len(vndb_list), len(other_list), 1)
+    rows = []
+    for i in range(max_len):
+        dl = vndl_list[i] if i < len(vndl_list) else {}
+        db = vndb_list[i] if i < len(vndb_list) else {}
+        row = {
+            "STT": i + 1,
+            "Đơn VNDL": dl.get("tracking", ""),
+            "Trạng thái VNDL": dl.get("status", ""),
+            "Đơn VNDB": db.get("tracking", ""),
+            "Trạng thái VNDB": db.get("status", ""),
+        }
+        if other_list:
+            ot = other_list[i] if i < len(other_list) else {}
+            row["Đơn Khác / Chưa rõ"] = ot.get("tracking", "")
+            row["Kho Khác"] = ot.get("whs", "")
+        rows.append(row)
+
+    detail_rows = [{
+        "STT": idx + 1,
+        "Kho (WH)": r.get("whs", ""),
+        "Đơn vị vận chuyển": r.get("carrier", ""),
+        "LM Tracking Number": r.get("tracking", ""),
+        "Trạng thái hàng": r.get("cond", ""),
+        "Trạng thái WMS": r.get("status", ""),
+    } for idx, r in enumerate(arriving_rows)]
+    return rows, detail_rows
 
 
 class ArrivingTabMixin:
@@ -96,10 +131,10 @@ class ArrivingTabMixin:
         self.arr_tree.grid(row=0, column=0, sticky="nsew")
 
         font_family = "Segoe UI" if platform.system() == "Windows" else ".AppleSystemUIFont"
-        self.arr_tree.tag_configure("arr_ok",      background="#4ade80", foreground="#052e16", font=(font_family, 10, "bold"))
-        self.arr_tree.tag_configure("arr_err",     background="#f87171", foreground="#450a0a", font=(font_family, 10, "bold"))
+        self.arr_tree.tag_configure("arr_ok",      background="#16a34a", foreground="#ffffff", font=(font_family, 10, "bold"))
+        self.arr_tree.tag_configure("arr_err",     background="#ef4444", foreground="#ffffff", font=(font_family, 10, "bold"))
         self.arr_tree.tag_configure("arr_nodata",  background="#facc15", foreground="#422006", font=(font_family, 10, "bold"))
-        self.arr_tree.tag_configure("arr_pending", background="#93c5fd", foreground="#0f172a", font=(font_family, 10, "bold"))
+        self.arr_tree.tag_configure("arr_pending", background="#60a5fa", foreground="#0f172a", font=(font_family, 10, "bold"))
 
         self.arr_tree.bind("<Button-1>", self._arr_tree_click)
         self.arr_tree.bind("<MouseWheel>",
@@ -121,8 +156,20 @@ class ArrivingTabMixin:
                                             font=("Segoe UI", 11, "bold"), corner_radius=6)
         self.btn_arr_export.pack(side="left", padx=4)
 
+        self.btn_arr_import = ctk.CTkButton(frm_btns, text="📋  IMPORT LIST",
+                                            command=self._open_arriving_import_dialog,
+                                            width=155, fg_color="#16a34a", hover_color="#15803d",
+                                            font=("Segoe UI", 11, "bold"), corner_radius=6)
+        self.btn_arr_import.pack(side="left", padx=4)
+
+        self.btn_arr_upload = ctk.CTkButton(frm_btns, text="↑  UPLOAD FILE",
+                                            command=self._upload_arriving_file,
+                                            width=155, fg_color="#ee4d2d", hover_color="#d73211",
+                                            font=("Segoe UI", 11, "bold"), corner_radius=6)
+        self.btn_arr_upload.pack(side="left", padx=4)
+
         self.btn_arr_stop = ctk.CTkButton(frm_btns, text="■  DỪNG",
-                                          command=self._stop_wms,
+                                          command=self._stop_arriving_wms,
                                           width=110, fg_color="#94a3b8", hover_color="#64748b",
                                           font=("Segoe UI", 11, "bold"), corner_radius=6,
                                           state="disabled")
@@ -149,10 +196,20 @@ class ArrivingTabMixin:
     # TAB 1: ARRIVING METHODS
     # =========================================================================
     def _on_arriving_scan(self, event):
-        value = self.ent_arr_scan.get().strip()
+        raw_val = self.ent_arr_scan.get()
         self.ent_arr_scan.delete(0, tk.END)
+        value = self._clean_code_str(raw_val) if hasattr(self, "_clean_code_str") else raw_val.strip()
         if not value:
             return
+
+        now_m = time.monotonic()
+        if (
+            value == getattr(self, "_last_arr_scan_code", None)
+            and (now_m - float(getattr(self, "_last_arr_scan_ts", 0.0))) < 0.35
+        ):
+            return
+        self._last_arr_scan_code = value
+        self._last_arr_scan_ts = now_m
 
         carrier = self.cmb_3pl.get()
         if carrier == "Chọn 3PL" or not carrier:
@@ -177,11 +234,220 @@ class ArrivingTabMixin:
         })
         self.arriving_scanned.add(value)
         self._refresh_arriving_table()
+        if hasattr(self, "_schedule_auto_save"):
+            self._schedule_auto_save()
+        elif hasattr(self, "_auto_save_state"):
+            self._auto_save_state()
         self._arriving_alert(
             f"Đã ghi nhận {value} → {carrier} | Tổng: {len(self.arriving_rows)} đơn",
             "SUCCESS")
 
         SoundService.speak("Có")
+
+    def _parse_tracking_list_text(self, raw_text: str) -> list:
+        """Tách danh sách mã vận đơn từ văn bản dán (xuống dòng, dấu phẩy, chấm phẩy, tab, khoảng trắng)."""
+        import re
+        tokens = re.split(r"[\r\n,;\t\s]+", str(raw_text or "").strip())
+        seen = set()
+        out = []
+        for tok in tokens:
+            t = tok.strip()
+            if not t or len(t) < 4:
+                continue
+            t_up = t.upper()
+            if t_up in ("TRACKING", "LM", "STT", "MÃ", "MA", "ORDER"):
+                continue
+            if t not in seen:
+                seen.add(t)
+                out.append(t)
+        return out
+
+    def _extract_trackings_from_file(self, fpath: str) -> list:
+        """Đọc danh sách mã vận đơn từ file Excel (.xlsx/.xls) hoặc CSV/TXT."""
+        extracted = []
+        ext = os.path.splitext(fpath)[1].lower()
+        if ext in (".xlsx", ".xls") and pd is not None:
+            df = pd.read_excel(fpath, dtype=str)
+            if not df.empty:
+                col_pick = None
+                for c in df.columns:
+                    cl = str(c).lower()
+                    if any(k in cl for k in ("tracking", "vận đơn", "van don", "sheet", "order", "mã đơn", "ma don")):
+                        col_pick = c
+                        break
+                if col_pick is None:
+                    col_pick = df.columns[0]
+                for v in df[col_pick].dropna().tolist():
+                    extracted.extend(self._parse_tracking_list_text(str(v)))
+        else:
+            with open(fpath, "r", encoding="utf-8-sig", errors="ignore") as f:
+                extracted = self._parse_tracking_list_text(f.read())
+        return extracted
+
+    def _bulk_add_arriving_trackings(self, codes: list, carrier: str, whs: str, cond: str):
+        """Nạp hàng loạt mã vận đơn vào danh sách Arriving, lọc trùng và lưu cache tức thì."""
+        if hasattr(self, "cmb_3pl") and carrier in ("SPX", "GHN", "WH"):
+            self.cmb_3pl.set(carrier)
+        added = 0
+        skipped = 0
+        for code in codes:
+            if code in self.arriving_scanned:
+                skipped += 1
+                continue
+            self.arriving_rows.append({
+                "tracking": code,
+                "whs": whs,
+                "carrier": carrier,
+                "status": "Chờ Arrive",
+                "cond": cond,
+            })
+            self.arriving_scanned.add(code)
+            added += 1
+
+        self._refresh_arriving_table()
+        if hasattr(self, "_auto_save_state"):
+            self._auto_save_state()
+        msg = f"Đã nạp {added} đơn → {carrier} (Kho {whs})"
+        if skipped:
+            msg += f" | Bỏ qua {skipped} mã trùng"
+        self._arriving_alert(msg, "SUCCESS" if added else "INFO")
+        self._append_arr_log(f"📋 {msg}")
+        if added:
+            SoundService.beep_success()
+        return added, skipped
+
+    def _upload_arriving_file(self):
+        """Upload trực tiếp file Excel/CSV/TXT chứa hàng loạt mã vận đơn vào tab Arriving."""
+        carrier = self.cmb_3pl.get() if hasattr(self, "cmb_3pl") else "SPX"
+        if carrier not in ("SPX", "GHN", "WH"):
+            carrier = "SPX"
+        whs = self.cmb_wh.get() if hasattr(self, "cmb_wh") else "VNDL"
+        if whs not in ("VNDL", "VNDB"):
+            whs = "VNDL"
+        cond = self.cmb_status.get() if hasattr(self, "cmb_status") else "Good"
+        if cond not in ("Good", "Damage"):
+            cond = "Good"
+
+        fpath = filedialog.askopenfilename(
+            parent=self.root,
+            title="Upload file danh sách mã vận đơn (Arriving)",
+            filetypes=[
+                ("Excel / CSV / Text", "*.xlsx;*.xls;*.csv;*.txt"),
+                ("Excel Files", "*.xlsx;*.xls"),
+                ("Text / CSV Files", "*.txt;*.csv"),
+                ("All Files", "*.*"),
+            ],
+        )
+        if not fpath:
+            return
+        try:
+            codes = self._extract_trackings_from_file(fpath)
+        except Exception as exc:
+            messagebox.showerror("Lỗi đọc file", f"Không thể đọc file:\n{exc}", parent=self.root)
+            return
+        if not codes:
+            messagebox.showwarning("Trống", "Không tìm thấy mã vận đơn hợp lệ trong file!", parent=self.root)
+            return
+        added, skipped = self._bulk_add_arriving_trackings(codes, carrier, whs, cond)
+        messagebox.showinfo(
+            "Upload thành công",
+            f"✅ Đã upload {added} mã vận đơn từ file:\n{os.path.basename(fpath)}\n"
+            + (f"⏭️ Bỏ qua {skipped} mã trùng." if skipped else ""),
+            parent=self.root,
+        )
+
+    def _open_arriving_import_dialog(self):
+        """Mở hộp thoại Dán / Import danh sách mã vận đơn (từ Clipboard hoặc Excel/CSV/TXT) vào tab Arriving."""
+        dlg = ctk.CTkToplevel(self.root)
+        dlg.title("Import Danh Sách Mã Vận Đơn (Arriving)")
+        dlg.geometry("560x470")
+        dlg.transient(self.root)
+        dlg.grab_set()
+        dlg.configure(fg_color="#fff7f4")
+
+        ctk.CTkLabel(
+            dlg,
+            text="📋 IMPORT DANH SÁCH MÃ VẬN ĐƠN VÀO ARRIVING",
+            font=("Segoe UI", 13, "bold"),
+            text_color="#ee4d2d",
+        ).pack(anchor="w", padx=16, pady=(14, 4))
+
+        ctk.CTkLabel(
+            dlg,
+            text="Dán trực tiếp danh sách mã (mỗi dòng 1 mã hoặc copy từ Excel), hoặc bấm chọn file Excel/CSV/TXT.",
+            font=("Segoe UI", 10),
+            text_color="#475569",
+        ).pack(anchor="w", padx=16, pady=(0, 8))
+
+        frm_opt = ctk.CTkFrame(dlg, fg_color="#ffffff", corner_radius=8, border_width=1, border_color="#fed7aa")
+        frm_opt.pack(fill="x", padx=16, pady=(0, 8))
+
+        cur_3pl = self.cmb_3pl.get() if hasattr(self, "cmb_3pl") else "SPX"
+        if cur_3pl not in ("SPX", "GHN", "WH"):
+            cur_3pl = "SPX"
+        cur_wh = self.cmb_wh.get() if hasattr(self, "cmb_wh") else "VNDL"
+        cur_cond = self.cmb_status.get() if hasattr(self, "cmb_status") else "Good"
+
+        ctk.CTkLabel(frm_opt, text="3PL:", font=("Segoe UI", 10, "bold"), text_color="#334155").pack(side="left", padx=(10, 4), pady=8)
+        cmb_imp_3pl = ctk.CTkComboBox(frm_opt, values=["SPX", "GHN", "WH"], width=90, state="readonly")
+        cmb_imp_3pl.set(cur_3pl)
+        cmb_imp_3pl.pack(side="left", padx=(0, 12), pady=8)
+
+        ctk.CTkLabel(frm_opt, text="Kho:", font=("Segoe UI", 10, "bold"), text_color="#334155").pack(side="left", padx=(4, 4), pady=8)
+        cmb_imp_wh = ctk.CTkComboBox(frm_opt, values=["VNDL", "VNDB"], width=90, state="readonly")
+        cmb_imp_wh.set(cur_wh if cur_wh in ("VNDL", "VNDB") else "VNDL")
+        cmb_imp_wh.pack(side="left", padx=(0, 12), pady=8)
+
+        ctk.CTkLabel(frm_opt, text="Hàng:", font=("Segoe UI", 10, "bold"), text_color="#334155").pack(side="left", padx=(4, 4), pady=8)
+        cmb_imp_cond = ctk.CTkComboBox(frm_opt, values=["Good", "Damage"], width=95, state="readonly")
+        cmb_imp_cond.set(cur_cond if cur_cond in ("Good", "Damage") else "Good")
+        cmb_imp_cond.pack(side="left", padx=(0, 10), pady=8)
+
+        txt_box = ctk.CTkTextbox(dlg, font=("Consolas", 11), fg_color="#ffffff", text_color="#0f172a", border_width=1, border_color="#cbd5e1")
+        txt_box.pack(fill="both", expand=True, padx=16, pady=(0, 10))
+        txt_box.focus()
+
+        def _load_from_file():
+            fpath = filedialog.askopenfilename(
+                parent=dlg,
+                title="Chọn file danh sách mã vận đơn",
+                filetypes=[
+                    ("Excel / CSV / Text", "*.xlsx;*.xls;*.csv;*.txt"),
+                    ("Excel Files", "*.xlsx;*.xls"),
+                    ("Text / CSV Files", "*.txt;*.csv"),
+                    ("All Files", "*.*"),
+                ],
+            )
+            if not fpath:
+                return
+            try:
+                extracted = self._extract_trackings_from_file(fpath)
+            except Exception as exc:
+                messagebox.showerror("Lỗi đọc file", f"Không thể đọc file:\n{exc}", parent=dlg)
+                return
+
+            if not extracted:
+                messagebox.showwarning("Trống", "Không tìm thấy mã vận đơn hợp lệ trong file!", parent=dlg)
+                return
+            existing = txt_box.get("1.0", tk.END).strip()
+            new_content = (existing + "\n" if existing else "") + "\n".join(extracted)
+            txt_box.delete("1.0", tk.END)
+            txt_box.insert("1.0", new_content)
+
+        def _apply_import():
+            raw = txt_box.get("1.0", tk.END)
+            codes = self._parse_tracking_list_text(raw)
+            if not codes:
+                messagebox.showwarning("Chưa có dữ liệu", "Hãy dán hoặc chọn file chứa ít nhất 1 mã vận đơn!", parent=dlg)
+                return
+            self._bulk_add_arriving_trackings(codes, cmb_imp_3pl.get(), cmb_imp_wh.get(), cmb_imp_cond.get())
+            dlg.destroy()
+
+        frm_act = ctk.CTkFrame(dlg, fg_color="transparent")
+        frm_act.pack(fill="x", padx=16, pady=(0, 14))
+        ctk.CTkButton(frm_act, text="📂 Chọn file Excel / TXT", command=_load_from_file, width=170, fg_color="#0284c7", hover_color="#0369a1").pack(side="left")
+        ctk.CTkButton(frm_act, text="Hủy", command=dlg.destroy, width=80, fg_color="#94a3b8", hover_color="#64748b").pack(side="right", padx=(6, 0))
+        ctk.CTkButton(frm_act, text="✅ Nạp vào danh sách", command=_apply_import, width=170, fg_color="#ee4d2d", hover_color="#d73211", font=("Segoe UI", 11, "bold")).pack(side="right")
 
     def _refresh_arriving_table(self):
         for item in self.arr_tree.get_children():
@@ -243,6 +509,8 @@ class ArrivingTabMixin:
         self.arriving_rows = [r for r in self.arriving_rows if r["tracking"] != tracking]
         self.arriving_scanned.discard(tracking)
         self._refresh_arriving_table()
+        if hasattr(self, "_auto_save_state"):
+            self._auto_save_state()
         self._arriving_alert(f"Đã xóa đơn {tracking}. Sẵn sàng scan tiếp.", "SUCCESS")
 
     def _clear_arriving_rows(self):
@@ -253,6 +521,8 @@ class ArrivingTabMixin:
         self.arriving_rows = []
         self.arriving_scanned.clear()
         self._refresh_arriving_table()
+        if hasattr(self, "_auto_save_state"):
+            self._auto_save_state(immediate=True)
         self._arriving_alert("Đã xóa danh sách arriving!", "INFO")
 
     def _export_arriving_excel(self):
@@ -271,25 +541,22 @@ class ArrivingTabMixin:
         if not path:
             return
 
-        rows = [{
-            "STT": idx + 1,
-            "Kho (WH)": r.get("whs", ""),
-            "Đơn vị vận chuyển": r.get("carrier", ""),
-            "LM Tracking Number": r.get("tracking", ""),
-            "Trạng thái hàng": r.get("cond", ""),
-            "Trạng thái WMS": r.get("status", ""),
-        } for idx, r in enumerate(self.arriving_rows)]
+        rows, detail_rows = build_arriving_export_rows(self.arriving_rows)
 
         try:
             if pd is not None:
-                df = pd.DataFrame(rows)
-                df.to_excel(path, index=False)
+                df_split = pd.DataFrame(rows)
+                df_detail = pd.DataFrame(detail_rows)
+                with pd.ExcelWriter(path) as writer:
+                    df_split.to_excel(writer, sheet_name="Tach_VNDL_VNDB", index=False)
+                    df_detail.to_excel(writer, sheet_name="Chi_Tiet_Tat_Ca", index=False)
             else:
                 raise ImportError("pandas/openpyxl is None")
 
-            self._arriving_alert(f"Đã xuất báo cáo: {os.path.basename(path)} ({len(rows)} đơn)", "SUCCESS")
+            n_total = len(self.arriving_rows)
+            self._arriving_alert(f"Đã xuất báo cáo: {os.path.basename(path)} ({n_total} đơn)", "SUCCESS")
             self._append_arr_log(f"📁 Xuất file báo cáo thành công: {path}")
-            messagebox.showinfo("Thành công", f"✅ Đã xuất {len(rows)} đơn thành công ra file:\n\n{path}", parent=self.root)
+            messagebox.showinfo("Thành công", f"✅ Đã xuất {n_total} đơn (tách riêng 2 cột VNDL & VNDB) ra file:\n\n{path}", parent=self.root)
         except PermissionError:
             err_msg = f"Không thể lưu file vì file đang được mở trong Excel!\nVui lòng đóng file Excel '{os.path.basename(path)}' rồi bấm xuất lại."
             self._arriving_alert(err_msg, "ERROR")
@@ -358,6 +625,11 @@ class ArrivingTabMixin:
         self.is_stopped = False
         self._clear_arr_log()
         threading.Thread(target=self._run_arriving_wms, daemon=True).start()
+
+    def _stop_arriving_wms(self):
+        self.is_stopped = True
+        self._append_arr_log("🛑 Đã gửi lệnh dừng Arriving...")
+        self.btn_arr_stop.configure(state="disabled")
 
     def _run_arriving_wms(self):
         log = self._append_arr_log

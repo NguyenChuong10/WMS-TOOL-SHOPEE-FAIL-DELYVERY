@@ -42,7 +42,15 @@
     if (qcWhCode) {
         qcWhCode.value = getWarehouseCode();
         qcWhCode.addEventListener('change', async () => {
-            const targetWh = qcWhCode.value || 'VNDL';
+            const targetWh = (qcWhCode.value || 'VNDL').toUpperCase();
+            const curB = getCurrentBatch();
+            if (curB) curB.whCode = targetWh;
+            const check = jsWarehouseCoordinator.canScanWarehouse(targetWh);
+            if (!check.ok) {
+                logMsg(`⏳ [KHO QC] ${check.reason} — Lô ${activeBatch} đã chọn kho ${targetWh} (sẽ tự xếp hàng đợi khi bấm RUN, chưa đổi phiên WMS ngay).`, 'warn');
+                showQcAlert(`⏳ Lô ${activeBatch} chọn kho ${targetWh} (${check.reason} — sẽ xếp hàng đợi khi bấm RUN)`, 'warn');
+                return;
+            }
             await switchWarehouse(targetWh);
             logMsg(`🏢 [KHO QC] Đã chuyển kho làm việc Tab 2 sang: ${targetWh}`, 'info');
         });
@@ -73,11 +81,11 @@
     window.__afdOpenLargeSkuImg = function() {
         if (!lastPreviewImgUrl) return;
         const modal = document.getElementById('afd-modal-img-zoom');
-        const zoomImg = document.getElementById('afd-zoom-sku-img');
-        const zoomLbl = document.getElementById('afd-zoom-sku-label');
+        const zoomImg = document.getElementById('afd-modal-img-zoom-src') || document.getElementById('afd-zoom-sku-img');
+        const zoomLbl = document.getElementById('afd-modal-img-zoom-title') || document.getElementById('afd-zoom-sku-label');
         if (modal && zoomImg) {
             zoomImg.src = lastPreviewImgUrl;
-            if (zoomLbl) zoomLbl.textContent = lastPreviewSkuLabel ? `SKU: ${lastPreviewSkuLabel}` : '';
+            if (zoomLbl) zoomLbl.textContent = lastPreviewSkuLabel ? `SKU: ${lastPreviewSkuLabel}` : 'Ảnh sản phẩm';
             modal.style.display = 'flex';
         }
     };
@@ -192,9 +200,36 @@
     };
 
     let activeBatch = 1;
-    function createEmptyBatch(batchNum) {
+    let qcPageMode = 'GOOD';
+    const lastBatchByMode = { GOOD: 1, DAMAGE: null };
+
+    function getSelectedDamageType() {
+        const el = document.getElementById('afd-dmg-type');
+        return el ? (parseInt(el.value, 10) || DEFAULT_DAMAGE_TYPE) : DEFAULT_DAMAGE_TYPE;
+    }
+
+    function getSelectedDamageDegree() {
+        const el = document.getElementById('afd-dmg-degree');
+        return el ? (parseInt(el.value, 10) || DEFAULT_DAMAGE_DEGREE) : DEFAULT_DAMAGE_DEGREE;
+    }
+
+    function getSelectedDamageRemark() {
+        const el = document.getElementById('afd-dmg-remark');
+        return el ? String(el.value || '').trim() : '';
+    }
+
+    function createEmptyBatch(batchNum, qualityMode = null) {
+        const qMode = (qualityMode || qcPageMode || 'GOOD').toUpperCase() === 'DAMAGE' ? 'DAMAGE' : 'GOOD';
+        const wh = (qcWhCode ? qcWhCode.value : getWarehouseCode() || 'VNDL').toUpperCase();
+        const defaultBox = batchNum === 1
+            ? (qMode === 'DAMAGE' ? (AFD_DAMAGE_BOX_PRESETS[wh] || AFD_DAMAGE_BOX_PRESETS.VNDL)[0] : (AFD_GOOD_BOX_PRESETS[wh] || AFD_GOOD_BOX_PRESETS.VNDL)[0])
+            : '';
         return {
             batchNum,
+            qualityMode: qMode,
+            damageType: qMode === 'DAMAGE' ? getSelectedDamageType() : DEFAULT_DAMAGE_TYPE,
+            damageDegree: qMode === 'DAMAGE' ? getSelectedDamageDegree() : DEFAULT_DAMAGE_DEGREE,
+            remark: qMode === 'DAMAGE' ? getSelectedDamageRemark() : '',
             referenceOrders: globalRefStore.referenceOrders,
             aliasToTracking: globalRefStore.aliasToTracking,
             referenceTotalOrders: globalRefStore.totalOrders,
@@ -207,8 +242,17 @@
             errorTrackings: new Set(),
             isRunning: false,
             isStopped: false,
-            boxId: '',
-            whCode: 'VNDL'
+            isQueued: false,
+            queueReason: '',
+            boxId: defaultBox,
+            fallbackBoxId: '',
+            isBoxLocked: false,
+            whCode: wh,
+            filterMode: 'all',
+            progress: { visible: false, pct: 0, label: 'Sẵn sàng' },
+            lastRunSummary: null,
+            hasUnreadResult: false,
+            orderCheckpoints: {} // tracking -> { asn, qcTaskId, qcDone, judgeDone, receiveDone, judgeMap, receivedSkus, actualBoxId }
         };
     }
 
@@ -225,6 +269,8 @@
         b.aliasToTracking = globalRefStore.aliasToTracking;
         b.referenceTotalOrders = globalRefStore.totalOrders;
         b.referenceTotalSkus = globalRefStore.totalSkus;
+        b.upcMap = globalRefStore.upcMap;
+        b.upcMultiMap = globalRefStore.upcMultiMap;
         return b;
     }
 
@@ -311,42 +357,260 @@
     const btnAddBatch = document.getElementById('afd-batch-btn-add');
     const btnDelBatch = document.getElementById('afd-batch-btn-del');
 
+    const qcFallbackBoxId = document.getElementById('afd-qc-fallback-box-id');
+    const qcAutoFallback = document.getElementById('afd-qc-auto-fallback');
+    const qcBoxPresetSel = document.getElementById('afd-qc-box-preset');
+    const qcBoxParityBadge = document.getElementById('afd-qc-box-parity-badge');
+    const qcDamageBar = document.getElementById('afd-qc-damage-bar');
+
+    function refreshBoxPresetOptions() {
+        if (!qcBoxPresetSel) return;
+        const wh = (qcWhCode ? qcWhCode.value : getWarehouseCode() || 'VNDL').toUpperCase();
+        const isDmg = qcPageMode === 'DAMAGE';
+        const header = isDmg ? `Rổ Chẵn ${wh}...` : `Rổ Lẻ ${wh}...`;
+        const boxes = isDmg
+            ? (AFD_DAMAGE_BOX_PRESETS[wh] || AFD_DAMAGE_BOX_PRESETS.VNDL)
+            : (AFD_GOOD_BOX_PRESETS[wh] || AFD_GOOD_BOX_PRESETS.VNDL);
+        qcBoxPresetSel.innerHTML = `<option value="">${header}</option>` + boxes.map(b => `<option value="${b}">${b}</option>`).join('');
+        qcBoxPresetSel.value = '';
+    }
+
+    function updateBoxParityBadge() {
+        if (!qcBoxParityBadge || !qcBoxId) return;
+        const val = qcBoxId.value.trim().toUpperCase();
+        const isDmg = qcPageMode === 'DAMAGE';
+        if (!val) {
+            qcBoxParityBadge.textContent = isDmg ? '🔴 Cần Rổ Chẵn' : '🟢 Cần Rổ Lẻ';
+            qcBoxParityBadge.style.background = isDmg ? '#fee2e2' : '#dcfce7';
+            qcBoxParityBadge.style.color = isDmg ? '#991b1b' : '#166534';
+            return;
+        }
+        const parity = getBoxParity(val);
+        if (parity === 'ODD') {
+            qcBoxParityBadge.textContent = isDmg ? '⚠️ Rổ Lẻ (Sai!)' : '🟢 Rổ Lẻ (OK)';
+            qcBoxParityBadge.style.background = isDmg ? '#fef3c7' : '#dcfce7';
+            qcBoxParityBadge.style.color = isDmg ? '#b45309' : '#166534';
+        } else if (parity === 'EVEN') {
+            qcBoxParityBadge.textContent = isDmg ? '🔴 Rổ Chẵn (OK)' : '⚠️ Rổ Chẵn (Sai!)';
+            qcBoxParityBadge.style.background = isDmg ? '#fee2e2' : '#fef3c7';
+            qcBoxParityBadge.style.color = isDmg ? '#991b1b' : '#b45309';
+        } else {
+            qcBoxParityBadge.textContent = '❓ Chưa rõ';
+            qcBoxParityBadge.style.background = '#f1f5f9';
+            qcBoxParityBadge.style.color = '#475569';
+        }
+    }
+
+    if (qcBoxId) {
+        qcBoxId.addEventListener('input', updateBoxParityBadge);
+    }
+    if (qcBoxPresetSel) {
+        qcBoxPresetSel.addEventListener('change', () => {
+            const val = qcBoxPresetSel.value;
+            if (!val) return;
+            const curB = getCurrentBatch();
+            if (curB.isBoxLocked || curB.isRunning) {
+                afdToast('Mã Box hiện đang khóa hoặc đang chạy! Mở khóa trước khi đổi rổ.', 'warn', 'Đã khóa rổ');
+                qcBoxPresetSel.value = '';
+                return;
+            }
+            if (qcBoxId) {
+                qcBoxId.value = val;
+                curB.boxId = val;
+            }
+            qcBoxPresetSel.value = '';
+            updateBoxParityBadge();
+        });
+    }
+    if (qcWhCode) {
+        qcWhCode.addEventListener('change', () => {
+            refreshBoxPresetOptions();
+            updateBoxParityBadge();
+        });
+    }
+
+    function applyDamagePresetToActiveBatch() {
+        const b = getCurrentBatch();
+        const dt = getSelectedDamageType();
+        const dd = getSelectedDamageDegree();
+        const rm = getSelectedDamageRemark();
+        b.qualityMode = 'DAMAGE';
+        b.damageType = dt;
+        b.damageDegree = dd;
+        b.remark = rm;
+        let updated = 0;
+        b.rows.forEach(r => {
+            if (r.wmsState !== 'DONE_PRIMARY' && r.wmsState !== 'DONE_FALLBACK') {
+                r.skuQuality = 1;
+                r.damageType = dt;
+                r.damageDegree = dd;
+                r.remark = rm;
+                updated++;
+            }
+        });
+        renderQcTable();
+        const badge = formatDamageBadge(dt, dd, rm);
+        showQcAlert(`⚡ Đã áp dụng cấu hình Damage [${badge}] cho ${updated} dòng SKU trong Lô ${b.batchNum}!`, 'ok');
+        afdToast(`Đã áp dụng [${badge}] cho ${updated} dòng SKU trong Lô ${b.batchNum}.`, 'ok', 'Áp dụng Damage cho Lô');
+    }
+
+    const btnDmgApplyBatch = document.getElementById('afd-dmg-apply-batch');
+    if (btnDmgApplyBatch) btnDmgApplyBatch.addEventListener('click', applyDamagePresetToActiveBatch);
+    document.querySelectorAll('.afd-dmg-chip').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const inp = document.getElementById('afd-dmg-remark');
+            if (inp) {
+                inp.value = btn.getAttribute('data-remark') || '';
+                const curB = getCurrentBatch();
+                if (curB && curB.qualityMode === 'DAMAGE') curB.remark = inp.value.trim();
+            }
+        });
+    });
+    ['afd-dmg-type', 'afd-dmg-degree', 'afd-dmg-remark'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) {
+            el.addEventListener('change', () => {
+                const curB = getCurrentBatch();
+                if (curB && curB.qualityMode === 'DAMAGE') {
+                    curB.damageType = getSelectedDamageType();
+                    curB.damageDegree = getSelectedDamageDegree();
+                    curB.remark = getSelectedDamageRemark();
+                }
+            });
+        }
+    });
+
+    function setQcPageMode(mode, switchBatchTab = true) {
+        const targetMode = String(mode || 'GOOD').toUpperCase() === 'DAMAGE' ? 'DAMAGE' : 'GOOD';
+        const curB = getCurrentBatch();
+        if (curB) {
+            lastBatchByMode[curB.qualityMode || 'GOOD'] = curB.batchNum;
+            if (qcBoxId) curB.boxId = qcBoxId.value.trim();
+        }
+        qcPageMode = targetMode;
+        const isDmg = (targetMode === 'DAMAGE');
+        if (qcDamageBar) qcDamageBar.style.display = isDmg ? 'flex' : 'none';
+        const leftCard = document.getElementById('afd-qc-left-card');
+        if (leftCard) leftCard.style.borderColor = isDmg ? '#fca5a5' : '#e2e8f0';
+        const boxTitle = document.getElementById('afd-qc-box-title');
+        if (boxTitle) {
+            boxTitle.textContent = isDmg ? 'Rổ Chẵn (Dmg):' : 'Mã Box ID:';
+            boxTitle.style.color = isDmg ? '#991b1b' : '#1e293b';
+        }
+        const topStatus = document.getElementById('afd-top-status');
+        if (topStatus) topStatus.value = isDmg ? 'Damage' : 'Good';
+        if (qcBtnStart) {
+            qcBtnStart.textContent = isDmg ? '▶  RUN WMS DAMAGE (RỔ CHẴN)' : '▶  RUN WMS (QC→RECEIVE)';
+            qcBtnStart.style.background = isDmg ? '#dc2626' : '#2563eb';
+            qcBtnStart.style.borderColor = isDmg ? '#b91c1c' : '#1d4ed8';
+        }
+
+        if (switchBatchTab && curB && (curB.qualityMode || 'GOOD') !== targetMode) {
+            let targetBatchNum = lastBatchByMode[targetMode];
+            if (!targetBatchNum || !batchStore[targetBatchNum] || (batchStore[targetBatchNum].qualityMode || 'GOOD') !== targetMode) {
+                const matchKey = Object.keys(batchStore).map(k => parseInt(k, 10)).find(k => (batchStore[k].qualityMode || 'GOOD') === targetMode);
+                targetBatchNum = matchKey || null;
+            }
+            if (targetBatchNum) {
+                switchBatch(targetBatchNum);
+            } else {
+                const newB = addNewBatchProgrammatic(false, targetMode);
+                const wh = (qcWhCode ? qcWhCode.value : getWarehouseCode() || 'VNDL').toUpperCase();
+                const prevBox = curB.boxId || '';
+                if (isDmg) {
+                    newB.boxId = (prevBox && getBoxParity(prevBox) === 'ODD')
+                        ? suggestPairedBox(prevBox, true, wh)
+                        : (AFD_DAMAGE_BOX_PRESETS[wh] || AFD_DAMAGE_BOX_PRESETS.VNDL)[0];
+                } else {
+                    newB.boxId = (prevBox && getBoxParity(prevBox) === 'EVEN')
+                        ? suggestPairedBox(prevBox, false, wh)
+                        : (AFD_GOOD_BOX_PRESETS[wh] || AFD_GOOD_BOX_PRESETS.VNDL)[0];
+                }
+                switchBatch(newB.batchNum);
+            }
+        }
+        refreshBoxPresetOptions();
+        updateBoxParityBadge();
+        renderQcTable();
+        if (isDmg) {
+            showQcAlert('🔴 [TRANG QC HÀNG DAMAGE - RỔ CHẴN] Chọn Rổ Chẵn (VD: RIB00124 / RIB00302), Loại Hư Hỏng & Mức Độ (%) rồi quét đơn!', 'warn');
+        } else {
+            showQcAlert('🟢 [TRANG QC HÀNG GOOD - RỔ LẺ] Chọn Rổ Lẻ (VD: RIB00123 / RIB00301) rồi quét Mã Vận Đơn & SKU từng món!', 'ok');
+        }
+    }
+    window.__afdSetQcPageMode = setQcPageMode;
+
     function updateBatchPillsUI() {
         if (!batchNavContainer) return;
         batchNavContainer.querySelectorAll('.afd-batch-pill').forEach(btn => {
             const bNum = parseInt(btn.dataset.batch, 10);
             const bObj = batchStore[bNum];
             const ordCount = bObj ? bObj.scannedTrackings.size : 0;
+            const isDmg = bObj && bObj.qualityMode === 'DAMAGE';
+            const pfx = isDmg ? `🔴 Lô D${bNum}` : `🟢 Lô ${bNum}`;
             if (bObj && bObj.isRunning) {
-                btn.textContent = `Lô ${bNum} (${ordCount}) ⚡`;
+                const pct = bObj.progress ? bObj.progress.pct : 0;
+                btn.textContent = `${pfx} (${ordCount}) ⚡ ${pct}%`;
                 btn.classList.add('running');
+            } else if (bObj && bObj.isQueued) {
+                btn.textContent = `${pfx} (${ordCount}) ⏳ Chờ`;
+                btn.classList.remove('running');
+            } else if (bObj && bObj.hasUnreadResult && bObj.lastRunSummary) {
+                const s = bObj.lastRunSummary;
+                const bad = (s.failedHard.length + s.deferredBox.length);
+                btn.textContent = bad > 0 ? `${pfx} (${ordCount}) ⚠️ ${bad} lỗi` : `${pfx} (${ordCount}) ✅`;
+                btn.classList.remove('running');
             } else {
-                btn.textContent = `Lô ${bNum} (${ordCount})`;
+                btn.textContent = `${pfx} (${ordCount})`;
                 btn.classList.remove('running');
             }
             btn.classList.toggle('active', bNum === activeBatch);
         });
+        const coordBadge = document.getElementById('afd-qc-coord-badge');
+        if (coordBadge) {
+            const txt = jsWarehouseCoordinator.getSummaryText();
+            coordBadge.textContent = txt;
+            coordBadge.style.display = txt ? 'inline-block' : 'none';
+        }
     }
 
-    if (btnAddBatch) btnAddBatch.addEventListener('click', () => {
-        const existingNums = Object.keys(batchStore).map(k => parseInt(k, 10)).filter(n => !isNaN(n));
-        const newBatchNum = existingNums.length > 0 ? (Math.max(...existingNums) + 1) : 1;
-        batchStore[newBatchNum] = createEmptyBatch(newBatchNum);
-
+    function createBatchTabButton(batchNum) {
         const btn = document.createElement('button');
         btn.className = 'afd-batch-pill';
-        btn.dataset.batch = newBatchNum;
-        btn.textContent = `Lô ${newBatchNum} (0)`;
-        btn.onclick = () => switchBatch(newBatchNum);
+        btn.dataset.batch = batchNum;
+        const bObj = batchStore[batchNum];
+        const pfx = (bObj && bObj.qualityMode === 'DAMAGE') ? `🔴 Lô D${batchNum}` : `🟢 Lô ${batchNum}`;
+        btn.textContent = `${pfx} (0)`;
+        btn.onclick = () => switchBatch(batchNum);
         batchNavContainer.insertBefore(btn, btnAddBatch);
-        switchBatch(newBatchNum);
-        logMsg(`➕ [LÔ MỚI] Đã tạo Lô ${newBatchNum}`, 'ok');
-    });
+        return btn;
+    }
+
+    function addNewBatchProgrammatic(switchToIt = true, explicitMode = null) {
+        const existingNums = Object.keys(batchStore).map(k => parseInt(k, 10)).filter(n => !isNaN(n));
+        const newBatchNum = existingNums.length > 0 ? (Math.max(...existingNums) + 1) : 1;
+        batchStore[newBatchNum] = createEmptyBatch(newBatchNum, explicitMode || qcPageMode);
+        createBatchTabButton(newBatchNum);
+        if (switchToIt) switchBatch(newBatchNum);
+        else updateBatchPillsUI();
+        logMsg(`➕ [LÔ MỚI] Đã tạo Lô ${newBatchNum} (${batchStore[newBatchNum].qualityMode})`, 'ok');
+        return batchStore[newBatchNum];
+    }
+
+    if (btnAddBatch) btnAddBatch.addEventListener('click', () => addNewBatchProgrammatic(true));
 
     async function deleteBatchByNum(targetNum) {
         const keys = Object.keys(batchStore).map(k => parseInt(k, 10));
         const bObj = batchStore[targetNum];
         if (!bObj) return;
+        if (bObj.isRunning) {
+            afdToast(`Lô ${targetNum} đang chạy WMS! Hãy bấm ■ DỪNG trước khi xóa Lô.`, 'warn', 'Lô đang chạy');
+            return;
+        }
+        if (bObj.isQueued) {
+            jsWarehouseCoordinator.releaseBatch(targetNum);
+            bObj.isQueued = false;
+        }
 
         if (keys.length <= 1) {
             if (bObj.rows.length > 0) {
@@ -363,6 +627,11 @@
             bObj.scannedTrackings.clear();
             bObj.errorTrackings.clear();
             bObj.currentTracking = '';
+            bObj.orderCheckpoints = {};
+            bObj.lastRunSummary = null;
+            bObj.hasUnreadResult = false;
+            bObj.progress = { visible: false, pct: 0, label: 'Sẵn sàng' };
+            bObj.filterMode = 'all';
             updateBatchPillsUI();
             renderQcTable();
             logMsg(`🗑️ [LÔ ${targetNum}] Đã làm sạch dữ liệu Lô ${targetNum}.`);
@@ -386,30 +655,70 @@
         if (pill) pill.remove();
 
         const remainKeys = Object.keys(batchStore).map(k => parseInt(k, 10)).sort((a, b) => a - b);
-        activeBatch = remainKeys[remainKeys.length - 1];
-        updateBatchPillsUI();
-        renderQcTable();
+        switchBatch(remainKeys[remainKeys.length - 1]);
         logMsg(`🗑️ [XÓA LÔ] Đã đóng Lô ${targetNum}, chuyển sang Lô ${activeBatch}.`);
         afdToast(`Đã đóng Lô ${targetNum}, chuyển sang Lô ${activeBatch}.`, 'info', 'Quản lý Lô');
     }
 
     if (btnDelBatch) {
-        if (btnDelBatch) btnDelBatch.addEventListener('click', () => deleteBatchByNum(activeBatch));
+        btnDelBatch.addEventListener('click', () => deleteBatchByNum(activeBatch));
+    }
+
+    function syncActiveBatchControls() {
+        const b = getCurrentBatch();
+        const busy = Boolean(b.isRunning || b.isQueued);
+        if (qcScanInput) {
+            qcScanInput.disabled = busy;
+            qcScanInput.placeholder = b.isRunning
+                ? `[Lô ${b.batchNum} đang chạy WMS ngầm — bạn có thể bấm + Lô Mới để quét Rổ khác ngay!]`
+                : (b.isQueued ? `[Lô ${b.batchNum} đang xếp hàng đợi kho ${b.whCode}...]` : 'Bắn mã vận đơn (Tracking) hoặc mã SKU...');
+        }
+        if (qcBtnStart) qcBtnStart.disabled = busy;
+        if (qcBtnStop) qcBtnStop.disabled = !busy;
+        if (qcBtnClear) qcBtnClear.disabled = busy;
+        if (btnDelBatch) btnDelBatch.disabled = b.isRunning;
+        if (qcBoxId) qcBoxId.disabled = busy;
+        if (qcFallbackBoxId) qcFallbackBoxId.disabled = busy;
+
+        const progWrap = document.getElementById('afd-qc-prog-wrap');
+        if (progWrap) {
+            const showProg = Boolean(b.progress && b.progress.visible);
+            progWrap.style.display = showProg ? 'block' : 'none';
+            if (showProg) {
+                if (qcProgFill) qcProgFill.style.width = `${b.progress.pct || 0}%`;
+                if (qcProgPct) qcProgPct.textContent = `${b.progress.pct || 0}%`;
+                if (qcProgLbl) qcProgLbl.textContent = b.progress.label || '';
+            }
+        }
+        const statusBadge = document.getElementById('afd-status-badge');
+        if (statusBadge) {
+            if (jsWarehouseCoordinator.hasRunning()) {
+                statusBadge.className = 'afd-badge afd-badge-running';
+                statusBadge.textContent = `Đang chạy (${jsWarehouseCoordinator.runningBatches.size} Lô)`;
+            } else {
+                statusBadge.className = 'afd-badge afd-badge-idle';
+                statusBadge.textContent = 'Sẵn sàng';
+            }
+        }
     }
 
     function switchBatch(num) {
-        const prevB = getCurrentBatch();
-        if (prevB && qcBoxId) {
-            prevB.boxId = qcBoxId.value.trim();
-            prevB.isBoxLocked = qcBoxId.readOnly;
+        const prevB = batchStore[activeBatch];
+        if (prevB) {
+            if (qcBoxId) {
+                prevB.boxId = qcBoxId.value.trim();
+                prevB.isBoxLocked = qcBoxId.readOnly;
+            }
+            if (qcFallbackBoxId) prevB.fallbackBoxId = qcFallbackBoxId.value.trim();
+            if (qcWhCode) prevB.whCode = (qcWhCode.value || prevB.whCode || 'VNDL').toUpperCase();
         }
         activeBatch = num;
         const b = getCurrentBatch();
-        const qcScanInput = document.getElementById('afd-qc-scan-input');
-        const qcBtnStart = document.getElementById('afd-qc-btn-start');
-        const qcBtnStop = document.getElementById('afd-qc-btn-stop');
+        b.hasUnreadResult = false;
+
         if (qcBoxId) {
-            qcBoxId.value = b.boxId || qcBoxId.value || 'rib00123';
+            // Sửa bug cũ: KHÔNG sao chép nhầm Box ID của Lô trước sang Lô mới trống!
+            qcBoxId.value = b.boxId || '';
             if (b.isBoxLocked) {
                 qcBoxId.readOnly = true;
                 qcBoxId.style.background = '#f8fafc';
@@ -432,24 +741,48 @@
                 }
             }
         }
-        if (b.isRunning) {
-            if (qcScanInput) {
-                qcScanInput.disabled = true;
-                qcScanInput.placeholder = `[Lô ${num} đang chạy WMS, vui lòng đợi hoặc chuyển Lô khác]`;
+        if (qcFallbackBoxId) qcFallbackBoxId.value = b.fallbackBoxId || '';
+        if (qcWhCode && b.whCode) qcWhCode.value = b.whCode;
+
+        const bMode = b.qualityMode || 'GOOD';
+        if (bMode !== qcPageMode) {
+            qcPageMode = bMode;
+            const isDmg = (bMode === 'DAMAGE');
+            if (qcDamageBar) qcDamageBar.style.display = isDmg ? 'flex' : 'none';
+            const leftCard = document.getElementById('afd-qc-left-card');
+            if (leftCard) leftCard.style.borderColor = isDmg ? '#fca5a5' : '#e2e8f0';
+            const boxTitle = document.getElementById('afd-qc-box-title');
+            if (boxTitle) {
+                boxTitle.textContent = isDmg ? 'Rổ Chẵn (Dmg):' : 'Mã Box ID:';
+                boxTitle.style.color = isDmg ? '#991b1b' : '#1e293b';
             }
-            if (qcBtnStart) qcBtnStart.disabled = true;
-            if (qcBtnStop) qcBtnStop.disabled = false;
-        } else {
-            if (qcScanInput) {
-                qcScanInput.disabled = false;
-                qcScanInput.placeholder = 'Bắn Mã Vận Đơn hộp ➔ Quét SKU từng món...';
+            const topTaskSel = document.getElementById('afd-top-task');
+            if (topTaskSel && topTaskSel.value !== 'Arriving') {
+                topTaskSel.value = isDmg ? 'QC-Judge-Receive (Damage)' : 'QC-Judge-Receive';
             }
-            if (qcBtnStart) qcBtnStart.disabled = false;
-            if (qcBtnStop) qcBtnStop.disabled = true;
+            const topStatus = document.getElementById('afd-top-status');
+            if (topStatus) topStatus.value = isDmg ? 'Damage' : 'Good';
+            if (qcBtnStart) {
+                qcBtnStart.textContent = isDmg ? '▶  RUN WMS DAMAGE (RỔ CHẴN)' : '▶  RUN WMS (QC→RECEIVE)';
+                qcBtnStart.style.background = isDmg ? '#dc2626' : '#2563eb';
+                qcBtnStart.style.borderColor = isDmg ? '#b91c1c' : '#1d4ed8';
+            }
         }
+        if (bMode === 'DAMAGE') {
+            const elDt = document.getElementById('afd-dmg-type');
+            const elDd = document.getElementById('afd-dmg-degree');
+            const elRm = document.getElementById('afd-dmg-remark');
+            if (elDt && b.damageType) elDt.value = String(b.damageType);
+            if (elDd && b.damageDegree) elDd.value = String(b.damageDegree);
+            if (elRm) elRm.value = b.remark || '';
+        }
+
+        refreshBoxPresetOptions();
+        updateBoxParityBadge();
+        syncActiveBatchControls();
         updateBatchPillsUI();
         renderQcTable();
-        logMsg(`🔄 Chuyển sang Lô ${num}`);
+        logMsg(`🔄 Chuyển sang Lô ${num} (${bMode})`);
     }
 
     batchNavContainer.querySelectorAll('.afd-batch-pill').forEach(btn => {
@@ -998,60 +1331,79 @@
             bData.currentTracking = val;
             window.__afdScanningTracking = val;
 
-            // 3. Kiểm tra kho làm việc và chống quét nhầm kho (VNDL vs VNDB) giống FDv2
+            // 3. Kiểm tra kho làm việc và chống quét nhầm kho (VNDL vs VNDB) — bảo vệ Lô đang chạy ngầm
             const selectedWh = (qcWhCode ? qcWhCode.value : getWarehouseCode() || 'VNDL').toUpperCase();
-            await switchWarehouse(selectedWh);
+            bData.whCode = selectedWh;
+            const whScanCheck = jsWarehouseCoordinator.canScanWarehouse(selectedWh);
+            if (whScanCheck.ok) {
+                if (getWarehouseCode() !== selectedWh) {
+                    await switchWarehouse(selectedWh);
+                }
+            } else {
+                logMsg(`⏳ [BẢO VỆ PHIÊN] ${whScanCheck.reason} — không gọi đổi kho WMS lúc quét Lô ${bData.batchNum}.`, 'warn');
+            }
 
             const refEntry = bData.referenceOrders[val] || null;
             let orderAsn = (refEntry && refEntry.asn) ? refEntry.asn : '';
+            let orderQcTaskId = '';
             let wmsItems = [];
             let isNotArrivedYet = false;
 
             try {
-                logMsg(`⏳ [WMS ĐỌC ĐƠN] Đang tra cứu mã ASN & danh sách SKU của đơn ${val} tại kho ${selectedWh}...`);
-                showQcAlert(`⏳ Đang tra cứu đơn ${val} trên WMS (${selectedWh})...`, 'info');
+                if (!whScanCheck.ok) {
+                    // Nếu đang có Lô khác chạy khác kho, chỉ dùng dữ liệu đối chiếu In-Transit để không làm hỏng phiên kho đang chạy
+                    if (!refEntry) {
+                        afdToast(`Đang chạy Lô khác ở kho ${jsWarehouseCoordinator.activeWh}. Hãy đợi xong hoặc tải file In-Transit để quét trước đơn kho ${selectedWh}!`, 'warn', 'Khóa phiên kho', 5500);
+                    }
+                } else {
+                    logMsg(`⏳ [WMS ĐỌC ĐƠN] Đang tra cứu mã ASN & danh sách SKU của đơn ${val} tại kho ${selectedWh}...`);
+                    showQcAlert(`⏳ Đang tra cứu đơn ${val} trên WMS (${selectedWh})...`, 'info');
 
-                let orderInfo = await resolveOrderInfo(val, orderAsn);
-                if (orderInfo && orderInfo.notArrivedYet) {
-                    isNotArrivedYet = true;
-                }
+                    let orderInfo = await resolveOrderInfo(val, orderAsn);
+                    if (orderInfo && orderInfo.notArrivedYet) {
+                        isNotArrivedYet = true;
+                    }
+                    if (orderInfo && orderInfo.qcTaskId) {
+                        orderQcTaskId = orderInfo.qcTaskId;
+                    }
 
-                // Kiểm tra sai kho tự động: Tiền tố ASN hoặc API WMS
-                let actualWh = '';
-                const asnForWhCheck = orderInfo.asn || orderInfo.unarrivedAsn || rawVal;
-                if (asnForWhCheck.includes('RIVNDB') && selectedWh === 'VNDL') actualWh = 'VNDB';
-                else if (asnForWhCheck.includes('RIVNDL') && selectedWh === 'VNDB') actualWh = 'VNDL';
+                    // Kiểm tra sai kho tự động: Tiền tố ASN hoặc API WMS
+                    let actualWh = '';
+                    const asnForWhCheck = orderInfo.asn || orderInfo.unarrivedAsn || rawVal;
+                    if (asnForWhCheck.includes('RIVNDB') && selectedWh === 'VNDL') actualWh = 'VNDB';
+                    else if (asnForWhCheck.includes('RIVNDL') && selectedWh === 'VNDB') actualWh = 'VNDL';
 
-                if (!actualWh && (!orderInfo.asn && (!orderInfo.skus || orderInfo.skus.length === 0))) {
-                    actualWh = await detectOrderWarehouse(val, selectedWh);
-                }
+                    if (!actualWh && (!orderInfo.asn && (!orderInfo.skus || orderInfo.skus.length === 0))) {
+                        actualWh = await detectOrderWarehouse(val, selectedWh);
+                    }
 
-                if (actualWh && actualWh !== selectedWh) {
-                    await switchWarehouse(selectedWh);
-                    playBeepWarning();
-                    speakVoice(`Lỗi, đơn kho ${actualWh}`);
-                    const wrongWhMsg = `❌ [LỖI SAI KHO] Đơn ${val} thuộc kho [${actualWh}], nhưng bạn đang chọn kho [${selectedWh}]! -> Đã từ chối nhận đơn!`;
-                    logMsg(wrongWhMsg, 'err');
-                    showQcAlert(wrongWhMsg, 'err');
-                    afdToast(`${wrongWhMsg} Vui lòng chuyển sang kho ${actualWh} hoặc bỏ riêng đơn này ra!`, 'err', 'Cảnh báo lệch kho WMS', 6500);
-                    bData.scannedTrackings.delete(val);
-                    window.__afdScanningTracking = null;
-                    qcScanInput.focus();
-                    return;
-                }
+                    if (actualWh && actualWh !== selectedWh) {
+                        if (!jsWarehouseCoordinator.hasRunning()) await switchWarehouse(selectedWh);
+                        playBeepWarning();
+                        speakVoice(`Lỗi, đơn kho ${actualWh}`);
+                        const wrongWhMsg = `❌ [LỖI SAI KHO] Đơn ${val} thuộc kho [${actualWh}], nhưng bạn đang chọn kho [${selectedWh}]! -> Đã từ chối nhận đơn!`;
+                        logMsg(wrongWhMsg, 'err');
+                        showQcAlert(wrongWhMsg, 'err');
+                        afdToast(`${wrongWhMsg} Vui lòng chuyển sang kho ${actualWh} hoặc bỏ riêng đơn này ra!`, 'err', 'Cảnh báo lệch kho WMS', 6500);
+                        bData.scannedTrackings.delete(val);
+                        window.__afdScanningTracking = null;
+                        qcScanInput.focus();
+                        return;
+                    }
 
-                orderAsn = orderInfo.asn || orderAsn || '';
-                const orderId = orderInfo.orderId || '';
+                    orderAsn = orderInfo.asn || orderAsn || '';
+                    const orderId = orderInfo.orderId || '';
 
-                if (isNotArrivedYet && !orderAsn) {
-                    logMsg(`  ⚠️ [CHƯA ARRIVE] Đơn ${val} (ASN: ${orderInfo.unarrivedAsn || 'WMS'}) đang ở cổng Arriving — CHƯA ARRIVE trên WMS!`, 'warn');
-                } else if (orderAsn) {
-                    logMsg(`  → Tìm thấy ASN: ${orderAsn}${orderId ? ' (Order: ' + orderId + ')' : ''}`);
-                }
+                    if (isNotArrivedYet && !orderAsn) {
+                        logMsg(`  ⚠️ [CHƯA ARRIVE] Đơn ${val} (ASN: ${orderInfo.unarrivedAsn || 'WMS'}) đang ở cổng Arriving — CHƯA ARRIVE trên WMS!`, 'warn');
+                    } else if (orderAsn) {
+                        logMsg(`  → Tìm thấy ASN: ${orderAsn}${orderQcTaskId ? ' | Task: ' + orderQcTaskId : ''}${orderId ? ' (Order: ' + orderId + ')' : ''}`);
+                    }
 
-                // Tra cứu danh sách SKU vật lý, Receivable Qty và mã vạch UPC chính xác từ WMS (chuẩn FDv2)
-                if (!isNotArrivedYet && orderAsn) {
-                    wmsItems = await fetchWmsOrderSkus(val, orderAsn, orderId, orderInfo.skus, orderInfo.qcTaskId || '');
+                    // Tra cứu danh sách SKU vật lý, Receivable Qty và mã vạch UPC chính xác từ WMS (chuẩn FDv2)
+                    if (!isNotArrivedYet && orderAsn) {
+                        wmsItems = await fetchWmsOrderSkus(val, orderAsn, orderId, orderInfo.skus, orderQcTaskId || '');
+                    }
                 }
             } catch (errApi) {
                 logMsg(`⚠️ [WMS LỖI] Lỗi kết nối tra cứu đơn trực tiếp: ${errApi.message}`, 'warn');
@@ -1165,10 +1517,13 @@
                         ? '⛔ BLOCK'
                         : (isAutoFill ? 'Đủ ✓' : `0/${expQty}`);
 
+                    const isDmgMode = (bData.qualityMode || qcPageMode) === 'DAMAGE';
                     bData.rows.push({
                         stt: bData.rows.length + 1,
                         tracking: val,
                         asn: orderAsn,
+                        qcTaskId: orderQcTaskId,
+                        whCode: selectedWh,
                         sku: item.sku,
                         sku_name: item.sku_name || '',
                         returnQty: expQty,
@@ -1178,7 +1533,14 @@
                         isGhost: !isAutoFill,
                         checkStatus: statusText,
                         wmsResult: '',
-                        isBlocked
+                        wmsState: 'PENDING',
+                        actualBoxId: '',
+                        errorInfo: null,
+                        isBlocked,
+                        skuQuality: isDmgMode ? 1 : 0,
+                        damageType: isDmgMode ? (bData.damageType || getSelectedDamageType()) : 0,
+                        damageDegree: isDmgMode ? (bData.damageDegree || getSelectedDamageDegree()) : 0,
+                        remark: isDmgMode ? (bData.remark !== undefined ? bData.remark : getSelectedDamageRemark()) : ''
                     });
                 });
 
@@ -1488,6 +1850,41 @@
     };
 
     // Context Menu chuột phải trên từng dòng bảng QC (Giống FDv2 _show_row_context_menu)
+    window.__afdEditRowDamageInfo = async function(idx) {
+        const bData = getCurrentBatch();
+        const row = bData.rows[idx];
+        if (!row) return;
+        const curDt = Number(row.damageType || bData.damageType || getSelectedDamageType() || DEFAULT_DAMAGE_TYPE);
+        const curDd = Number(row.damageDegree || bData.damageDegree || getSelectedDamageDegree() || DEFAULT_DAMAGE_DEGREE);
+        const curRm = String(row.remark !== undefined ? row.remark : (bData.remark || getSelectedDamageRemark() || ''));
+        const typeHints = AFD_DAMAGE_TYPES.slice(0, 7).map(d => `${d.code}=${d.vi}`).join(', ');
+        const inputVal = await afdPrompt({
+            title: `🛠️ Sửa Cấu Hình QC Damage — Đơn ${row.tracking}`,
+            description: `• SKU: ${row.sku}\n• Cú pháp: MãLoại | MứcĐộ(1-10) | GhiChú\n• Gợi ý Mã Loại: ${typeHints}\n• Gợi ý Mức Độ: 1=1-10%, 2=11-20%, 3=21-30%... 10=91-100%`,
+            defaultValue: `${curDt} | ${curDd} | ${curRm}`,
+            placeholder: 'VD: 6 | 1 | Móp hộp ngoài',
+            confirmText: '💾 Lưu cho cả Đơn này',
+            cancelText: 'Hủy'
+        });
+        if (inputVal === null) return;
+        const parts = String(inputVal).split('|').map(s => s.trim());
+        const newDt = Math.max(1, Math.min(23, parseInt(parts[0], 10) || curDt));
+        const newDd = Math.max(1, Math.min(10, parseInt(parts[1], 10) || curDd));
+        const newRm = parts.slice(2).join(' | ').trim();
+        bData.rows.forEach(r => {
+            if (r.tracking === row.tracking) {
+                r.skuQuality = 1;
+                r.damageType = newDt;
+                r.damageDegree = newDd;
+                r.remark = newRm;
+            }
+        });
+        renderQcTable();
+        const badge = formatDamageBadge(newDt, newDd, newRm);
+        showQcAlert(`✓ Đã cập nhật Damage [${badge}] cho đơn ${row.tracking}!`, 'ok');
+        afdToast(`Đã cập nhật [${badge}] cho đơn ${row.tracking}.`, 'ok', 'Cập nhật QC Damage');
+    };
+
     window.__afdOpenQcCtxMenu = function(e, idx) {
         e.preventDefault();
         e.stopPropagation();
@@ -1500,11 +1897,13 @@
         const itemStyle = 'padding:6px 12px; cursor:pointer; display:flex; align-items:center; gap:8px; transition:background 0.12s;';
         const safeRowTrk = escapeHtml(row.tracking);
         const safeRowSku = escapeHtml(row.sku);
+        const isDmgRow = Number(row.skuQuality || 0) === 1 || (bData.qualityMode || qcPageMode) === 'DAMAGE';
         qcCtxMenu.innerHTML = `
             <div style="padding:5px 12px; font-size:10.5px; color:#94a3b8; border-bottom:1px solid #334155; font-weight:700;">
                 📦 ${safeRowTrk} • ${safeRowSku}
             </div>
             <div class="afd-ctx-item" style="${itemStyle}" data-act="edit">✏️ Sửa số lượng nhận (Nhận: ${escapeHtml(row.receiveQty)})</div>
+            ${isDmgRow ? `<div class="afd-ctx-item" style="${itemStyle}; color:#dc2626; font-weight:700;" data-act="edit-dmg">🛠️ Sửa thông tin Damage (Type / Degree / Remark)...</div>` : ''}
             <div class="afd-ctx-item" style="${itemStyle}; color:#34d399;" data-act="fill-item">✓ Nhận đủ món này (${escapeHtml(row.returnQty)})</div>
             <div class="afd-ctx-item" style="${itemStyle}; color:#10b981; font-weight:700;" data-act="fill-order">✓ Nhận đủ cả đơn (${safeRowTrk})</div>
             <div style="border-top:1px solid #334155; margin:3px 0;"></div>
@@ -1523,6 +1922,7 @@
                 qcCtxMenu.style.display = 'none';
                 const act = el.dataset.act;
                 if (act === 'edit') window.__afdEditQcRowQty(idx);
+                else if (act === 'edit-dmg') window.__afdEditRowDamageInfo(idx);
                 else if (act === 'fill-item') window.__afdFillSingleRowFull(idx);
                 else if (act === 'fill-order') fillOrderFull(row.tracking);
                 else if (act === 'copy-trk') navigator.clipboard.writeText(row.tracking);
@@ -1570,7 +1970,10 @@
 
         const statOrdersLabelEl = document.getElementById('afd-qc-stat-orders-label');
         if (statOrdersLabelEl) {
-            statOrdersLabelEl.innerHTML = `[Lô ${activeBatch}] – <span id="afd-qc-stat-orders">${bData.scannedTrackings.size}</span> đơn &nbsp;|&nbsp; Tổng tất cả lô: ${totalAllBatchesOrders} đơn`;
+            const isDmgLbl = (bData.qualityMode || qcPageMode) === 'DAMAGE';
+            const modeTag = isDmgLbl ? '🔴 HÀNG DAMAGE - RỔ CHẴN' : '🟢 HÀNG GOOD - RỔ LẺ';
+            statOrdersLabelEl.style.color = isDmgLbl ? '#dc2626' : '#2563eb';
+            statOrdersLabelEl.innerHTML = `[Lô ${activeBatch} | ${modeTag}] – <span id="afd-qc-stat-orders">${bData.scannedTrackings.size}</span> đơn &nbsp;|&nbsp; Tổng tất cả lô: ${totalAllBatchesOrders} đơn`;
         }
         const btnDelBatchEl = document.getElementById('afd-batch-btn-del');
         if (btnDelBatchEl) {
@@ -1652,9 +2055,62 @@
             if (ts.matched === ts.total && !ts.hasErr) okCount++;
         });
 
+        // Cập nhật bộ đếm Filter Pills & nút hành động Recovery cho Lô hiện tại
+        function classifyRowCategory(r) {
+            const st = r.wmsState || '';
+            const wRes = String(r.wmsResult || '');
+            if (st === 'DONE_FALLBACK') return 'fallback';
+            if (st === 'DONE_PRIMARY' || wRes.includes('Hoàn tất') || wRes.includes('Đã vào Box')) return 'ok';
+            if (st === 'DEFERRED_BOX') return 'deferred';
+            if (st === 'FAILED_HARD' || st === 'AUTH_PAUSED' || wRes.includes('Lỗi') || r.isBlocked || String(r.checkStatus || '').includes('Lỗi')) return 'failed';
+            return 'pending';
+        }
+
+        const catTrackings = { all: new Set(), ok: new Set(), fallback: new Set(), deferred: new Set(), failed: new Set(), pending: new Set() };
+        rows.forEach(r => {
+            catTrackings.all.add(r.tracking);
+            catTrackings[classifyRowCategory(r)].add(r.tracking);
+        });
+
+        const curFilter = bData.filterMode || 'all';
+        document.querySelectorAll('.afd-qc-filter-pill').forEach(btn => {
+            const f = btn.dataset.filter;
+            const cnt = catTrackings[f] ? catTrackings[f].size : 0;
+            const labels = {
+                all: `Tất cả (${cnt})`,
+                ok: `✅ OK (${cnt})`,
+                fallback: `📦 Box phụ (${cnt})`,
+                deferred: `🟠 Chờ Box (${cnt})`,
+                failed: `🔴 Lỗi (${cnt})`,
+                pending: `⏳ Chưa xong (${cnt})`
+            };
+            if (labels[f]) btn.textContent = labels[f];
+            const isAct = f === curFilter;
+            btn.style.background = isAct ? '#2563eb' : '#f1f5f9';
+            btn.style.color = isAct ? '#ffffff' : (f === 'failed' ? '#dc2626' : f === 'deferred' ? '#b45309' : f === 'ok' ? '#047857' : f === 'fallback' ? '#0369a1' : '#475569');
+            btn.style.borderColor = isAct ? '#1d4ed8' : '#cbd5e1';
+        });
+
+        const problemCount = catTrackings.failed.size + catTrackings.deferred.size;
+        const btnRetryFailed = document.getElementById('afd-qc-btn-retry-failed');
+        const btnSplitFailed = document.getElementById('afd-qc-btn-split-failed');
+        const btnOpenSummary = document.getElementById('afd-qc-btn-open-summary');
+        if (btnRetryFailed) {
+            btnRetryFailed.style.display = (!bData.isRunning && problemCount > 0) ? 'inline-flex' : 'none';
+            btnRetryFailed.textContent = `🔄 Chạy lại đơn lỗi (${problemCount})`;
+        }
+        if (btnSplitFailed) {
+            btnSplitFailed.style.display = (!bData.isRunning && problemCount > 0) ? 'inline-flex' : 'none';
+        }
+        if (btnOpenSummary) {
+            btnOpenSummary.style.display = bData.lastRunSummary ? 'inline-flex' : 'none';
+        }
+
         // Màu nền dòng ĐẬM, RÕ NÉT 100% giống Desktop App (tab_qc.py _ROW_STYLES)
         const ROW_STYLES = {
             wms_ok:   { bg: '#16a34a', fg: '#ffffff', delFg: '#ffffff' },
+            fallback: { bg: '#0284c7', fg: '#ffffff', delFg: '#ffffff' },
+            deferred: { bg: '#f59e0b', fg: '#1e293b', delFg: '#7f1d1d' },
             complete: { bg: '#4ade80', fg: '#052e16', delFg: '#7f1d1d' },
             partial:  { bg: '#60a5fa', fg: '#0f172a', delFg: '#7f1d1d' },
             pending:  { bg: '#93c5fd', fg: '#0f172a', delFg: '#7f1d1d' },
@@ -1663,20 +2119,28 @@
         };
 
         rows.forEach((r, idx) => {
+            const rowCat = classifyRowCategory(r);
+            if (curFilter !== 'all' && rowCat !== curFilter) return;
+
             const isBlocked = skuBlockSet.has(r.sku) || r.isBlocked;
             if (isBlocked) r.checkStatus = '⛔ BLOCK';
 
-            if (r.checkStatus.includes('Lỗi') || isBlocked || r.wmsResult.includes('Lỗi')) {
+            if (r.checkStatus.includes('Lỗi') || isBlocked || r.wmsResult.includes('Lỗi') || r.wmsState === 'FAILED_HARD') {
                 errCount++;
             }
 
             let styleKey = 'pending';
             const wmsRes = String(r.wmsResult || '');
             const chkSt = String(r.checkStatus || '');
+            const wState = String(r.wmsState || '');
 
-            if (wmsRes.includes('Hoàn tất') || wmsRes.includes('Đã vào Box') || wmsRes.includes('Vào Box')) {
+            if (wState === 'DONE_FALLBACK') {
+                styleKey = 'fallback';
+            } else if (wState === 'DONE_PRIMARY' || wmsRes.includes('Hoàn tất') || wmsRes.includes('Đã vào Box')) {
                 styleKey = 'wms_ok';
-            } else if (isBlocked || chkSt.includes('Lỗi') || chkSt.includes('SKU lạ') || chkSt.includes('BLOCK') || wmsRes.includes('Lỗi')) {
+            } else if (wState === 'DEFERRED_BOX') {
+                styleKey = 'deferred';
+            } else if (isBlocked || wState === 'FAILED_HARD' || wState === 'AUTH_PAUSED' || chkSt.includes('Lỗi') || chkSt.includes('SKU lạ') || chkSt.includes('BLOCK') || wmsRes.includes('Lỗi')) {
                 styleKey = 'error';
             } else if (chkSt.includes('Không có data') || chkSt.includes('Chưa Arrive') || r.returnQty === '?' || (r.returnQty === 0 && !chkSt.includes('SKU lạ'))) {
                 styleKey = 'nodata';
@@ -1695,6 +2159,10 @@
             const safeTrk = escapeHtml(r.tracking);
             const safeSkuDisplay = escapeHtml(skuDisplay);
             const safeSkuName = escapeHtml(r.sku_name || '');
+            let checkText = r.checkStatus || '';
+            if (Number(r.skuQuality || 0) === 1) {
+                checkText = `${checkText} | ${formatDamageBadge(r.damageType, r.damageDegree, r.remark)}`;
+            }
 
             html += `
                 <tr class="afd-row-${styleKey} ${isCurrentOrder ? 'afd-row-active' : ''}"
@@ -1703,14 +2171,14 @@
                     style="background:${st.bg} !important; color:${st.fg} !important; font-weight:700; cursor:pointer; border-bottom:1px solid rgba(15,23,42,0.12);"
                     onclick="window.__afdSelectQcRow(${idx})"
                     oncontextmenu="window.__afdOpenQcCtxMenu(event, ${idx})"
-                    title="Click để xem ảnh SKU / Chuột phải mở menu / Nhấp đúp cột Receive Qty để sửa SL">
+                    title="Click để xem ảnh SKU / Chuột phải mở menu / Nhấp đúp cột Receive Qty để sửa SL / Nhấp đúp cột Kiểm tra để sửa Damage">
                     <td style="text-align:center; color:${st.fg} !important; font-weight:700;">${idx + 1}</td>
                     <td style="color:${st.fg} !important; font-weight:700; white-space:nowrap;">${safeTrk}</td>
                     <td style="color:${st.fg} !important; font-weight:700; white-space:nowrap;" title="${safeSkuDisplay}">${safeSkuDisplay}</td>
                     <td style="text-align:left; color:${st.fg} !important; font-weight:600; font-size:11.5px; max-width:240px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${safeSkuName}">${safeSkuName || '—'}</td>
                     <td style="text-align:center; color:${st.fg} !important; font-weight:700;">${escapeHtml(r.returnQty)}</td>
                     <td style="text-align:center; color:${st.fg} !important; font-weight:800; text-decoration:underline dotted;" ondblclick="window.__afdEditQcRowQty(${idx})" title="Nhấp đúp để sửa số lượng nhận">${escapeHtml(r.receiveQty)}</td>
-                    <td style="text-align:center; color:${st.fg} !important; font-weight:700;">${escapeHtml(r.checkStatus)}</td>
+                    <td style="text-align:center; color:${st.fg} !important; font-weight:700;" ondblclick="window.__afdEditRowDamageInfo(${idx})" title="Nhấp đúp để cấu hình Loại Hư Hỏng / Mức Độ / Remark">${escapeHtml(checkText)}</td>
                     <td style="text-align:center; color:${st.fg} !important; font-weight:700;">${escapeHtml(r.wmsResult || '')}</td>
                     <td style="text-align:center;">
                         <button type="button" onclick="event.stopPropagation(); window.__afdDeleteQcRow(${idx})" style="background:transparent;border:none;color:${st.delFg};font-weight:800;font-size:12px;cursor:pointer;padding:2px 6px;" title="Xóa dòng / đơn này">✕ Xóa</button>
@@ -1901,6 +2369,7 @@
 
                 const recvQty = (isAutoFill && !isBlocked) ? expQty : 0;
                 const statusText = isBlocked ? '⛔ BLOCK' : (isAutoFill ? '✅ Khớp (Auto)' : '⏳ Chờ scan SKU');
+                const isDmgSync = (bData.qualityMode || qcPageMode) === 'DAMAGE';
 
                 bData.rows.push({
                     stt: bData.rows.length + 1,
@@ -1914,7 +2383,11 @@
                     isGhost: !isAutoFill,
                     checkStatus: statusText,
                     wmsResult: '',
-                    isBlocked: isBlocked
+                    isBlocked: isBlocked,
+                    skuQuality: isDmgSync ? 1 : 0,
+                    damageType: isDmgSync ? (bData.damageType || getSelectedDamageType()) : 0,
+                    damageDegree: isDmgSync ? (bData.damageDegree || getSelectedDamageDegree()) : 0,
+                    remark: isDmgSync ? (bData.remark !== undefined ? bData.remark : getSelectedDamageRemark()) : ''
                 });
             });
 
@@ -2106,18 +2579,36 @@
     })();
 
 
-    // ── NÚT KHÓA / MỞ KHÓA MÃ RỔ (BOX ID LOCK) ──────────────────────────────
+    // ── NÚT KHÓA / MỞ KHÓA MÃ RỔ (BOX ID LOCK + ODD/EVEN PARITY GUARD) ─────
     const btnLockBox = document.getElementById('afd-qc-btn-lock-box');
     if (btnLockBox && qcBoxId) {
-        btnLockBox.addEventListener('click', () => {
+        btnLockBox.addEventListener('click', async () => {
             const bData = getCurrentBatch();
             const isCurrentlyLocked = qcBoxId.readOnly;
             if (!isCurrentlyLocked) {
-                const val = qcBoxId.value.trim();
+                let val = qcBoxId.value.trim().toUpperCase();
                 if (!val) {
                     afdToast('Vui lòng nhập Mã Box ID trước khi khóa rổ!', 'warn', 'Chưa có mã rổ');
                     return;
                 }
+                const isDmg = (bData.qualityMode || qcPageMode) === 'DAMAGE';
+                const wh = (bData.whCode || (qcWhCode ? qcWhCode.value : 'VNDL')).toUpperCase();
+                const vRes = validateBoxForQualityMode(val, isDmg, wh);
+                if (!vRes.ok) {
+                    playBeepWarning();
+                    const switchOk = await afdConfirm({
+                        title: '⚠️ Sai Quy Tắc Rổ Chẵn / Lẻ (Box Guard)',
+                        description: `${vRes.message}\n\n👉 Bạn có muốn TỰ ĐỘNG ĐỔI sang rổ đúng quy tắc [${vRes.suggestedBox}] và khóa luôn không?`,
+                        confirmText: `Đổi sang ${vRes.suggestedBox} & Khóa`,
+                        cancelText: 'Hủy',
+                        variant: 'warning'
+                    });
+                    if (!switchOk) return;
+                    val = vRes.suggestedBox;
+                    qcBoxId.value = val;
+                    updateBoxParityBadge();
+                }
+                qcBoxId.value = val;
                 qcBoxId.readOnly = true;
                 qcBoxId.style.background = '#f8fafc';
                 qcBoxId.style.borderColor = '#10b981';
@@ -2303,15 +2794,16 @@
         btn.innerHTML = n > 0 ? `📋 ĐƠN ĐÃ QUÉT (${n})` : `📋 ĐƠN ĐÃ QUÉT`;
     }
 
-    async function syncOrderToHistory(tracking) {
+    async function syncOrderToHistory(tracking, batchObj = null, explicitBoxId = '') {
         if (!tracking) return;
         const trk = String(tracking).trim().toUpperCase();
-        const bData = getCurrentBatch();
+        const bData = batchObj || getCurrentBatch();
         const tRows = bData.rows.filter(r => String(r.tracking || '').toUpperCase() === trk);
         if (tRows.length === 0) return;
 
-        const whCode = (tRows[0].whCode || (qcWhCode ? qcWhCode.value : getWarehouseCode() || 'VNDL')).toUpperCase();
-        const boxId = (qcBoxId ? qcBoxId.value.trim() : bData.boxId || '');
+        const targetBatchNum = bData.batchNum || activeBatch;
+        const whCode = (tRows[0].whCode || bData.whCode || (qcWhCode ? qcWhCode.value : getWarehouseCode() || 'VNDL')).toUpperCase();
+        const boxId = (explicitBoxId || tRows[0].actualBoxId || bData.boxId || (targetBatchNum === activeBatch && qcBoxId ? qcBoxId.value.trim() : '')).trim();
 
         const validSkuRows = tRows.filter(r => typeof r.returnQty === 'number' && r.returnQty > 0 && !String(r.sku || '').startsWith('—'));
         const items = validSkuRows.map(r => ({
@@ -2328,9 +2820,10 @@
 
         const checkStatus = tRows[0].checkStatus || 'Chờ kiểm';
         const wmsStatus = tRows[0].wmsResult || 'Chờ chạy WMS';
-        const wmsDone = wmsStatus.includes('Hoàn tất') || wmsStatus.includes('Đã vào Box') || wmsStatus.includes('Vào Box');
+        const wmsState = tRows[0].wmsState || '';
+        const errInfo = tRows[0].errorInfo || null;
+        const wmsDone = wmsState === 'DONE_PRIMARY' || wmsState === 'DONE_FALLBACK' || wmsStatus.includes('Hoàn tất') || wmsStatus.includes('Đã vào Box') || wmsStatus.includes('Vào Box');
 
-        // Update local mirror immediately
         const nowStr = formatNowTimestamp();
         const mapObj = loadLocalHistoryMirror();
         const prev = mapObj[trk] || {};
@@ -2339,10 +2832,11 @@
         mapObj[trk] = {
             tracking: trk,
             asn: tRows[0].asn || prev.asn || '',
-            batch_idx: activeBatch,
-            batch_num: activeBatch,
+            batch_idx: targetBatchNum,
+            batch_num: targetBatchNum,
             wh_code: whCode,
             box_id: boxId || prev.box_id || '',
+            actual_box_id: boxId || prev.actual_box_id || '',
             sku_count: items.length,
             total_sku_count: items.length,
             total_return: totalReturn,
@@ -2351,7 +2845,10 @@
             check_status: checkStatus,
             wms_status: wmsDone ? wmsStatus : (prev.wms_completed ? prev.wms_status : wmsStatus),
             wms_completed: Boolean(wmsDone || prev.wms_completed),
-            status: Boolean(wmsDone || prev.wms_completed) ? 'DONE' : 'PENDING',
+            status: Boolean(wmsDone || prev.wms_completed) ? 'DONE' : (errInfo ? 'FAILED' : 'PENDING'),
+            error_tier: wmsDone ? '' : (errInfo ? errInfo.tier : ''),
+            failed_stage: wmsDone ? '' : (errInfo ? errInfo.phase : ''),
+            error_detail: wmsDone ? '' : (errInfo ? errInfo.message : ''),
             scanned_at: prev.scanned_at || nowStr,
             updated_at: nowStr,
             completed_at: wmsDone ? nowStr : (prev.completed_at || ''),
@@ -2361,24 +2858,28 @@
         saveLocalHistoryMirror(mapObj);
         updateHistoryButtonBadge(Object.keys(mapObj).length);
 
-        // Sync to FastAPI backend
         try {
             const base = getHistoryApiBase();
-            const resp = await fetch(`${base}/api/scanned_history/record`, {
+            const resp = await fetch(`${base}/api/scanned_history/record?light=1`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     tracking: trk,
-                    batch_idx: activeBatch,
-                    batch_num: activeBatch,
+                    batch_idx: targetBatchNum,
+                    batch_num: targetBatchNum,
                     wh_code: whCode,
                     box_id: boxId,
+                    actual_box_id: boxId,
                     items,
                     skus: items,
                     check_status: checkStatus,
                     wms_status: wmsStatus,
                     wms_completed: wmsDone,
-                    is_done: wmsDone
+                    is_done: wmsDone,
+                    status: wmsDone ? 'DONE' : (errInfo ? 'FAILED' : 'PENDING'),
+                    error_tier: wmsDone ? '' : (errInfo ? errInfo.tier : ''),
+                    failed_stage: wmsDone ? '' : (errInfo ? errInfo.phase : ''),
+                    error_detail: wmsDone ? '' : (errInfo ? errInfo.message : '')
                 })
             });
             const res = await resp.json();
@@ -2392,10 +2893,85 @@
     }
     window.__afdSyncOrderToHistory = syncOrderToHistory;
 
-    async function markOrderDoneInHistory(tracking, wmsStatusText = 'WMS Hoàn tất (OK)') {
+    async function syncBatchBulkToHistory(bData, records) {
+        if (!records || records.length === 0) return;
+        const nowStr = formatNowTimestamp();
+        const mapObj = loadLocalHistoryMirror();
+        const apiRecords = [];
+        records.forEach(rec => {
+            const trk = String(rec.tracking || '').trim().toUpperCase();
+            if (!trk) return;
+            const prev = mapObj[trk] || {};
+            const isDone = Boolean(rec.is_done);
+            const effBox = rec.actual_box_id || rec.box_id || prev.box_id || '';
+            const items = rec.items || prev.items || [];
+            const totalQty = items.reduce((s, x) => s + (Number(x.return_qty || x.qty || 1)), 0);
+            mapObj[trk] = {
+                ...prev,
+                tracking: trk,
+                batch_idx: bData.batchNum,
+                batch_num: bData.batchNum,
+                wh_code: rec.wh_code || bData.whCode || 'VNDL',
+                box_id: effBox,
+                actual_box_id: effBox,
+                items,
+                skus: items,
+                sku_count: items.length,
+                total_sku_count: items.length,
+                total_qty: totalQty,
+                total_return: totalQty,
+                total_receive: totalQty,
+                check_status: rec.check_status || prev.check_status || 'Đủ ✓',
+                wms_status: rec.wms_status || '',
+                wms_completed: isDone,
+                status: isDone ? 'DONE' : (rec.error_tier ? 'FAILED' : 'PENDING'),
+                error_tier: isDone ? '' : (rec.error_tier || ''),
+                failed_stage: isDone ? '' : (rec.failed_stage || ''),
+                error_detail: isDone ? '' : (rec.error_detail || ''),
+                retry_count: Number(rec.retry_count || 0),
+                scanned_at: prev.scanned_at || nowStr,
+                updated_at: nowStr,
+                completed_at: isDone ? nowStr : (prev.completed_at || '')
+            };
+            apiRecords.push({
+                tracking: trk,
+                batch_idx: bData.batchNum,
+                batch_num: bData.batchNum,
+                wh_code: rec.wh_code || bData.whCode || 'VNDL',
+                box_id: effBox,
+                actual_box_id: effBox,
+                items,
+                skus: items,
+                is_done: isDone,
+                wms_completed: isDone,
+                status: isDone ? 'DONE' : (rec.error_tier ? 'FAILED' : 'PENDING'),
+                wms_status: rec.wms_status || '',
+                check_status: rec.check_status || 'Đủ ✓',
+                error_tier: isDone ? '' : (rec.error_tier || ''),
+                failed_stage: isDone ? '' : (rec.failed_stage || ''),
+                error_detail: isDone ? '' : (rec.error_detail || ''),
+                retry_count: Number(rec.retry_count || 0)
+            });
+        });
+        saveLocalHistoryMirror(mapObj);
+        updateHistoryButtonBadge(Object.keys(mapObj).length);
+        try {
+            const base = getHistoryApiBase();
+            const resp = await fetch(`${base}/api/scanned_history/bulk_record`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ records: apiRecords, light: true })
+            });
+            const res = await resp.json();
+            if (res && res.summary) updateHistoryButtonBadge(res.summary.total);
+        } catch (e) {}
+    }
+    window.__afdSyncBatchBulkToHistory = syncBatchBulkToHistory;
+
+    async function markOrderDoneInHistory(tracking, wmsStatusText = 'WMS Hoàn tất (OK)', explicitBoxId = '') {
         if (!tracking) return;
         const trk = String(tracking).trim().toUpperCase();
-        const boxId = (qcBoxId ? qcBoxId.value.trim() : '');
+        const boxId = String(explicitBoxId || (qcBoxId ? qcBoxId.value.trim() : '')).trim();
         const nowStr = formatNowTimestamp();
 
         const mapObj = loadLocalHistoryMirror();
@@ -2404,15 +2980,20 @@
             mapObj[trk].status = 'DONE';
             mapObj[trk].wms_status = wmsStatusText;
             mapObj[trk].check_status = 'Đủ ✓';
+            mapObj[trk].error_tier = '';
+            mapObj[trk].error_detail = '';
             mapObj[trk].completed_at = nowStr;
             mapObj[trk].updated_at = nowStr;
-            if (boxId) mapObj[trk].box_id = boxId;
+            if (boxId) {
+                mapObj[trk].box_id = boxId;
+                mapObj[trk].actual_box_id = boxId;
+            }
             saveLocalHistoryMirror(mapObj);
         }
 
         try {
             const base = getHistoryApiBase();
-            await fetch(`${base}/api/scanned_history/mark_done`, {
+            await fetch(`${base}/api/scanned_history/mark_done?light=1`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -2847,3 +3428,567 @@
 
     // Khởi tạo số lượng trên nút 📋 ĐƠN ĐÃ QUÉT khi mở app
     fetchHistoryFromServer();
+
+    // =========================================================================
+    // V5 TURBO CONTROLLERS: CẤU HÌNH LUỒNG, FILTER PILLS, BATCH PASTE, TÁCH LỖI & SUMMARY MODAL
+    // =========================================================================
+    const cfgQcW = document.getElementById('afd-cfg-qc-w');
+    const cfgJudgeW = document.getElementById('afd-cfg-judge-w');
+    const cfgRcvW = document.getElementById('afd-cfg-rcv-w');
+
+    function initTurboConfigControls() {
+        const cfg = loadPipelineConfig();
+        if (cfgQcW) cfgQcW.value = cfg.qcWorkers;
+        if (cfgJudgeW) cfgJudgeW.value = cfg.judgeWorkers;
+        if (cfgRcvW) cfgRcvW.value = cfg.receiveWorkers;
+        if (qcAutoFallback) qcAutoFallback.checked = cfg.autoFallbackBox !== false;
+
+        const saveHandler = () => {
+            const nextCfg = {
+                qcWorkers: Math.max(1, Math.min(12, parseInt(cfgQcW?.value || '5', 10) || 5)),
+                judgeWorkers: Math.max(1, Math.min(12, parseInt(cfgJudgeW?.value || '5', 10) || 5)),
+                receiveWorkers: Math.max(1, Math.min(6, parseInt(cfgRcvW?.value || '2', 10) || 2)),
+                maxRetries: 2,
+                autoFallbackBox: qcAutoFallback ? qcAutoFallback.checked : true
+            };
+            if (cfgQcW) cfgQcW.value = nextCfg.qcWorkers;
+            if (cfgJudgeW) cfgJudgeW.value = nextCfg.judgeWorkers;
+            if (cfgRcvW) cfgRcvW.value = nextCfg.receiveWorkers;
+            savePipelineConfig(nextCfg);
+        };
+        [cfgQcW, cfgJudgeW, cfgRcvW, qcAutoFallback].forEach(el => {
+            if (el) el.addEventListener('change', saveHandler);
+        });
+    }
+    initTurboConfigControls();
+
+    // Filter Pills click binding
+    document.querySelectorAll('.afd-qc-filter-pill').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const b = getCurrentBatch();
+            b.filterMode = btn.dataset.filter || 'all';
+            renderQcTable();
+        });
+    });
+
+    // Helper: Parse danh sách mã vận đơn từ chuỗi dán (loại trùng & bỏ dòng tiêu đề)
+    function parseTrackingListText(rawText) {
+        const tokens = String(rawText || '')
+            .split(/[\r\n,;\t ]+/)
+            .map(s => cleanCodeStr(s).toUpperCase())
+            .filter(s => s.length >= 6 && !['TRACKING', 'MÃ', 'STT', 'ORDER', 'ASN'].includes(s));
+        return Array.from(new Set(tokens));
+    }
+
+    // Helper: Nạp hàng loạt 50-100 mã vận đơn song song 5 luồng vào Lô hiện tại
+    async function bulkLoadTrackingsIntoBatch(bData, trackings, autoFillQty = true, onProgress = null) {
+        if (!trackings || trackings.length === 0) return { added: 0, skipped: 0, wrongWh: 0 };
+        const selectedWh = (qcWhCode ? qcWhCode.value : bData.whCode || 'VNDL').toUpperCase();
+        bData.whCode = selectedWh;
+        const whCheck = jsWarehouseCoordinator.canScanWarehouse(selectedWh);
+        const canQueryLive = whCheck.ok;
+        if (canQueryLive && getWarehouseCode() !== selectedWh) {
+            await switchWarehouse(selectedWh);
+        }
+
+        const pendingTrks = trackings.filter(t => !bData.scannedTrackings.has(t));
+        const skipped = trackings.length - pendingTrks.length;
+        let added = 0;
+        let wrongWh = 0;
+        let completed = 0;
+        const total = pendingTrks.length;
+        const fakeApiChk = document.getElementById('afd-top-fake-api');
+        const isFake = Boolean(fakeApiChk && fakeApiChk.checked) || (location.hostname === '127.0.0.1' || location.hostname === 'localhost');
+
+        let cursor = 0;
+        const concurrency = Math.min(5, Math.max(1, total));
+
+        async function worker() {
+            while (cursor < total) {
+                const idx = cursor++;
+                const trk = pendingTrks[idx];
+                const refEntry = bData.referenceOrders[trk] || null;
+                let orderAsn = (refEntry && refEntry.asn) ? refEntry.asn : '';
+                let orderQcTaskId = '';
+                let wmsItems = [];
+
+                // Kiểm tra nhanh tiền tố kho
+                if ((trk.includes('RIVNDB') && selectedWh === 'VNDL') || (trk.includes('RIVNDL') && selectedWh === 'VNDB')) {
+                    wrongWh++;
+                    completed++;
+                    if (onProgress) onProgress(completed, total);
+                    continue;
+                }
+
+                // Ưu tiên 1: Nếu có trong file In-Transit đã nạp -> dùng ngay cực nhanh!
+                if (refEntry) {
+                    const expectedItems = Array.isArray(refEntry) ? refEntry : (refEntry.items || []);
+                    expectedItems.forEach(it => {
+                        if (it && it.sku) {
+                            wmsItems.push({
+                                sku: String(it.sku).trim(),
+                                sku_name: it.sku_name || it.name || '',
+                                returnQty: Number(it.returnQty || 1),
+                                upcs: Array.isArray(it.upcs) ? it.upcs : []
+                            });
+                        }
+                    });
+                }
+
+                // Ưu tiên 2: Nếu chưa có trong In-Transit, gọi API đọc WMS song song
+                if (wmsItems.length === 0 && canQueryLive) {
+                    try {
+                        const info = await resolveOrderInfo(trk, orderAsn);
+                        if (info) {
+                            orderAsn = info.asn || orderAsn || '';
+                            orderQcTaskId = info.qcTaskId || '';
+                            if ((orderAsn.includes('RIVNDB') && selectedWh === 'VNDL') || (orderAsn.includes('RIVNDL') && selectedWh === 'VNDB')) {
+                                wrongWh++;
+                                completed++;
+                                if (onProgress) onProgress(completed, total);
+                                continue;
+                            }
+                            if (orderAsn && !info.notArrivedYet) {
+                                wmsItems = await fetchWmsOrderSkus(trk, orderAsn, info.orderId || '', info.skus, orderQcTaskId);
+                            }
+                        }
+                    } catch (e) {}
+                }
+
+                // Chế độ Demo cục bộ khi test Local
+                if (wmsItems.length === 0 && isFake && !trk.includes('NOASN')) {
+                    orderAsn = orderAsn || `RI${selectedWh}_${trk.slice(-6)}`;
+                    wmsItems.push({
+                        sku: '41719877008_253916948277',
+                        sku_name: `Sản phẩm Demo (${trk.slice(-4)})`,
+                        returnQty: 1,
+                        upcs: ['8934868175223']
+                    });
+                }
+
+                bData.scannedTrackings.add(trk);
+                bData.currentTracking = trk;
+                const isDmgBulk = (bData.qualityMode || qcPageMode) === 'DAMAGE';
+                const bQ = isDmgBulk ? 1 : 0;
+                const bDt = isDmgBulk ? (bData.damageType || getSelectedDamageType()) : 0;
+                const bDd = isDmgBulk ? (bData.damageDegree || getSelectedDamageDegree()) : 0;
+                const bRm = isDmgBulk ? (bData.remark !== undefined ? bData.remark : getSelectedDamageRemark()) : '';
+                if (wmsItems.length > 0) {
+                    wmsItems.forEach(item => {
+                        const expQty = Number(item.returnQty) || 1;
+                        const isBlocked = skuBlockSet.has(item.sku) || skuBlockSet.has(String(item.sku || '').toUpperCase());
+                        const recvQty = (!isBlocked && autoFillQty) ? expQty : 0;
+                        bData.rows.push({
+                            stt: bData.rows.length + 1,
+                            tracking: trk,
+                            asn: orderAsn,
+                            qcTaskId: orderQcTaskId,
+                            whCode: selectedWh,
+                            sku: item.sku,
+                            sku_name: item.sku_name || '',
+                            returnQty: expQty,
+                            receiveQty: recvQty,
+                            upcs: Array.isArray(item.upcs) ? item.upcs : [],
+                            image: item.image || item.image_url || '',
+                            isGhost: !autoFillQty,
+                            checkStatus: isBlocked ? '⛔ BLOCK' : (autoFillQty ? 'Đủ ✓' : `0/${expQty}`),
+                            wmsResult: '',
+                            wmsState: 'PENDING',
+                            actualBoxId: '',
+                            errorInfo: null,
+                            isBlocked,
+                            skuQuality: bQ,
+                            damageType: bDt,
+                            damageDegree: bDd,
+                            remark: bRm
+                        });
+                    });
+                } else {
+                    bData.rows.push({
+                        stt: bData.rows.length + 1,
+                        tracking: trk,
+                        asn: orderAsn,
+                        qcTaskId: orderQcTaskId,
+                        whCode: selectedWh,
+                        sku: '— Chưa có data trên WMS —',
+                        sku_name: '',
+                        returnQty: 1,
+                        receiveQty: autoFillQty ? 1 : 0,
+                        upcs: [],
+                        image: '',
+                        isGhost: !autoFillQty,
+                        checkStatus: autoFillQty ? 'Đủ ✓' : 'Không có data ⚠️',
+                        wmsResult: '',
+                        wmsState: 'PENDING',
+                        actualBoxId: '',
+                        errorInfo: null,
+                        isBlocked: false,
+                        skuQuality: bQ,
+                        damageType: bDt,
+                        damageDegree: bDd,
+                        remark: bRm
+                    });
+                }
+                added++;
+                completed++;
+                if (onProgress) onProgress(completed, total);
+            }
+        }
+
+        await Promise.all(Array.from({ length: concurrency }, () => worker()));
+        if (bData.batchNum === activeBatch) renderQcTable();
+        updateBatchPillsUI();
+        return { added, skipped, wrongWh };
+    }
+
+    // Modal Dán Loạt 50-100 Mã Đơn (Batch Paste)
+    const btnBatchPaste = document.getElementById('afd-qc-btn-batch-paste');
+    const modalQcPaste = document.getElementById('afd-modal-qc-batch-paste');
+    const txtQcPaste = document.getElementById('afd-qc-paste-textarea');
+    const lblQcPasteCount = document.getElementById('afd-qc-paste-count');
+    const chkQcPasteAutoFill = document.getElementById('afd-qc-paste-autofill');
+    const btnCloseQcPaste = document.getElementById('afd-btn-close-qc-paste');
+    const btnCancelQcPaste = document.getElementById('afd-btn-cancel-qc-paste');
+    const btnDoQcPaste = document.getElementById('afd-btn-do-qc-paste');
+
+    function closeQcPasteModal() {
+        if (modalQcPaste) modalQcPaste.style.display = 'none';
+    }
+    if (btnBatchPaste) {
+        btnBatchPaste.addEventListener('click', () => {
+            const b = getCurrentBatch();
+            if (b.isRunning) {
+                afdToast(`Lô ${b.batchNum} đang chạy WMS! Hãy tạo + Lô Mới để dán danh sách đơn mới.`, 'warn', 'Lô đang chạy');
+                return;
+            }
+            if (txtQcPaste) txtQcPaste.value = '';
+            if (lblQcPasteCount) lblQcPasteCount.textContent = '0 mã vận đơn hợp lệ';
+            const pw = document.getElementById('afd-qc-paste-prog-wrap');
+            if (pw) pw.style.display = 'none';
+            if (modalQcPaste) modalQcPaste.style.display = 'flex';
+            setTimeout(() => txtQcPaste && txtQcPaste.focus(), 50);
+        });
+    }
+    if (btnCloseQcPaste) btnCloseQcPaste.onclick = closeQcPasteModal;
+    if (btnCancelQcPaste) btnCancelQcPaste.onclick = closeQcPasteModal;
+    if (txtQcPaste) {
+        txtQcPaste.addEventListener('input', () => {
+            const list = parseTrackingListText(txtQcPaste.value);
+            if (lblQcPasteCount) lblQcPasteCount.textContent = `${list.length} mã vận đơn hợp lệ (đã lọc trùng)`;
+        });
+    }
+    if (btnDoQcPaste) {
+        btnDoQcPaste.addEventListener('click', async () => {
+            const b = getCurrentBatch();
+            const list = parseTrackingListText(txtQcPaste ? txtQcPaste.value : '');
+            if (list.length === 0) {
+                afdToast('Chưa có mã vận đơn hợp lệ nào để nạp!', 'warn', 'Danh sách trống');
+                return;
+            }
+            btnDoQcPaste.disabled = true;
+            const pw = document.getElementById('afd-qc-paste-prog-wrap');
+            const pf = document.getElementById('afd-qc-paste-prog-fill');
+            const pp = document.getElementById('afd-qc-paste-prog-pct');
+            const pl = document.getElementById('afd-qc-paste-prog-lbl');
+            if (pw) pw.style.display = 'block';
+
+            const autoFill = chkQcPasteAutoFill ? chkQcPasteAutoFill.checked : true;
+            const res = await bulkLoadTrackingsIntoBatch(b, list, autoFill, (done, total) => {
+                const pct = Math.round((done / Math.max(1, total)) * 100);
+                if (pf) pf.style.width = `${pct}%`;
+                if (pp) pp.textContent = `${pct}%`;
+                if (pl) pl.textContent = `Đang nạp & tra cứu WMS: ${done}/${total} đơn...`;
+            });
+            btnDoQcPaste.disabled = false;
+            closeQcPasteModal();
+            logMsg(`📋 [DÁN LOẠT] Lô ${b.batchNum}: Đã nạp ${res.added} đơn mới (trùng: ${res.skipped}, sai kho: ${res.wrongWh}).`, 'ok');
+            afdToast(`Đã nạp ${res.added} đơn vào Lô ${b.batchNum}! Sẵn sàng bấm ▶ RUN WMS.`, 'ok', 'Nạp loạt hoàn tất');
+        });
+    }
+
+    // Nút ⚡ NẠP TỪ FILE (Lấy N đơn đầu từ File In-Transit đã tải đưa thẳng vào Lô)
+    const btnLoadFromFile = document.getElementById('afd-qc-btn-load-from-file');
+    if (btnLoadFromFile) {
+        btnLoadFromFile.addEventListener('click', async () => {
+            const b = getCurrentBatch();
+            if (b.isRunning) {
+                afdToast(`Lô ${b.batchNum} đang chạy WMS! Hãy tạo Lô mới.`, 'warn', 'Lô đang chạy');
+                return;
+            }
+            const refKeys = Object.keys(globalRefStore.referenceOrders || {});
+            if (refKeys.length === 0) {
+                afdToast('Vui lòng bấm "↑ TẢI FILE IN-TRANSIT" trước khi dùng tính năng này!', 'warn', 'Chưa tải file In-Transit');
+                return;
+            }
+            const alreadyInAnyBatch = new Set();
+            Object.values(batchStore).forEach(bo => bo.scannedTrackings.forEach(t => alreadyInAnyBatch.add(t)));
+            const remaining = refKeys.filter(k => !alreadyInAnyBatch.has(k));
+            if (remaining.length === 0) {
+                afdToast('Toàn bộ đơn trong File In-Transit đã được nạp vào các Lô rồi!', 'info', 'Đã nạp hết');
+                return;
+            }
+            const ans = await afdPrompt({
+                title: '⚡ Nạp nhanh từ File In-Transit vào Lô',
+                description: `Còn ${remaining.length} đơn chưa nạp trong file In-Transit.\nNhập số lượng đơn muốn nạp vào Lô ${b.batchNum} (tự động nhận đủ SL):`,
+                defaultValue: String(Math.min(50, remaining.length)),
+                placeholder: 'VD: 50 hoặc 100',
+                confirmText: '⚡ Nạp ngay',
+                cancelText: 'Hủy'
+            });
+            const takeN = Math.max(1, Math.min(remaining.length, parseInt(ans || '0', 10) || 0));
+            if (!takeN) return;
+            const res = await bulkLoadTrackingsIntoBatch(b, remaining.slice(0, takeN), true);
+            logMsg(`⚡ [NẠP TỪ FILE] Đã nạp ${res.added} đơn từ In-Transit vào Lô ${b.batchNum}!`, 'ok');
+            afdToast(`Đã nạp ${res.added} đơn (Đủ ✓) vào Lô ${b.batchNum}! Bấm ▶ RUN WMS để chạy.`, 'ok', 'Nạp In-Transit thành công');
+        });
+    }
+
+    // Tách toàn bộ đơn lỗi / chờ Box của Lô sang một Lô mới (để đóng rổ cũ ngay!)
+    function splitFailedOrdersToNewBatch(srcBatch) {
+        const b = srcBatch || getCurrentBatch();
+        const failedTrks = new Set();
+        b.rows.forEach(r => {
+            if (r.wmsState === 'DEFERRED_BOX' || r.wmsState === 'FAILED_HARD' || r.wmsState === 'AUTH_PAUSED' || String(r.wmsResult || '').includes('Lỗi')) {
+                failedTrks.add(r.tracking);
+            }
+        });
+        if (failedTrks.size === 0) {
+            afdToast('Không có đơn lỗi hoặc chờ Box nào để tách!', 'info', 'Không có đơn lỗi');
+            return null;
+        }
+        const newB = addNewBatchProgrammatic(false);
+        newB.whCode = b.whCode;
+        const movingRows = b.rows.filter(r => failedTrks.has(r.tracking));
+        b.rows = b.rows.filter(r => !failedTrks.has(r.tracking));
+        failedTrks.forEach(t => {
+            b.scannedTrackings.delete(t);
+            b.errorTrackings.delete(t);
+            newB.scannedTrackings.add(t);
+            if (b.orderCheckpoints[t]) {
+                newB.orderCheckpoints[t] = b.orderCheckpoints[t];
+                delete b.orderCheckpoints[t];
+            }
+        });
+        movingRows.forEach((r, idx) => {
+            r.stt = idx + 1;
+            newB.rows.push(r);
+        });
+        switchBatch(newB.batchNum);
+        logMsg(`✂️ [TÁCH LỖI] Đã tách ${failedTrks.size} đơn chưa vào rổ từ Lô ${b.batchNum} sang Lô ${newB.batchNum}! Rổ cũ [${b.boxId}] đã sẵn sàng đóng rổ.`, 'ok');
+        afdToast(`Đã tách ${failedTrks.size} đơn sang Lô ${newB.batchNum}! Nhập mã Box mới cho Lô ${newB.batchNum} để chạy tiếp.`, 'ok', 'Tách đơn lỗi thành công');
+        return newB;
+    }
+
+    // Modal Tổng Kết Cuối Lô & Cảnh Báo Rổ Vật Lý
+    const modalSummary = document.getElementById('afd-modal-batch-summary');
+    let _summaryModalBatchNum = null;
+
+    function openBatchSummaryModal(bData) {
+        const b = bData || getCurrentBatch();
+        const sum = b && b.lastRunSummary;
+        if (!sum || !modalSummary) return;
+        _summaryModalBatchNum = b.batchNum;
+
+        const titleEl = document.getElementById('afd-summary-title');
+        if (titleEl) {
+            titleEl.textContent = `📊 Tổng Kết Lô ${b.batchNum} [${sum.whCode}] — Hoàn tất trong ${sum.elapsedSec}s`;
+        }
+        const cardsEl = document.getElementById('afd-summary-cards');
+        if (cardsEl) {
+            const cardHtml = (label, val, bg, fg, bd) =>
+                `<div style="background:${bg}; border:1px solid ${bd}; border-radius:8px; padding:8px; text-align:center;">
+                    <div style="font-size:18px; font-weight:800; color:${fg};">${val}</div>
+                    <div style="font-size:10.5px; font-weight:700; color:${fg}; opacity:0.9;">${label}</div>
+                </div>`;
+            cardsEl.innerHTML =
+                cardHtml('Tổng đơn', sum.totalOrders, '#f8fafc', '#0f172a', '#cbd5e1') +
+                cardHtml(`✅ Box ${sum.primaryBoxId}`, sum.donePrimary.length, '#dcfce7', '#166534', '#86efac') +
+                cardHtml(`📦 Box phụ`, sum.doneFallback.length, '#e0f2fe', '#075985', '#7dd3fc') +
+                cardHtml('🟠 Chờ Box', sum.deferredBox.length, '#fef3c7', '#92400e', '#fcd34d') +
+                cardHtml('🔴 Lỗi cứng', sum.failedHard.length, '#fee2e2', '#991b1b', '#fca5a5');
+        }
+
+        // Cảnh báo Rổ vật lý (đơn chưa vào hệ thống cần rút ra khỏi Box chính!)
+        const physEl = document.getElementById('afd-summary-physical-alert');
+        const pullOutList = [...sum.failedHard, ...sum.deferredBox];
+        if (physEl) {
+            if (pullOutList.length > 0) {
+                physEl.style.display = 'block';
+                const sample = pullOutList.slice(0, 12).map(x => `<strong>${escapeHtml(x.tracking)}</strong>`).join(', ');
+                physEl.innerHTML = `🚨 <strong>CẢNH BÁO RỔ VẬT LÝ [${escapeHtml(sum.primaryBoxId)}]:</strong> Có <strong>${pullOutList.length} đơn CHƯA VÀO RỔ TRÊN WMS</strong> — vui lòng nhặt riêng ra khỏi rổ vật lý hoặc đổi Box trước khi niêm phong!<br><span style="font-family:Consolas,monospace; font-size:11px;">${sample}${pullOutList.length > 12 ? ` ... (+${pullOutList.length - 12} đơn)` : ''}</span>`;
+            } else {
+                physEl.style.display = 'none';
+            }
+        }
+
+        // Cảnh báo hàng đã tự động đẩy sang Box phụ
+        const fbEl = document.getElementById('afd-summary-fallback-alert');
+        if (fbEl) {
+            if (sum.doneFallback.length > 0) {
+                fbEl.style.display = 'block';
+                const fbTrks = sum.doneFallback.map(x => `<strong>${escapeHtml(x.tracking)}</strong>`).join(', ');
+                fbEl.innerHTML = `📦 <strong>CHUYỂN SANG RỔ PHỤ [${escapeHtml(sum.fallbackBoxId)}]:</strong> Có <strong>${sum.doneFallback.length} đơn Similar SKU</strong> đã tự động nhận vào Box phụ trên WMS — nhớ bỏ đúng các kiện này sang rổ <strong>${escapeHtml(sum.fallbackBoxId)}</strong>:<br><span style="font-family:Consolas,monospace; font-size:11px;">${fbTrks}</span>`;
+            } else {
+                fbEl.style.display = 'none';
+            }
+        }
+
+        const tbody = document.getElementById('afd-summary-tbody');
+        if (tbody) {
+            const detailItems = [...sum.failedHard, ...sum.deferredBox, ...sum.doneFallback];
+            if (detailItems.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; padding:16px; color:#059669; font-weight:700;">🎉 100% đơn hàng (${sum.donePrimary.length}/${sum.totalOrders}) đã vào Box [${escapeHtml(sum.primaryBoxId)}] an toàn!</td></tr>`;
+            } else {
+                tbody.innerHTML = detailItems.map(it => {
+                    const badge = it.state === 'DONE_FALLBACK'
+                        ? '<span style="background:#0284c7;color:#fff;padding:2px 6px;border-radius:4px;font-size:10px;">📦 Box phụ</span>'
+                        : (it.state === 'DEFERRED_BOX'
+                            ? '<span style="background:#f59e0b;color:#fff;padding:2px 6px;border-radius:4px;font-size:10px;">🟠 Similar/Box</span>'
+                            : '<span style="background:#dc2626;color:#fff;padding:2px 6px;border-radius:4px;font-size:10px;">🔴 Lỗi cứng</span>');
+                    return `<tr>
+                        <td style="text-align:center;">${badge}</td>
+                        <td style="font-family:Consolas,monospace; font-weight:700;">${escapeHtml(it.tracking)}</td>
+                        <td style="text-align:center; font-weight:700;">${escapeHtml(it.actualBoxId || '—')}</td>
+                        <td style="text-align:left; font-size:11px;">${escapeHtml(it.userSummary || it.message || 'Đã vào Box phụ')}</td>
+                    </tr>`;
+                }).join('');
+            }
+        }
+
+        const btnRetry = document.getElementById('afd-sum-btn-retry');
+        const btnSimBox = document.getElementById('afd-sum-btn-similar-box');
+        const btnSplit = document.getElementById('afd-sum-btn-split');
+        if (btnRetry) btnRetry.style.display = pullOutList.length > 0 ? 'inline-flex' : 'none';
+        if (btnSimBox) btnSimBox.style.display = sum.deferredBox.length > 0 ? 'inline-flex' : 'none';
+        if (btnSplit) btnSplit.style.display = pullOutList.length > 0 ? 'inline-flex' : 'none';
+
+        modalSummary.style.display = 'flex';
+    }
+    window.__afdOpenBatchSummaryModal = openBatchSummaryModal;
+
+    function closeSummaryModal() {
+        if (modalSummary) modalSummary.style.display = 'none';
+    }
+    const btnCloseSum1 = document.getElementById('afd-btn-close-summary');
+    const btnCloseSum2 = document.getElementById('afd-sum-btn-close');
+    if (btnCloseSum1) btnCloseSum1.onclick = closeSummaryModal;
+    if (btnCloseSum2) btnCloseSum2.onclick = closeSummaryModal;
+
+    const btnOpenSummaryBar = document.getElementById('afd-qc-btn-open-summary');
+    if (btnOpenSummaryBar) btnOpenSummaryBar.addEventListener('click', () => openBatchSummaryModal(getCurrentBatch()));
+
+    const btnSplitBar = document.getElementById('afd-qc-btn-split-failed');
+    if (btnSplitBar) btnSplitBar.addEventListener('click', () => splitFailedOrdersToNewBatch(getCurrentBatch()));
+
+    const btnRetryBar = document.getElementById('afd-qc-btn-retry-failed');
+    if (btnRetryBar) {
+        btnRetryBar.addEventListener('click', () => {
+            if (typeof window.__afdRunBatchWms === 'function') {
+                window.__afdRunBatchWms(getCurrentBatch(), { retryFailedOnly: true });
+            }
+        });
+    }
+
+    const btnSumRetry = document.getElementById('afd-sum-btn-retry');
+    if (btnSumRetry) {
+        btnSumRetry.onclick = () => {
+            const targetB = batchStore[_summaryModalBatchNum] || getCurrentBatch();
+            closeSummaryModal();
+            if (typeof window.__afdRunBatchWms === 'function') {
+                window.__afdRunBatchWms(targetB, { retryFailedOnly: true });
+            }
+        };
+    }
+
+    const btnSumSimBox = document.getElementById('afd-sum-btn-similar-box');
+    if (btnSumSimBox) {
+        btnSumSimBox.onclick = async () => {
+            const targetB = batchStore[_summaryModalBatchNum] || getCurrentBatch();
+            const newBox = await afdPrompt({
+                title: '📦 Đẩy nhóm Similar SKU vào Box mới',
+                description: 'Các đơn này đã hoàn tất QC & Judge. Nhập mã Box mới để chạy thẳng bước Receive vào rổ:',
+                defaultValue: targetB.fallbackBoxId || '',
+                placeholder: 'VD: RIB03309',
+                confirmText: '🚀 Đẩy vào Box mới',
+                cancelText: 'Hủy'
+            });
+            if (!newBox || !newBox.trim()) return;
+            closeSummaryModal();
+            if (typeof window.__afdRunBatchWms === 'function') {
+                window.__afdRunBatchWms(targetB, {
+                    retryFailedOnly: true,
+                    onlyStates: ['DEFERRED_BOX'],
+                    overrideBoxId: newBox.trim().toUpperCase()
+                });
+            }
+        };
+    }
+
+    const btnSumSplit = document.getElementById('afd-sum-btn-split');
+    if (btnSumSplit) {
+        btnSumSplit.onclick = () => {
+            const targetB = batchStore[_summaryModalBatchNum] || getCurrentBatch();
+            closeSummaryModal();
+            splitFailedOrdersToNewBatch(targetB);
+        };
+    }
+
+    const btnSumCopy = document.getElementById('afd-sum-btn-copy');
+    if (btnSumCopy) {
+        btnSumCopy.onclick = () => {
+            const targetB = batchStore[_summaryModalBatchNum] || getCurrentBatch();
+            const sum = targetB && targetB.lastRunSummary;
+            if (!sum) return;
+            const trks = [...sum.failedHard, ...sum.deferredBox].map(x => x.tracking);
+            if (trks.length === 0) {
+                afdToast('Không có mã đơn lỗi nào để copy!', 'info', 'Trống');
+                return;
+            }
+            navigator.clipboard.writeText(trks.join('\n')).then(() => {
+                afdToast(`Đã copy ${trks.length} mã đơn lỗi vào Clipboard!`, 'ok', 'Đã sao chép');
+            });
+        };
+    }
+
+    const btnSumExport = document.getElementById('afd-sum-btn-export');
+    if (btnSumExport) {
+        btnSumExport.onclick = async () => {
+            const targetB = batchStore[_summaryModalBatchNum] || getCurrentBatch();
+            const sum = targetB && targetB.lastRunSummary;
+            if (!sum) return;
+            const errList = [...sum.failedHard, ...sum.deferredBox, ...sum.doneFallback];
+            if (errList.length === 0) {
+                afdToast('Không có đơn lỗi/box phụ nào để xuất!', 'info', 'Trống');
+                return;
+            }
+            await ensureXLSX();
+            const expRows = errList.map((it, i) => ({
+                'STT': i + 1,
+                'Lô': `Lô ${targetB.batchNum}`,
+                'Mã Vận Đơn': it.tracking,
+                'Trạng Thái': it.state,
+                'Tầng Lỗi': it.errorTier || '',
+                'Box Thực Tế': it.actualBoxId || '',
+                'Chi Tiết': it.message || it.userSummary || '',
+                'Hướng Xử Lý Vật Lý': it.physicalAction || ''
+            }));
+            if (window.XLSX) {
+                const ws = window.XLSX.utils.json_to_sheet(expRows);
+                const wb = window.XLSX.utils.book_new();
+                window.XLSX.utils.book_append_sheet(wb, ws, 'Don_Loi_Lo');
+                window.XLSX.writeFile(wb, `Don_Loi_Lo${targetB.batchNum}_${Date.now()}.xlsx`);
+                afdToast(`Đã xuất ${expRows.length} dòng báo cáo đơn lỗi!`, 'ok', 'Xuất Excel thành công');
+            }
+        };
+    }
+
+    // Bảo vệ chống F5/đóng tab khi còn bất kỳ Lô QC nào đang chạy ngầm
+    window.addEventListener('beforeunload', (e) => {
+        try {
+            if (jsWarehouseCoordinator.hasRunning()) {
+                e.preventDefault();
+                e.returnValue = 'Đang có Lô WMS chạy ngầm đẩy đơn vào Rổ! Bạn có chắc chắn muốn thoát không?';
+                return e.returnValue;
+            }
+        } catch (err) {}
+    });

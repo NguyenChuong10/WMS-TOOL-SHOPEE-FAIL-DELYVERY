@@ -136,7 +136,15 @@
     const shadcnDialogCancel = document.getElementById('afd-shadcn-dialog-cancel');
     const shadcnDialogConfirm = document.getElementById('afd-shadcn-dialog-confirm');
 
-    function _openShadcnDialog({
+    let _shadcnDialogQueue = Promise.resolve();
+
+    function _openShadcnDialog(opts) {
+        const task = _shadcnDialogQueue.then(() => _openShadcnDialogNow(opts));
+        _shadcnDialogQueue = task.catch(() => {});
+        return task;
+    }
+
+    function _openShadcnDialogNow({
         mode = 'confirm', // 'confirm' | 'prompt' | 'alert'
         title = 'Xác nhận thao tác',
         description = '',
@@ -571,21 +579,28 @@
         }
     }
 
-    // Tab Switching
+    // Tab Switching (Hỗ trợ 3 chế độ Task: Arriving, QC-Judge-Receive [Good], QC-Judge-Receive (Damage))
     window.__afdSwitchTab = function (tab) {
+        const isDamageMode = (tab === 'qc-damage');
+        const effectiveTab = isDamageMode ? 'qc' : tab;
         const btnArr = document.getElementById('afd-tabbtn-arr');
         const btnQc = document.getElementById('afd-tabbtn-qc');
         const panelArr = document.getElementById('afd-panel-arr');
         const panelQc = document.getElementById('afd-panel-qc');
         const topTaskSel = document.getElementById('afd-top-task');
-        if (btnArr) btnArr.classList.toggle('active', tab === 'arr');
-        if (btnQc) btnQc.classList.toggle('active', tab === 'qc');
-        if (panelArr) panelArr.classList.toggle('active', tab === 'arr');
-        if (panelQc) panelQc.classList.toggle('active', tab === 'qc');
+        if (btnArr) btnArr.classList.toggle('active', effectiveTab === 'arr');
+        if (btnQc) btnQc.classList.toggle('active', effectiveTab === 'qc');
+        if (panelArr) panelArr.classList.toggle('active', effectiveTab === 'arr');
+        if (panelQc) panelQc.classList.toggle('active', effectiveTab === 'qc');
         if (topTaskSel) {
-            topTaskSel.value = tab === 'arr' ? 'Arriving' : 'QC-Judge-Receive';
+            topTaskSel.value = effectiveTab === 'arr'
+                ? 'Arriving'
+                : (isDamageMode ? 'QC-Judge-Receive (Damage)' : 'QC-Judge-Receive');
         }
-        if (tab === 'arr') {
+        if (effectiveTab === 'qc' && typeof window.__afdSetQcPageMode === 'function') {
+            window.__afdSetQcPageMode(isDamageMode ? 'DAMAGE' : 'GOOD');
+        }
+        if (effectiveTab === 'arr') {
             const inp = document.getElementById('afd-arr-input');
             if (inp) inp.focus();
         } else {

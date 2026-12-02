@@ -4,9 +4,9 @@ import sqlite3
 from datetime import datetime, timedelta
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
-from config_utils import CURRENT_DIR
+from config.settings import CENTRAL_HUB_DIR
 
-CENTRAL_DIR = os.path.join(os.path.dirname(CURRENT_DIR), "Central_Hub")
+CENTRAL_DIR = CENTRAL_HUB_DIR
 if os.path.exists(CENTRAL_DIR) and CENTRAL_DIR not in sys.path:
     sys.path.insert(0, CENTRAL_DIR)
 

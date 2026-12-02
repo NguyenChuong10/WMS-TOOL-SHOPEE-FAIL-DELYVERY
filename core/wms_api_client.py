@@ -1,34 +1,56 @@
 # =============================================================================
-# WMS API CLIENT – Shopee WMS Smart RPA v4
+# WMS API CLIENT – Shopee WMS Smart RPA v5 (Thread-Safe Worker Clones + 3-Wave)
 # =============================================================================
 
 import os
+import copy
 import json
 import time
+import threading
 import requests
+from requests.adapters import HTTPAdapter
 
-from constants import (
+from config.settings import (
     WMS_BASE,
     URL_ARRIVING,
     URL_QC,
     URL_RECEIVE,
     URL_JUDGE,
+    PATTERNS_PATH,
+    atomic_write_text,
 )
-from api_learner import APILearner
+from core.api_learner import APILearner
+from core.error_classifier import ErrorTier, classify_wms_error
+
+_PERSIST_LOCK = threading.Lock()
 
 
 class WMSApiClient:
-    def __init__(self, cookies: dict, csrf: str, patterns: dict, wh_code: str, is_fake: bool = False):
+    def __init__(
+        self,
+        cookies: dict,
+        csrf: str,
+        patterns: dict,
+        wh_code: str,
+        is_fake: bool = False,
+        allow_wh_switch: bool = True,
+        pool_maxsize: int = 8,
+    ):
         self.is_fake           = is_fake
+        self.allow_wh_switch   = allow_wh_switch
         self._external_cookies = cookies if isinstance(cookies, dict) else None
         self.cookies           = dict(cookies) if cookies else {}
         self.csrf              = csrf or self.cookies.get("csrftoken", "")
-        self.patterns          = dict(patterns) if patterns else {}
-        self.wh_code           = wh_code
-        cookie_wh              = self.cookies.get("setting_whs_v2") or self.cookies.get("setting_whs") or wh_code
+        self.patterns          = copy.deepcopy(patterns) if patterns else {}
+        self.wh_code           = (wh_code or "VNDL").strip().upper()
+        cookie_wh              = (self.cookies.get("setting_whs_v2") or self.cookies.get("setting_whs") or self.wh_code).strip().upper()
         self.active_wh         = cookie_wh
 
         self.sess              = requests.Session()
+        adapter = HTTPAdapter(pool_connections=max(2, pool_maxsize), pool_maxsize=max(2, pool_maxsize))
+        self.sess.mount("https://", adapter)
+        self.sess.mount("http://", adapter)
+
         if self.cookies:
             self.sess.cookies.update(self.cookies)
         self.sess.headers.update({
@@ -45,25 +67,93 @@ class WMSApiClient:
             "priority":           "u=1, i",
         })
 
-        if not self.is_fake and self.cookies and wh_code and cookie_wh != wh_code:
-            self.switch_warehouse(wh_code)
+        if self.allow_wh_switch and not self.is_fake and self.cookies and self.wh_code and cookie_wh != self.wh_code:
+            self.switch_warehouse(self.wh_code)
+
+    def clone_for_worker(
+        self,
+        box_id: str = "",
+        wh_code: str = "",
+        allow_wh_switch: bool = False,
+        pool_maxsize: int = 4,
+    ) -> "WMSApiClient":
+        """Tạo bản sao cô lập `requests.Session` cho từng luồng worker (không ghi đè cookie dùng chung)."""
+        with _PERSIST_LOCK:
+            cookies_snap = dict(self.cookies)
+            csrf_snap = self.csrf
+            patterns_snap = copy.deepcopy(self.patterns)
+            wh_snap = (wh_code or self.active_wh or self.wh_code or "VNDL").strip().upper()
+
+        dev_id = (box_id or "").strip().upper()
+        if dev_id:
+            cookies_snap["wms_device_id"] = dev_id
+
+        worker = WMSApiClient(
+            cookies=cookies_snap,
+            csrf=csrf_snap,
+            patterns=patterns_snap,
+            wh_code=wh_snap,
+            is_fake=self.is_fake,
+            allow_wh_switch=allow_wh_switch,
+            pool_maxsize=pool_maxsize,
+        )
+        worker._external_cookies = None
+        worker.active_wh = wh_snap
+        return worker
+
+    def bind_receive_device(self, box_id: str) -> dict:
+        """Kích hoạt liên kết mã Box thiết bị (device_id) trên Shopee WMS (gọi 1 lần đầu Pha 3a / 3b)."""
+        dev_id = (box_id or "").strip().upper()
+        if not dev_id:
+            return {"retcode": -1, "message": "Thiếu mã Box ID"}
+        if self.is_fake:
+            return {"retcode": 0, "message": "success"}
+        self.sess.cookies.set("wms_device_id", dev_id)
+        try:
+            r = self.sess.post(
+                f"{WMS_BASE}/api/apps/process/returninbound/receiving/scan_device_id",
+                json={"device_id": dev_id},
+                headers={"referer": URL_RECEIVE},
+                timeout=(3.05, 10.0),
+            )
+            return self._parse_http_response(r)
+        except Exception as e:
+            return {"retcode": -1, "message": str(e)}
+
+    def _parse_http_response(self, r) -> dict:
+        """Chuẩn hóa JSON response và đính kèm _http_status / _raw_body khi lỗi mạng/HTTP."""
+        status = getattr(r, "status_code", 200)
+        try:
+            data = r.json()
+            if isinstance(data, dict):
+                if status >= 400:
+                    data.setdefault("_http_status", status)
+                return data
+            return {"retcode": 0 if status < 400 else -1, "data": data, "_http_status": status}
+        except Exception:
+            txt = (getattr(r, "text", "") or "")[:400]
+            return {
+                "retcode": -1,
+                "_http_status": status,
+                "_raw_body": txt,
+                "message": f"HTTP {status}: Phản hồi không phải JSON hợp lệ",
+            }
 
     def _persist_cookies(self):
-        if isinstance(self._external_cookies, dict):
-            self._external_cookies.update(self.cookies)
-        try:
-            base_dir = os.path.dirname(os.path.abspath(__file__))
-            pat_path = os.path.join(base_dir, "api_patterns.json")
-            if os.path.exists(pat_path):
-                with open(pat_path, "r", encoding="utf-8") as f:
-                    data = json.load(f)
-                data["cookies"] = dict(self.cookies)
-                data["csrf"] = self.csrf
-                data["wh_code"] = self.active_wh
-                with open(pat_path, "w", encoding="utf-8") as f:
-                    json.dump(data, f, ensure_ascii=False, indent=2)
-        except Exception:
-            pass
+        with _PERSIST_LOCK:
+            if isinstance(self._external_cookies, dict):
+                self._external_cookies.update(self.cookies)
+            try:
+                pat_path = PATTERNS_PATH
+                if os.path.exists(pat_path):
+                    with open(pat_path, "r", encoding="utf-8") as f:
+                        data = json.load(f)
+                    data["cookies"] = dict(self.cookies)
+                    data["csrf"] = self.csrf
+                    data["wh_code"] = self.active_wh
+                    atomic_write_text(pat_path, json.dumps(data, ensure_ascii=False, indent=2))
+            except Exception:
+                pass
 
     def switch_warehouse(self, target_wh: str) -> bool:
         if not target_wh:
@@ -265,15 +355,16 @@ class WMSApiClient:
                 r = self.sess.get(url, params=payload, headers=headers, timeout=req_timeout)
             else:
                 r = self.sess.post(url, json=payload, headers=headers, timeout=req_timeout)
-            return r.json()
+            return self._parse_http_response(r)
         except Exception as e:
             msg = "Quá thời gian chờ mạng (Timeout)" if "timeout" in str(e).lower() else str(e)
             return {"retcode": -1, "message": msg}
 
-    def _fetch_task_ids_inner(self, tracking: str, log_func=None):
+    def _fetch_task_ids_inner(self, tracking: str, log_func=None, out_meta: dict = None):
         asn = ""
         qc_task_id = ""
-        self._last_rcv_sku_list = []
+        qc_sku_list = []
+        rcv_sku_list = []
 
         # Nếu mã nhập vào là ASN / Inbound ID (bắt đầu bằng RI...)
         if tracking.upper().startswith("RI"):
@@ -284,7 +375,9 @@ class WMSApiClient:
         # 1. Thử riqc/scan_sheet_id (ưu tiên lấy cả asn và task_id trực tiếp nếu có)
         try:
             url1 = f"https://wms.ssc.shopee.vn/api/apps/process/returninbound/riqc/scan_sheet_id?sheet_id={tracking}&pageno=1&count=9999"
-            resp1 = self.sess.get(url1, timeout=12).json()
+            resp1 = self._parse_http_response(self.sess.get(url1, timeout=12))
+            if out_meta is not None:
+                out_meta["last_resp"] = resp1
             if self.is_ok(resp1):
                 data = resp1.get("data", {})
                 if isinstance(data, dict):
@@ -297,7 +390,7 @@ class WMSApiClient:
                         if not qc_task_id:
                             qc_task_id = lst[0].get("task_id") or lst[0].get("qc_task_id") or ""
                         if isinstance(lst[0].get("sku_list"), list):
-                            self._last_qc_sku_list = lst[0]["sku_list"]
+                            qc_sku_list = lst[0]["sku_list"]
         except Exception as e:
             if log_func: log_func(f"  [LỖI] riqc/scan_sheet_id: {e}")
 
@@ -305,7 +398,9 @@ class WMSApiClient:
         if not asn:
             try:
                 url_rcv = "https://wms.ssc.shopee.vn/api/apps/process/returninbound/receiving/scan_sheet_id"
-                resp_rcv = self.sess.post(url_rcv, json={"sheet_id": tracking, "pageno": 1, "count": 1000}, timeout=12).json()
+                resp_rcv = self._parse_http_response(self.sess.post(url_rcv, json={"sheet_id": tracking, "pageno": 1, "count": 1000}, timeout=12))
+                if out_meta is not None:
+                    out_meta["last_resp"] = resp_rcv
                 if self.is_ok(resp_rcv):
                     d = resp_rcv.get("data") or {}
                     if isinstance(d, dict):
@@ -315,11 +410,11 @@ class WMSApiClient:
                             if not asn:
                                 asn = first_rcv.get("inbound_id") or first_rcv.get("asn") or first_rcv.get("asn_id") or ""
                             if isinstance(first_rcv.get("asn_sku_list"), list):
-                                self._last_rcv_sku_list = first_rcv["asn_sku_list"]
+                                rcv_sku_list = first_rcv["asn_sku_list"]
                     elif isinstance(d, list) and d:
                         asn = d[0].get("inbound_id") or d[0].get("asn") or d[0].get("asn_id") or ""
                         if isinstance(d[0].get("asn_sku_list"), list):
-                            self._last_rcv_sku_list = d[0]["asn_sku_list"]
+                            rcv_sku_list = d[0]["asn_sku_list"]
             except Exception:
                 pass
 
@@ -327,13 +422,19 @@ class WMSApiClient:
         if not asn:
             try:
                 url2 = "https://wms.ssc.shopee.vn/api/apps/process/returninbound/judge/scan_sheet_id"
-                resp2 = self.sess.post(url2, json={"sheet_id": tracking, "pageno": 1, "count": 1000}, timeout=12).json()
+                resp2 = self._parse_http_response(self.sess.post(url2, json={"sheet_id": tracking, "pageno": 1, "count": 1000}, timeout=12))
+                if out_meta is not None:
+                    out_meta["last_resp"] = resp2
                 if self.is_ok(resp2):
                     lst2 = resp2.get("data", {}).get("list", [])
                     if lst2:
                         asn = lst2[0].get("inbound_id") or lst2[0].get("asn") or lst2[0].get("asn_id") or ""
             except Exception:
                 pass
+
+        if out_meta is not None:
+            out_meta["qc_sku_list"] = qc_sku_list
+            out_meta["rcv_sku_list"] = rcv_sku_list
 
         if not asn:
             return "", ""
@@ -342,20 +443,20 @@ class WMSApiClient:
             qc_task_id = self.fetch_qc_task_id(asn, log_func)
         return asn, qc_task_id
 
-    def fetch_task_ids(self, tracking: str, log_func=None):
+    def fetch_task_ids(self, tracking: str, log_func=None, out_meta: dict = None):
         if self.is_fake:
-            time.sleep(0.2)
+            time.sleep(0.05)
             asn = f"RIVNDL26{abs(hash(tracking)) % 899999 + 100000}"
             qc_task_id = f"QCVNDL26{abs(hash(tracking)) % 899999 + 100000}"
             return asn, qc_task_id
 
-        asn, qc_task_id = self._fetch_task_ids_inner(tracking, log_func)
-        # Nếu chưa tìm thấy ở kho hiện tại, tự động thử kho còn lại (VNDB <-> VNDL)
-        if not asn and not self.is_fake:
+        asn, qc_task_id = self._fetch_task_ids_inner(tracking, log_func, out_meta=out_meta)
+        # Chỉ tự đổi kho khi được phép (allow_wh_switch=True — bị CẤM ở các worker đa luồng)
+        if not asn and not self.is_fake and self.allow_wh_switch:
             alt_wh = "VNDL" if self.active_wh == "VNDB" else "VNDB"
             cur_wh = self.active_wh
             if self.switch_warehouse(alt_wh):
-                asn_alt, qc_task_alt = self._fetch_task_ids_inner(tracking, log_func)
+                asn_alt, qc_task_alt = self._fetch_task_ids_inner(tracking, log_func, out_meta=out_meta)
                 if asn_alt:
                     if log_func: log_func(f"  [WH SYNC] Đơn {tracking} thuộc kho {alt_wh} (tự động nhận diện)")
                     return asn_alt, qc_task_alt
@@ -578,7 +679,8 @@ class WMSApiClient:
         return {}
 
     def _fetch_order_skus_inner(self, tracking: str, log_func=None):
-        asn, task_id = self.fetch_task_ids(tracking, log_func)
+        meta = {}
+        asn, task_id = self.fetch_task_ids(tracking, log_func, out_meta=meta)
         items = []
 
         # 1. Thử lấy danh sách món qua riqc/get_qc_work_list
@@ -625,10 +727,10 @@ class WMSApiClient:
                     items = self._parse_sku_list(lst)
             except Exception:
                 pass
-        if not items and getattr(self, "_last_qc_sku_list", None):
-            items = self._parse_sku_list(self._last_qc_sku_list)
-        if not items and getattr(self, "_last_rcv_sku_list", None):
-            items = self._parse_sku_list(self._last_rcv_sku_list)
+        if not items and meta.get("qc_sku_list"):
+            items = self._parse_sku_list(meta["qc_sku_list"])
+        if not items and meta.get("rcv_sku_list"):
+            items = self._parse_sku_list(meta["rcv_sku_list"])
 
         # 4. Bổ sung chi tiết từng SKU qua riqc/get_qc_sku_info để lấy chính xác receivable_qty, sku_name và upc_barcode
         if task_id and items:
@@ -669,8 +771,8 @@ class WMSApiClient:
                 ]
 
         asn, task_id, items = self._fetch_order_skus_inner(tracking, log_func)
-        # Nếu chưa tìm thấy ở kho hiện tại, tự động thử kho còn lại (VNDB <-> VNDL)
-        if not items and not self.is_fake:
+        # Chỉ tự đổi kho khi allow_wh_switch=True (tránh đổi kho phiên chung khi chạy đa luồng)
+        if not items and not self.is_fake and self.allow_wh_switch:
             alt_wh = "VNDL" if self.active_wh == "VNDB" else "VNDB"
             cur_wh = self.active_wh
             if self.switch_warehouse(alt_wh):
@@ -681,6 +783,189 @@ class WMSApiClient:
                 self.switch_warehouse(cur_wh)
 
         return asn, task_id, items
+
+    REAL_ONHAND_ZONES = {
+        "VNDL": {"A1", "XS", "B", "C"},
+        "VNDB": {"A", "B", "C", "D"},
+    }
+
+    @staticmethod
+    def format_onhand_summary(locations: list, wh_code: str = "") -> str:
+        """
+        Định dạng ngắn gọn Khu vực (Zone) từ API On-Hand Inventory Map:
+        - VNDL chỉ nhận khu thực: A1, XS, B, C
+        - VNDB chỉ nhận khu thực: A, B, C, D
+        - Khác các khu trên -> 'Đang ở location ảo'
+        - Không có dữ liệu -> 'Chưa có vị trí'
+        """
+        if not locations:
+            return "Chưa có vị trí"
+        wh = str(wh_code or locations[0].get("whs_id") or "VNDL").strip().upper()
+        valid_zones = WMSApiClient.REAL_ONHAND_ZONES.get(wh, set())
+
+        real_zones = []
+        seen_real = set()
+        for loc in locations:
+            zone = str(loc.get("zone_id") or "").strip().upper()
+            if not zone:
+                continue
+            if zone in valid_zones and zone not in seen_real:
+                seen_real.add(zone)
+                real_zones.append(zone)
+
+        if real_zones:
+            return f"Khu {', '.join(real_zones)}"
+        return "Đang ở location ảo"
+
+    @staticmethod
+    def format_onhand_path_summary(locations: list, wh_code: str = "") -> str:
+        """Trích xuất danh sách Lối (Path) ngắn gọn từ API On-Hand Inventory Map."""
+        if not locations:
+            return "—"
+        wh = str(wh_code or locations[0].get("whs_id") or "VNDL").strip().upper()
+        valid_zones = WMSApiClient.REAL_ONHAND_ZONES.get(wh, set())
+
+        real_paths = []
+        all_paths = []
+        seen_real = set()
+        seen_all = set()
+        for loc in locations:
+            zone = str(loc.get("zone_id") or "").strip().upper()
+            path = str(loc.get("pathway_id") or "").strip()
+            if not path:
+                loc_id = str(loc.get("location_id") or "").strip()
+                parts = loc_id.split("-")
+                if len(parts) >= 3 and parts[2]:
+                    path = parts[2]
+            if not path:
+                continue
+            if path not in seen_all:
+                seen_all.add(path)
+                all_paths.append(path)
+            if (not valid_zones or zone in valid_zones) and path not in seen_real:
+                seen_real.add(path)
+                real_paths.append(path)
+
+        chosen = real_paths if real_paths else all_paths
+        return ", ".join(chosen) if chosen else "—"
+
+    def fetch_sku_onhand_locations(self, sku_id: str, wh_code: str = "") -> list:
+        """
+        Gọi API On-Hand Inventory Map (/api/v2/apps/process/inventory/inventorymap/search_onhand_map)
+        để lấy danh sách Khu (zone_id), Vị trí (location_id) và tồn kho (on_hand_quantity) của SKU.
+        """
+        sku_clean = str(sku_id or "").strip()
+        self.last_onhand_error = ""
+        self.last_onhand_error_kind = ""
+        if not sku_clean:
+            return []
+
+        wh = str(wh_code or self.active_wh or "VNDL").strip().upper()
+        if self.is_fake:
+            return [
+                {
+                    "zone_id": "B",
+                    "location_id": f"{wh}-B-01-22-1-01",
+                    "pathway_id": "01",
+                    "on_hand_quantity": 5,
+                    "available_quantity": 5,
+                    "locked_quantity": 0,
+                    "whs_id": wh,
+                    "sku_id": sku_clean,
+                }
+            ]
+
+        if wh and self.active_wh != wh:
+            self.switch_warehouse(wh)
+
+        url = f"{WMS_BASE}/api/v2/apps/process/inventory/inventorymap/search_onhand_map"
+        params = {
+            "count": 20,
+            "pageno": 1,
+            "sku_upc_code": sku_clean,
+            "include_batch": "N",
+        }
+        for attempt in range(2):
+            try:
+                r = self.sess.get(
+                    url,
+                    params=params,
+                    headers={"referer": f"{WMS_BASE}/v2/inventorymap/onhand"},
+                    timeout=8,
+                )
+                if r.status_code in (401, 403):
+                    self.last_onhand_error = f"HTTP {r.status_code}"
+                    self.last_onhand_error_kind = "AUTH"
+                    return None
+                if r.status_code != 200:
+                    self.last_onhand_error = f"HTTP {r.status_code}"
+                    self.last_onhand_error_kind = "NETWORK" if r.status_code >= 500 else "API"
+                    if r.status_code >= 500 and attempt == 0:
+                        time.sleep(0.3)
+                        continue
+                    return None
+                resp = r.json()
+                if not self.is_ok(resp):
+                    msg = str(resp.get("message") or "")
+                    self.last_onhand_error = f"retcode={resp.get('retcode')} ({msg})"
+                    msg_l = msg.lower()
+                    self.last_onhand_error_kind = "AUTH" if any(k in msg_l for k in ("login", "csrf", "token", "auth", "expired")) else "API"
+                    return None
+                lst = (resp.get("data") or {}).get("list") or []
+                locs = []
+                for item in lst:
+                    if not isinstance(item, dict):
+                        continue
+                    locs.append({
+                        "zone_id": str(item.get("zone_id") or "").strip(),
+                        "location_id": str(item.get("location_id") or "").strip(),
+                        "pathway_id": str(item.get("pathway_id") or "").strip(),
+                        "on_hand_quantity": int(item.get("on_hand_quantity") or 0),
+                        "available_quantity": int(item.get("available_quantity") or 0),
+                        "locked_quantity": int(item.get("locked_quantity") or 0),
+                        "whs_id": str(item.get("whs_id") or wh).strip().upper(),
+                        "sku_id": str(item.get("sku_id") or sku_clean).strip(),
+                    })
+                locs.sort(key=lambda x: x["on_hand_quantity"], reverse=True)
+                return locs
+            except (requests.Timeout, requests.ConnectionError) as exc:
+                self.last_onhand_error = str(exc)
+                self.last_onhand_error_kind = "NETWORK"
+                if attempt == 0:
+                    time.sleep(0.3)
+                    continue
+                return None
+            except Exception as exc:
+                self.last_onhand_error = str(exc)
+                self.last_onhand_error_kind = "AUTH" if "json" in str(exc).lower() else "NETWORK"
+                return None
+        return None
+
+    def ping_keep_alive(self) -> bool:
+        """Gửi request GET siêu nhẹ để giữ phiên WMS không bị idle timeout."""
+        if self.is_fake:
+            return True
+        if not self.cookies:
+            return False
+        try:
+            r = self.sess.get(
+                f"{WMS_BASE}/api/apps/process/returninbound/riqc/scan_sheet_id",
+                params={"sheet_id": "__KEEPALIVE__", "pageno": 1, "count": 1},
+                headers={"referer": URL_QC},
+                timeout=6,
+            )
+            if r.status_code in (401, 403):
+                return False
+            ct = (r.headers.get("content-type") or "").lower()
+            if "html" in ct:
+                return False
+            data = r.json()
+            msg_l = str(data.get("message") or "").lower()
+            if any(k in msg_l for k in ("not login", "please login", "unauthorized", "csrf", "token expired")):
+                return False
+            return r.status_code == 200
+        except Exception:
+            return True  # Lỗi mạng tạm thời không kết luận là hết phiên
 
     def arriving(self, tracking: str, cond: str = "Good") -> dict:
         if self.is_fake:
@@ -747,26 +1032,51 @@ class WMSApiClient:
             resp["detected_wh"] = detected_wh or self.active_wh
         return resp
 
-    def save_qc_batch(self, task_id: str, sku: str, qty: int) -> dict:
+    def save_qc_batch(
+        self,
+        task_id: str,
+        sku: str,
+        qty: int,
+        sku_quality: int = 0,
+        damage_type: int = 0,
+        damage_degree: int = 0,
+        remark: str = "",
+    ) -> dict:
         if self.is_fake:
-            time.sleep(0.3)
-            return {"retcode": 0, "message": "success"}
+            time.sleep(0.05)
+            return {
+                "retcode": 0,
+                "message": "success",
+                "data": {
+                    "sku_quality": int(sku_quality or 0),
+                    "damage_type": int(damage_type or 0),
+                    "damage_degree": int(damage_degree or 0),
+                    "remark": str(remark or ""),
+                },
+            }
+
+        qual = 1 if int(sku_quality or 0) == 1 else 0
+        d_type = int(damage_type or 6) if qual == 1 else 0
+        d_deg = max(1, min(10, int(damage_degree or 1))) if qual == 1 else 0
+        rem_str = str(remark or "").strip() if qual == 1 else str(remark or "").strip()
 
         default_url = "https://wms.ssc.shopee.vn/api/apps/process/returninbound/riqc/save_qc_batch"
         payload = {
             "task_id":              task_id,
             "sku_id":               sku,
             "batch_qty":            qty,
-            "sku_quality":          0,
+            "sku_quality":          qual,
+            "damage_type":          d_type,
+            "damage_degree":        d_deg,
             "production_date":      None,
             "expiration_date":      None,
             "lifecycle":            0,
-            "remark":               "",
+            "remark":               rem_str,
             "return_qc_images":     [],
             "return_qc_videos":     [],
             "return_qc_check_list": [],
             "return_reason":        0,
-            "uid":                  ""
+            "uid":                  "",
         }
         return self._call("qc_scan", payload, default_url=default_url, default_method="POST", referer=URL_QC, timeout=12)
 
@@ -847,9 +1157,9 @@ class WMSApiClient:
                 return no
         return ""
 
-    def judging_submit(self, asn: str, sku: str, qc_item_no: str) -> dict:
+    def judging_submit(self, asn: str, sku: str, qc_item_no: str, follow_up_remark: str = "") -> dict:
         if self.is_fake:
-            time.sleep(0.3)
+            time.sleep(0.05)
             return {"retcode": 0, "message": "success"}
 
         default_url = "https://wms.ssc.shopee.vn/api/apps/process/returninbound/judge/next_item_judge"
@@ -865,7 +1175,7 @@ class WMSApiClient:
             "need_3pl_claim":       0,
             "suggest_follow_up":    4,
             "follow_up":            4,
-            "follow_up_remark":     "",
+            "follow_up_remark":     str(follow_up_remark or ""),
             "judge_result":         0,
             "is_fast_flow":         0
         }
@@ -961,26 +1271,52 @@ class WMSApiClient:
         return self.fetch_qc_item_no(asn, sku)
 
     def is_item_already_received(self, box_id: str, asn: str = "", sku: str = "") -> bool:
-        """Kiểm tra xem ASN / SKU đã nằm trong danh sách đã nhận (receiving/get_working_list) của Box chưa."""
-        if not box_id or self.is_fake:
+        """Kiểm tra chính xác xem ASN (và đúng SKU nếu chỉ định) đã nằm trong Box hay chưa."""
+        if not box_id or self.is_fake or not asn:
             return False
         try:
             dev = box_id.strip().upper()
             self.sess.cookies.set("wms_device_id", dev)
             url = f"https://wms.ssc.shopee.vn/api/apps/process/returninbound/receiving/get_working_list?device_id={dev}&pageno=1&count=1000"
-            resp = self.sess.get(url, headers={"referer": URL_RECEIVE}, timeout=12).json()
+            resp = self._parse_http_response(self.sess.get(url, headers={"referer": URL_RECEIVE}, timeout=12))
             if self.is_ok(resp):
                 lst = resp.get("data", {}).get("list", []) or []
+                asn_str = str(asn).strip().upper()
+                sku_str = str(sku or "").strip().upper()
                 for it in lst:
-                    if asn and str(it.get("inbound_id")) == str(asn):
-                        if not sku or str(it.get("sku_id")) == str(sku):
+                    if str(it.get("inbound_id") or "").strip().upper() == asn_str:
+                        if not sku_str:
                             return True
-                        return True
-                    if not asn and sku and str(it.get("sku_id")) == str(sku):
-                        return True
+                        if str(it.get("sku_id") or "").strip().upper() == sku_str:
+                            return True
         except Exception:
             pass
         return False
+
+    def are_all_items_received(self, box_id: str, asn: str, items: list) -> bool:
+        """Chỉ xác nhận hoàn tất khi TOÀN BỘ SKU của đơn (đặc biệt đơn Combo) đều đã nằm trong Box."""
+        if not box_id or not asn or not items or self.is_fake:
+            return False
+        try:
+            dev = box_id.strip().upper()
+            self.sess.cookies.set("wms_device_id", dev)
+            url = f"https://wms.ssc.shopee.vn/api/apps/process/returninbound/receiving/get_working_list?device_id={dev}&pageno=1&count=1000"
+            resp = self._parse_http_response(self.sess.get(url, headers={"referer": URL_RECEIVE}, timeout=12))
+            if not self.is_ok(resp):
+                return False
+            lst = resp.get("data", {}).get("list", []) or []
+            asn_str = str(asn).strip().upper()
+            received_skus = {
+                str(it.get("sku_id") or "").strip().upper()
+                for it in lst
+                if str(it.get("inbound_id") or "").strip().upper() == asn_str
+            }
+            if not received_skus:
+                return False
+            req_skus = {str(it.get("sku") or "").strip().upper() for it in items if it.get("sku")}
+            return bool(req_skus) and req_skus.issubset(received_skus)
+        except Exception:
+            return False
 
     def receive_save_item(self, box_id: str, asn: str, sku: str, item_no: str, qty: int) -> dict:
         if self.is_fake:
@@ -1008,6 +1344,8 @@ class WMSApiClient:
         # Tự động nhận diện kho (VNDL hoặc VNDB) trước khi thực hiện quy trình
         target_wh = self.detect_order_warehouse(tracking, known_asn=known_asn)
         if target_wh and self.active_wh != target_wh:
+            if not self.allow_wh_switch:
+                return False, f"Đơn {tracking} thuộc kho {target_wh} (khác kho {self.active_wh})"
             if log_func: log_func(f"  [ĐỔI KHO] Đơn {tracking} thuộc kho {target_wh} -> Tự động chuyển phiên WMS sang {target_wh}")
             self.switch_warehouse(target_wh)
 
@@ -1019,26 +1357,25 @@ class WMSApiClient:
         if not asn and known_asn:
             asn = known_asn
 
-        # Nếu ASN trả về có tiền tố RIVNDB/RIVNDL khác kho hiện tại, chuyển ngay lập tức
+        # Nếu ASN trả về có tiền tố RIVNDB/RIVNDL khác kho hiện tại
         if asn:
             if "RIVNDB" in asn.upper() and self.active_wh != "VNDB":
+                if not self.allow_wh_switch:
+                    return False, f"ASN {asn} thuộc kho VNDB (khác kho {self.active_wh})"
                 if log_func: log_func(f"  [ĐỔI KHO] ASN {asn} thuộc kho VNDB -> Chuyển phiên sang VNDB")
                 self.switch_warehouse("VNDB")
             elif "RIVNDL" in asn.upper() and self.active_wh != "VNDL":
+                if not self.allow_wh_switch:
+                    return False, f"ASN {asn} thuộc kho VNDL (khác kho {self.active_wh})"
                 if log_func: log_func(f"  [ĐỔI KHO] ASN {asn} thuộc kho VNDL -> Chuyển phiên sang VNDL")
                 self.switch_warehouse("VNDL")
 
         if not asn:
-            # Kiểm tra xem đơn này đã được nhập vào Box trước đó chưa (khi đơn đã Completed nên scan_sheet_id từ chối)
-            first_sku = items[0].get("sku", "") if items else ""
-            if first_sku and self.is_item_already_received(box_id, "", first_sku):
-                if log_func: log_func(f"  [RECEIVE OK] Đơn {tracking} ({first_sku}) đã nằm trong Box {box_id} (Đã hoàn tất trên WMS)")
-                return True, "Hoàn tất WMS (100% OK)"
             return False, "Không lấy được ASN từ Shopee WMS"
 
-        # Kiểm tra trước: Nếu đơn/SKU đã nằm trọn vẹn trong Box trên WMS thì xác nhận Hoàn tất luôn
-        if self.is_item_already_received(box_id, asn):
-            if log_func: log_func(f"  [RECEIVE OK] Đơn {asn} ({tracking}) đã hoàn tất nhận hàng trong Box {box_id}")
+        # Chỉ xác nhận Hoàn tất sớm khi TOÀN BỘ SKU của đơn đều đã nằm trong Box
+        if self.are_all_items_received(box_id, asn, items):
+            if log_func: log_func(f"  [RECEIVE OK] Đơn {asn} ({tracking}) đã hoàn tất đủ SKU trong Box {box_id}")
             return True, "Hoàn tất WMS (100% OK)"
 
         # 1. Bước QC Scan
@@ -1142,7 +1479,8 @@ class WMSApiClient:
                     continue
 
                 judge_sku = str(jit_info.get("sku_id") or sku)
-                res_judge = self.judging_submit(asn, judge_sku, qc_item_no)
+                rem_j = str(itm.get("remark", order_ctx.get("remark", "")) or "")
+                res_judge = self.judging_submit(asn, judge_sku, qc_item_no, follow_up_remark=rem_j)
                 if not self.is_ok(res_judge):
                     msg = res_judge.get("message", "")
                     if not any(w in msg.lower() for w in ["already", "done", "all judged", "not ongoing"]):
@@ -1214,6 +1552,7 @@ class WMSApiClient:
             # tự động thử Receive theo mã SKU kho thực tế trong actual_sku_id_and_qty_list
             if not self.is_ok(res_rcv) and jit_info.get("actual_sku_id_and_qty_list"):
                 all_mapped_ok = True
+                last_fail_resp = res_rcv
                 for act_entry in jit_info.get("actual_sku_id_and_qty_list", []):
                     s_ent = str(act_entry).strip()
                     act_sku = s_ent.rsplit("(", 1)[0].strip() if "(" in s_ent else s_ent
@@ -1225,12 +1564,13 @@ class WMSApiClient:
                             pass
                     if act_sku:
                         res_try = self.receive_save_item(box_id, asn, act_sku, item_no, act_qty)
-                        if self.is_ok(res_try):
-                            res_rcv = res_try
-                        else:
+                        if not self.is_ok(res_try):
                             all_mapped_ok = False
+                            last_fail_resp = res_try
                 if all_mapped_ok:
                     res_rcv = {"retcode": 0, "message": "success"}
+                else:
+                    res_rcv = last_fail_resp
 
             if not self.is_ok(res_rcv):
                 msg = str(res_rcv.get("message", ""))
@@ -1249,3 +1589,554 @@ class WMSApiClient:
             time.sleep(0.2)
 
         return True, "Hoàn tất WMS (100% OK)"
+
+    # =========================================================================
+    # COMPOSABLE 3-WAVE PHASE METHODS (Dùng bởi core/wave_pipeline.py)
+    # Tận dụng sẵn asn/qc_task_id từ lúc quét mã, cô lập worker, phân loại lỗi 3 tầng
+    # =========================================================================
+
+    def _sleep_cancelable(self, seconds: float, cancel_event=None) -> bool:
+        """Ngủ an toàn có thể ngắt tức thì khi người dùng bấm Dừng."""
+        if seconds <= 0:
+            return bool(cancel_event and cancel_event.is_set())
+        if cancel_event is not None:
+            return bool(cancel_event.wait(seconds))
+        time.sleep(seconds)
+        return False
+
+    def _check_auth_resp(self, resp: dict, phase: str):
+        if not isinstance(resp, dict):
+            return None
+        status = resp.get("_http_status")
+        raw_body = resp.get("_raw_body", "")
+        msg = str(resp.get("message", ""))
+        if status in (401, 403) or "<!doctype html" in raw_body.lower() or "<html" in raw_body.lower():
+            return classify_wms_error(phase, retcode=resp.get("retcode"), http_status=status, message=msg, raw_body=raw_body)
+        return None
+
+    def run_phase1_qc(self, order_ctx: dict, log_func=None, cancel_event=None):
+        """
+        Pha 1 (Wave 1): Tra cứu ASN/QC Task (tận dụng cache từ lúc quét) -> save_qc_batch -> complete_qc_task -> confirm_auto_judge.
+        Trả về: (ok: bool, err: Optional[ClassifiedError], detail: str)
+        """
+        tracking = order_ctx["tracking"]
+        items = order_ctx.get("items", [])
+        box_id = (order_ctx.get("box_id") or "").strip().upper()
+        expected_wh = (order_ctx.get("wh_code") or self.active_wh or "VNDL").strip().upper()
+
+        if cancel_event and cancel_event.is_set():
+            return False, None, "Đã dừng"
+
+        # ── Chế độ giả lập (Demo / Automated Local Test) ──
+        if self.is_fake:
+            self._sleep_cancelable(0.03, cancel_event)
+            t_up = tracking.upper()
+            if "NOASN" in t_up or "HARDERR" in t_up:
+                err = classify_wms_error("QC", explicit_code="NO_ASN", message=f"Không tìm thấy ASN cho đơn {tracking}")
+                return False, err, err.user_summary
+            if "WRONGWH" in t_up or ("VNDB" in t_up and expected_wh == "VNDL") or ("VNDL" in t_up and expected_wh == "VNDB"):
+                other = "VNDB" if expected_wh == "VNDL" else "VNDL"
+                err = classify_wms_error("QC", explicit_code="WRONG_WAREHOUSE", message=f"Đơn {tracking} thuộc kho {other} (đang chạy kho {expected_wh})")
+                return False, err, err.user_summary
+            if "AUTH401" in t_up:
+                err = classify_wms_error("QC", http_status=401, message="Session expired")
+                return False, err, err.user_summary
+            if not order_ctx.get("asn"):
+                order_ctx["asn"] = f"RI{expected_wh}26{abs(hash(tracking)) % 899999 + 100000}"
+            if not order_ctx.get("qc_task_id"):
+                order_ctx["qc_task_id"] = f"QC{expected_wh}26{abs(hash(tracking)) % 899999 + 100000}"
+            qc_meta_list = []
+            for item in items:
+                qual = int(item.get("sku_quality", order_ctx.get("sku_quality", 0)) or 0)
+                d_type = int(item.get("damage_type", order_ctx.get("damage_type", 6 if qual == 1 else 0)) or (6 if qual == 1 else 0)) if qual == 1 else 0
+                d_deg = int(item.get("damage_degree", order_ctx.get("damage_degree", 1 if qual == 1 else 0)) or (1 if qual == 1 else 0)) if qual == 1 else 0
+                rem = str(item.get("remark", order_ctx.get("remark", "")) or "")
+                qc_meta_list.append({
+                    "sku": item.get("sku", ""),
+                    "sku_quality": qual,
+                    "damage_type": d_type,
+                    "damage_degree": d_deg,
+                    "remark": rem,
+                })
+            order_ctx["qc_meta"] = qc_meta_list
+            order_ctx["qc_done"] = True
+            return True, None, "QC Hoàn tất (Demo)"
+
+        # 1. Resolve ASN & QC Task (tận dụng tối đa dữ liệu đã lấy lúc quét mã!)
+        asn = (order_ctx.get("asn") or "").strip()
+        qc_task_id = (order_ctx.get("qc_task_id") or "").strip()
+
+        # Kiểm tra nhanh sai kho theo tiền tố ASN/tracking trước khi gọi API
+        if asn:
+            if "RIVNDB" in asn.upper() and expected_wh == "VNDL":
+                err = classify_wms_error("QC", explicit_code="WRONG_WAREHOUSE", message=f"ASN {asn} thuộc kho VNDB (khác kho {expected_wh})")
+                return False, err, err.user_summary
+            if "RIVNDL" in asn.upper() and expected_wh == "VNDB":
+                err = classify_wms_error("QC", explicit_code="WRONG_WAREHOUSE", message=f"ASN {asn} thuộc kho VNDL (khác kho {expected_wh})")
+                return False, err, err.user_summary
+
+        meta = {}
+        if not asn:
+            asn, fetched_task = self.fetch_task_ids(tracking, log_func=log_func, out_meta=meta)
+            if fetched_task and not qc_task_id:
+                qc_task_id = fetched_task
+            auth_err = self._check_auth_resp(meta.get("last_resp"), "QC")
+            if auth_err:
+                return False, auth_err, auth_err.user_summary
+
+        if not asn:
+            # Kiểm tra nhẹ xem đơn thuộc kho kia không (read-only arrival/scan_sheet_id không đổi phiên!)
+            det_wh = self.detect_order_warehouse(tracking, known_asn="")
+            if det_wh and det_wh != expected_wh:
+                err = classify_wms_error("QC", explicit_code="WRONG_WAREHOUSE", message=f"Đơn {tracking} thuộc kho {det_wh} (đang chạy kho {expected_wh})")
+                return False, err, err.user_summary
+            last_resp = meta.get("last_resp") or {}
+            if last_resp.get("_http_status") in (429, 500, 502, 503, 504) or "timeout" in str(last_resp.get("message", "")).lower():
+                err = classify_wms_error("QC", retcode=last_resp.get("retcode"), http_status=last_resp.get("_http_status"), message=last_resp.get("message", ""))
+                return False, err, err.user_summary
+            err = classify_wms_error("QC", explicit_code="NO_ASN", message="Không tìm thấy ASN trên Shopee WMS (chưa Arrive hoặc sai kho)")
+            return False, err, err.user_summary
+
+        if "RIVNDB" in asn.upper() and expected_wh == "VNDL":
+            err = classify_wms_error("QC", explicit_code="WRONG_WAREHOUSE", message=f"ASN {asn} thuộc kho VNDB (khác kho {expected_wh})")
+            return False, err, err.user_summary
+        if "RIVNDL" in asn.upper() and expected_wh == "VNDB":
+            err = classify_wms_error("QC", explicit_code="WRONG_WAREHOUSE", message=f"ASN {asn} thuộc kho VNDL (khác kho {expected_wh})")
+            return False, err, err.user_summary
+
+        order_ctx["asn"] = asn
+
+        # Kiểm tra đã nằm đủ 100% SKU trong Box chưa (tránh xử lý lại)
+        if box_id and self.are_all_items_received(box_id, asn, items):
+            order_ctx["qc_done"] = True
+            order_ctx["judge_done"] = True
+            order_ctx["receive_done"] = True
+            order_ctx["actual_box_id"] = box_id
+            if log_func:
+                log_func(f"  [SKIP OK] Đơn {tracking} ({asn}) đã có đủ SKU trong Box {box_id}")
+            return True, None, f"Đã nằm trong Box {box_id}"
+
+        if not qc_task_id:
+            qc_task_id = self.fetch_qc_task_id(asn, log_func=log_func)
+            if qc_task_id:
+                order_ctx["qc_task_id"] = qc_task_id
+
+        # 2. Thực hiện QC Scan + QC Complete nếu còn QC task
+        if qc_task_id:
+            qc_meta_list = []
+            for item in items:
+                if cancel_event and cancel_event.is_set():
+                    return False, None, "Đã dừng"
+                sku = item["sku"]
+                qty = int(item.get("qty", item.get("return_qty", 1)))
+                qual = int(item.get("sku_quality", order_ctx.get("sku_quality", 0)) or 0)
+                d_type = int(item.get("damage_type", order_ctx.get("damage_type", 6 if qual == 1 else 0)) or (6 if qual == 1 else 0)) if qual == 1 else 0
+                d_deg = int(item.get("damage_degree", order_ctx.get("damage_degree", 1 if qual == 1 else 0)) or (1 if qual == 1 else 0)) if qual == 1 else 0
+                rem = str(item.get("remark", order_ctx.get("remark", "")) or "")
+                qc_meta_list.append({
+                    "sku": sku,
+                    "sku_quality": qual,
+                    "damage_type": d_type,
+                    "damage_degree": d_deg,
+                    "remark": rem,
+                })
+                res_qc = self.save_qc_batch(
+                    qc_task_id,
+                    sku,
+                    qty,
+                    sku_quality=qual,
+                    damage_type=d_type,
+                    damage_degree=d_deg,
+                    remark=rem,
+                )
+                auth_err = self._check_auth_resp(res_qc, "QC")
+                if auth_err:
+                    return False, auth_err, auth_err.user_summary
+                if not self.is_ok(res_qc):
+                    msg = str(res_qc.get("message", ""))
+                    m_low = msg.lower()
+                    if not any(w in m_low for w in ("already", "finished", "completed", "checked")):
+                        err = classify_wms_error("QC", retcode=res_qc.get("retcode"), http_status=res_qc.get("_http_status"), message=f"QC SKU {sku}: {msg}")
+                        if err.tier in (ErrorTier.AUTH_EXPIRED, ErrorTier.TIER1_TRANSIENT):
+                            return False, err, err.user_summary
+                        if log_func:
+                            log_func(f"  [QC NOTE] {tracking} SKU {sku}: {msg}")
+                else:
+                    if log_func:
+                        q_tag = f"DAMAGE(type={d_type},deg={d_deg})" if qual == 1 else "GOOD"
+                        log_func(f"  [QC OK] {tracking} SKU {sku} (x{qty}) [{q_tag}]")
+                self._sleep_cancelable(0.04, cancel_event)
+            order_ctx["qc_meta"] = qc_meta_list
+
+            res_comp = self.qc_complete(qc_task_id)
+            auth_err = self._check_auth_resp(res_comp, "QC")
+            if auth_err:
+                return False, auth_err, auth_err.user_summary
+
+            if not self.is_ok(res_comp):
+                retc = res_comp.get("retcode")
+                msg = str(res_comp.get("message", ""))
+                m_low = msg.lower()
+                if retc == -3042000 or res_comp.get("_http_status") in (429, 500, 502, 503, 504):
+                    err = classify_wms_error("QC", retcode=retc, http_status=res_comp.get("_http_status"), message=msg)
+                    return False, err, err.user_summary
+                if not any(w in m_low for w in ("already", "finished", "completed", "checked", "not ongoing")):
+                    if log_func:
+                        log_func(f"  [QC NOTE] {tracking} complete: {msg}")
+            else:
+                data_comp = res_comp.get("data") or {}
+                judge_items = data_comp.get("qc_judge_item_list")
+                if judge_items:
+                    res_aj = self.qc_confirm_auto_judge(asn, judge_items)
+                    if self.is_ok(res_aj):
+                        order_ctx["auto_judged"] = True
+                        if log_func:
+                            log_func(f"  [AUTO JUDGE] {tracking} xác nhận Auto Judge OK")
+
+        order_ctx["qc_done"] = True
+        return True, None, "QC OK"
+
+    def run_phase2_judge(self, order_ctx: dict, log_func=None, cancel_event=None):
+        """
+        Pha 2 (Wave 2): judge/scan_sheet_id -> check_is_all_judged -> get_working_list (lưu judge_map cho Pha 3) -> next_item_judge -> confirm_judge.
+        """
+        tracking = order_ctx["tracking"]
+        asn = order_ctx.get("asn") or tracking
+        items = order_ctx.get("items", [])
+
+        if cancel_event and cancel_event.is_set():
+            return False, None, "Đã dừng"
+        if order_ctx.get("receive_done"):
+            order_ctx["judge_done"] = True
+            return True, None, "Đã xong trước đó"
+        if order_ctx.get("auto_judged"):
+            order_ctx["judge_done"] = True
+            return True, None, "Auto Judge OK"
+
+        if self.is_fake:
+            self._sleep_cancelable(0.03, cancel_event)
+            order_ctx["judge_map"] = {
+                it["sku"]: {"sku_id": it["sku"], "qc_item_no": f"JS{asn[-6:]}_{idx+1}", "is_judged": 1}
+                for idx, it in enumerate(items)
+            }
+            order_ctx["judge_done"] = True
+            return True, None, "Judge OK (Demo)"
+
+        # 1. Kích hoạt đơn trên trang Judge
+        try:
+            r_scan = self._parse_http_response(
+                self.sess.post(
+                    f"{WMS_BASE}/api/apps/process/returninbound/judge/scan_sheet_id",
+                    json={"sheet_id": tracking, "pageno": 1, "count": 1000},
+                    headers={"referer": f"{URL_JUDGE}?id={asn}"},
+                    timeout=10,
+                )
+            )
+            auth_err = self._check_auth_resp(r_scan, "JUDGE")
+            if auth_err:
+                return False, auth_err, auth_err.user_summary
+        except Exception:
+            pass
+
+        # 2. Kiểm tra đơn đã được Judge xong hết chưa
+        is_all_judged = False
+        try:
+            r_chk = self._parse_http_response(
+                self.sess.get(
+                    f"{WMS_BASE}/api/apps/process/returninbound/judge/check_is_all_judged?inbound_id={asn}",
+                    timeout=8,
+                )
+            )
+            auth_err = self._check_auth_resp(r_chk, "JUDGE")
+            if auth_err:
+                return False, auth_err, auth_err.user_summary
+            if self.is_ok(r_chk) and r_chk.get("data", {}).get("is_all_judged"):
+                is_all_judged = True
+        except Exception:
+            pass
+
+        # 3. Nạp judge_working_list để giữ judge_map (qc_item_no + actual_sku_id_and_qty_list) cho Pha 3
+        judge_list = self.fetch_judge_working_list(asn)
+        if not is_all_judged and not judge_list:
+            if asn and asn != tracking:
+                try:
+                    self._parse_http_response(
+                        self.sess.post(
+                            f"{WMS_BASE}/api/apps/process/returninbound/judge/scan_sheet_id",
+                            json={"sheet_id": asn, "pageno": 1, "count": 1000},
+                            headers={"referer": f"{URL_JUDGE}?id={asn}"},
+                            timeout=10,
+                        )
+                    )
+                except Exception:
+                    pass
+            self._sleep_cancelable(0.6, cancel_event)
+            judge_list = self.fetch_judge_working_list(asn)
+            if not judge_list:
+                try:
+                    r_chk2 = self._parse_http_response(
+                        self.sess.get(
+                            f"{WMS_BASE}/api/apps/process/returninbound/judge/check_is_all_judged?inbound_id={asn}",
+                            timeout=8,
+                        )
+                    )
+                    if self.is_ok(r_chk2) and r_chk2.get("data", {}).get("is_all_judged"):
+                        is_all_judged = True
+                except Exception:
+                    pass
+
+        if not is_all_judged and not judge_list:
+            # Kiểm tra nhanh xem đơn đã sang sẵn bước Receiving (đã Judge trước đó) hoặc phiên đã hết hạn chưa
+            try:
+                sel_probe = self.select_receiving_asn(asn)
+                auth_err = self._check_auth_resp(sel_probe, "JUDGE")
+                if auth_err:
+                    return False, auth_err, auth_err.user_summary
+                if self.is_ok(sel_probe):
+                    order_ctx["judge_done"] = True
+                    return True, None, "Đã qua Judge -> sang Receive"
+            except Exception:
+                pass
+
+        judge_map = dict(order_ctx.get("judge_map") or {})
+        for jit in judge_list:
+            j_sku = str(jit.get("sku_id") or "")
+            if j_sku:
+                judge_map[j_sku] = jit
+                judge_map[j_sku.upper()] = jit
+            for out_s in (jit.get("outbound_sku_id_list") or []):
+                judge_map[str(out_s)] = jit
+                judge_map[str(out_s).upper()] = jit
+        order_ctx["judge_map"] = judge_map
+
+        # 4. Submit Judge cho từng SKU chưa judge (giống 100% 06_wms_pipeline.js: không bỏ qua khi judge_list rỗng!)
+        if not is_all_judged:
+            for itm in items:
+                if cancel_event and cancel_event.is_set():
+                    return False, None, "Đã dừng"
+                sku = itm["sku"]
+                jit_info = judge_map.get(sku) or judge_map.get(sku.upper()) or {}
+                if jit_info.get("is_judged") == 1:
+                    continue
+                qc_item_no = jit_info.get("qc_item_no") or self.fetch_qc_item_no(asn, sku)
+                if not qc_item_no:
+                    try:
+                        self.sess.post(
+                            f"{WMS_BASE}/api/apps/process/returninbound/judge/scan_sku_id",
+                            json={"inbound_id": asn, "sku_id": sku},
+                            headers={"referer": f"{URL_JUDGE}?id={asn}"},
+                            timeout=10,
+                        )
+                        self._sleep_cancelable(0.2, cancel_event)
+                        qc_item_no = self.fetch_qc_item_no(asn, sku)
+                    except Exception:
+                        pass
+
+                judge_sku = str(jit_info.get("sku_id") or sku)
+                rem_j = str(itm.get("remark", order_ctx.get("remark", "")) or "")
+                res_judge = self.judging_submit(asn, judge_sku, qc_item_no, follow_up_remark=rem_j)
+                auth_err = self._check_auth_resp(res_judge, "JUDGE")
+                if auth_err:
+                    return False, auth_err, auth_err.user_summary
+
+                if not self.is_ok(res_judge):
+                    msg = str(res_judge.get("message", ""))
+                    m_low = msg.lower()
+                    # Tự retry ShortageReturn theo chuẩn Bookmarklet
+                    if "shortagereturn" in m_low:
+                        res_judge = self._call(
+                            "judging_submit",
+                            {
+                                "inbound_id": asn,
+                                "sku_id": judge_sku,
+                                "qc_item_no": qc_item_no,
+                                "suggest_follow_up": 1,
+                                "follow_up": 1,
+                                "is_shortage": 1,
+                                "is_skip_judge_result": True,
+                            },
+                            default_url=f"{WMS_BASE}/api/apps/process/returninbound/judge/next_item_judge",
+                            default_method="POST",
+                            referer=f"{URL_JUDGE}?id={asn}",
+                            timeout=12,
+                        )
+                    if not self.is_ok(res_judge):
+                        msg2 = str(res_judge.get("message", ""))
+                        m2_low = msg2.lower()
+                        if "judge task" in m2_low or "judgetask" in m2_low:
+                            try:
+                                sel_probe = self.select_receiving_asn(asn)
+                                if self.is_ok(sel_probe):
+                                    order_ctx["judge_done"] = True
+                                    return True, None, "Đã qua Judge -> sang Receive"
+                            except Exception:
+                                pass
+                            if int(order_ctx.get("retry_count", 0)) >= 1:
+                                order_ctx["qc_done"] = False
+                        if not any(w in m2_low for w in ("already", "done", "all judged", "not ongoing")):
+                            err = classify_wms_error("JUDGE", retcode=res_judge.get("retcode"), http_status=res_judge.get("_http_status"), message=f"Judge SKU {sku}: {msg2}")
+                            return False, err, err.user_summary
+                self._sleep_cancelable(0.04, cancel_event)
+
+            res_conf = self.judging_confirm(asn)
+            auth_err = self._check_auth_resp(res_conf, "JUDGE")
+            if auth_err:
+                return False, auth_err, auth_err.user_summary
+            if not self.is_ok(res_conf):
+                msg_c = str(res_conf.get("message", ""))
+                mc_low = msg_c.lower()
+                if not any(w in mc_low for w in ("already", "done", "all judged", "not ongoing", "confirm")):
+                    err = classify_wms_error("JUDGE", retcode=res_conf.get("retcode"), http_status=res_conf.get("_http_status"), message=f"Confirm Judge: {msg_c}")
+                    if err.tier in (ErrorTier.AUTH_EXPIRED, ErrorTier.TIER1_TRANSIENT):
+                        return False, err, err.user_summary
+
+        order_ctx["judge_done"] = True
+        return True, None, "Judge OK"
+
+    def run_phase3_receive(self, order_ctx: dict, box_id: str, log_func=None, cancel_event=None):
+        """
+        Pha 3 (Wave 3a / 3b): select_receiving_asn (không sleep 3s x 4 chặn luồng) -> item_no -> save_received_item.
+        Nếu gặp `not found receiveTask` hoặc `-3042000`, trả ngay TIER1_TRANSIENT để Pass 2 Auto-Retry xử lý!
+        Nếu gặp `Similar SKU Cannot Mix` / Box Full, trả ngay TIER2_BOX_CONSTRAINT để chuyển Box phụ hoặc gom cuối lô!
+        """
+        tracking = order_ctx["tracking"]
+        asn = order_ctx.get("asn") or tracking
+        items = order_ctx.get("items", [])
+        judge_map = order_ctx.get("judge_map") or {}
+        received_skus = order_ctx.setdefault("received_skus", set())
+        dev_id = (box_id or "").strip().upper()
+
+        if cancel_event and cancel_event.is_set():
+            return False, None, "Đã dừng"
+        if order_ctx.get("receive_done"):
+            return True, None, f"Đã vào Box {order_ctx.get('actual_box_id') or dev_id}"
+
+        # ── Chế độ giả lập (Demo / Automated Local Test) ──
+        if self.is_fake:
+            self._sleep_cancelable(0.03, cancel_event)
+            t_up = tracking.upper()
+            if "RETRY" in t_up and int(order_ctx.get("retry_count", 0)) == 0:
+                err = classify_wms_error("RECEIVE", retcode=-3071009, message="not found receiveTask")
+                return False, err, err.user_summary
+            if "SIMILAR" in t_up and dev_id == (order_ctx.get("primary_box_id") or dev_id):
+                err = classify_wms_error("RECEIVE", explicit_code="SIMILAR_SKU", message="Similar Sku Can not mix in same box")
+                return False, err, err.user_summary
+            if "BOXFULL" in t_up and dev_id == (order_ctx.get("primary_box_id") or dev_id):
+                err = classify_wms_error("RECEIVE", explicit_code="BOX_FULL", message="Box full / exceed max capacity")
+                return False, err, err.user_summary
+            for it in items:
+                received_skus.add(str(it["sku"]).upper())
+            order_ctx["receive_done"] = True
+            order_ctx["actual_box_id"] = dev_id
+            return True, None, f"Đã vào Box {dev_id}"
+
+        if dev_id:
+            self.sess.cookies.set("wms_device_id", dev_id)
+
+        # 1. Kích hoạt Receive ASN (1 lượt nhanh — nếu WMS chưa kịp tạo receiveTask sẽ trả Tier 1 để Pass 2 retry!)
+        sel_resp = self.select_receiving_asn(asn)
+        auth_err = self._check_auth_resp(sel_resp, "RECEIVE")
+        if auth_err:
+            return False, auth_err, auth_err.user_summary
+
+        if not self.is_ok(sel_resp):
+            msg_sel = str(sel_resp.get("message", ""))
+            ms_low = msg_sel.lower()
+            if self.are_all_items_received(dev_id, asn, items):
+                order_ctx["receive_done"] = True
+                order_ctx["actual_box_id"] = dev_id
+                return True, None, f"Đã vào Box {dev_id}"
+            # Thử làm mới ASN nếu thiếu, kích hoạt scan_sheet_id rồi chờ nhẹ 0.8s trước khi select lại
+            if "receivetask" in ms_low and (not asn or asn == tracking):
+                try:
+                    fetched_asn, fetched_tid = self.fetch_task_ids(tracking)
+                    if fetched_asn:
+                        asn = fetched_asn
+                        order_ctx["asn"] = fetched_asn
+                    if fetched_tid:
+                        order_ctx["task_id"] = fetched_tid
+                except Exception:
+                    pass
+            self.receive_scan_sheet(tracking)
+            if asn != tracking:
+                self.receive_scan_sheet(asn)
+            if "receivetask" in ms_low:
+                self._sleep_cancelable(0.8, cancel_event)
+            sel_resp2 = self.select_receiving_asn(asn)
+            if not self.is_ok(sel_resp2):
+                msg2 = str(sel_resp2.get("message", msg_sel))
+                if "receivetask" in msg2.lower() and not judge_map:
+                    order_ctx["judge_done"] = False
+                err = classify_wms_error(
+                    "RECEIVE",
+                    retcode=sel_resp2.get("retcode", sel_resp.get("retcode")),
+                    http_status=sel_resp2.get("_http_status"),
+                    message=msg2,
+                )
+                return False, err, err.user_summary
+
+        # 2. Receive từng SKU chưa nhận vào dev_id
+        for item in items:
+            if cancel_event and cancel_event.is_set():
+                return False, None, "Đã dừng"
+            sku = item["sku"]
+            sku_up = str(sku).strip().upper()
+            if sku_up in received_skus:
+                continue
+            qty = int(item.get("qty", item.get("return_qty", 1)))
+            jit_info = judge_map.get(sku) or judge_map.get(sku_up) or {}
+
+            item_no = (
+                self.get_receive_item_no(asn, sku)
+                or jit_info.get("qc_item_no")
+                or self.receive_get_to_receive_item(asn, sku)
+            )
+
+            res_rcv = self.receive_save_item(dev_id, asn, sku, item_no, qty)
+            auth_err = self._check_auth_resp(res_rcv, "RECEIVE")
+            if auth_err:
+                return False, auth_err, auth_err.user_summary
+
+            # Dự phòng SKU Mapping (Combo quy đổi) — đã sửa bug giữ lại lỗi nếu map thứ 2 fail
+            if not self.is_ok(res_rcv) and jit_info.get("actual_sku_id_and_qty_list"):
+                all_mapped_ok = True
+                last_fail_resp = res_rcv
+                for act_entry in jit_info.get("actual_sku_id_and_qty_list", []):
+                    s_ent = str(act_entry).strip()
+                    act_sku = s_ent.rsplit("(", 1)[0].strip() if "(" in s_ent else s_ent
+                    act_qty = qty
+                    if "(" in s_ent and s_ent.endswith(")"):
+                        try:
+                            act_qty = int(float(s_ent.rsplit("(", 1)[-1][:-1]))
+                        except Exception:
+                            pass
+                    if act_sku:
+                        res_try = self.receive_save_item(dev_id, asn, act_sku, item_no, act_qty)
+                        if not self.is_ok(res_try):
+                            all_mapped_ok = False
+                            last_fail_resp = res_try
+                if all_mapped_ok:
+                    res_rcv = {"retcode": 0, "message": "success"}
+                else:
+                    res_rcv = last_fail_resp
+
+            if not self.is_ok(res_rcv):
+                msg = str(res_rcv.get("message", ""))
+                m_low = msg.lower()
+                if any(w in m_low for w in ("already", "over receivable qty", "has been received")) or self.is_item_already_received(dev_id, asn, sku):
+                    received_skus.add(sku_up)
+                else:
+                    err = classify_wms_error(
+                        "RECEIVE",
+                        retcode=res_rcv.get("retcode"),
+                        http_status=res_rcv.get("_http_status"),
+                        message=f"SKU {sku}: {msg}",
+                    )
+                    return False, err, err.user_summary
+            else:
+                received_skus.add(sku_up)
+            self._sleep_cancelable(0.03, cancel_event)
+
+        order_ctx["receive_done"] = True
+        order_ctx["actual_box_id"] = dev_id
+        return True, None, f"Đã vào Box {dev_id}"

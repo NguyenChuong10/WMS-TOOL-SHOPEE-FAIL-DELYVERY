@@ -8,7 +8,7 @@ import openpyxl
 from typing import List, Any, Optional
 from fastapi.responses import StreamingResponse, JSONResponse
 from pydantic import BaseModel
-from config_utils import CURRENT_DIR, clean_code_str
+from config.settings import PROJECT_ROOT, RETURN_INBOUND_DB_PATH, clean_code_str
 
 
 class ExportPayload(BaseModel):
@@ -20,8 +20,11 @@ class ExportPayload(BaseModel):
 def query_intransit_db(warehouse: str = "VNDL", limit: int = 1500, status: Optional[str] = None):
     """Truy vấn dữ liệu In-Transit từ CSDL SQLite Return_Inbound.db."""
     db_paths = [
-        r"C:\NHAN\Databases\Return_Inbound.db",
-        os.path.join(os.path.dirname(os.path.dirname(CURRENT_DIR)), "Databases", "Return_Inbound.db")
+        p for p in [
+            RETURN_INBOUND_DB_PATH,
+            r"C:\NHAN\Databases\Return_Inbound.db",
+            os.path.join(os.path.dirname(os.path.dirname(PROJECT_ROOT)), "Databases", "Return_Inbound.db"),
+        ] if p
     ]
     target_db = None
     for p in db_paths:
@@ -33,6 +36,7 @@ def query_intransit_db(warehouse: str = "VNDL", limit: int = 1500, status: Optio
         return {"status": "error", "message": "Không tìm thấy cơ sở dữ liệu Return_Inbound.db trên hệ thống"}
 
     wh_code = warehouse.strip().upper()
+    conn = None
     try:
         conn = sqlite3.connect(target_db)
         c = conn.cursor()
@@ -55,9 +59,16 @@ def query_intransit_db(warehouse: str = "VNDL", limit: int = 1500, status: Optio
                     (wh_code, limit)
                 )
                 rows = c.fetchall()
+    except Exception as e:
+        return {"status": "error", "message": f"Lỗi truy vấn CSDL: {e}"}
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
 
-        conn.close()
-
+    try:
         orders = {}
         total_skus = 0
         for r in rows:

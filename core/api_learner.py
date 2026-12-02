@@ -9,7 +9,7 @@ import subprocess
 import threading
 import requests
 
-from constants import PLAYWRIGHT_OK, sync_playwright, URL_QC, WMS_BASE
+from config.settings import PLAYWRIGHT_OK, sync_playwright, URL_QC, WMS_BASE
 
 
 class APILearner:
@@ -515,3 +515,62 @@ class APILearner:
 
         success = len(self.captured) >= 3 or bool(self.cookies)
         on_done(success)
+
+    @staticmethod
+    def refresh_cookies_silently(profile_path: str, timeout_sec: int = 18) -> tuple:
+        """
+        Mở trình duyệt ẩn (headless) bằng profile Chrome đã lưu để tự động làm mới cookie WMS
+        mà không làm gián đoạn thao tác của người dùng. Trả về (cookies_dict, csrf_str).
+        """
+        if not PLAYWRIGHT_OK or not profile_path or not os.path.exists(profile_path):
+            return {}, ""
+        lock = getattr(APILearner, "_silent_refresh_lock", None)
+        if lock is None:
+            lock = threading.Lock()
+            APILearner._silent_refresh_lock = lock
+        if not lock.acquire(blocking=False):
+            return {}, ""
+        try:
+            with sync_playwright() as pw:
+                ctx = None
+                for channel_opt in ["chrome", "msedge", None]:
+                    try:
+                        kwargs = {
+                            "user_data_dir": str(profile_path),
+                            "headless": True,
+                            "args": ["--disable-blink-features=AutomationControlled", "--no-sandbox"],
+                        }
+                        if channel_opt:
+                            kwargs["channel"] = channel_opt
+                        ctx = pw.chromium.launch_persistent_context(**kwargs)
+                        if ctx:
+                            break
+                    except Exception:
+                        continue
+                if not ctx:
+                    return {}, ""
+                try:
+                    page = ctx.pages[0] if ctx.pages else ctx.new_page()
+                    page.set_default_timeout(max(5000, timeout_sec * 1000))
+                    page.goto(URL_QC, wait_until="domcontentloaded")
+                    for _ in range(8):
+                        time.sleep(0.5)
+                        cur_url = (page.url or "").lower()
+                        if "login" in cur_url or "sso" in cur_url or "account" in cur_url:
+                            return {}, ""
+                        all_c = ctx.cookies()
+                        cmap = {c["name"]: c["value"] for c in all_c}
+                        if cmap.get("csrftoken") and cmap.get("wms_user_skey"):
+                            return cmap, cmap.get("csrftoken", "")
+                    all_c = ctx.cookies()
+                    cmap = {c["name"]: c["value"] for c in all_c}
+                    return cmap, cmap.get("csrftoken", "")
+                finally:
+                    try:
+                        ctx.close()
+                    except Exception:
+                        pass
+        except Exception:
+            return {}, ""
+        finally:
+            lock.release()

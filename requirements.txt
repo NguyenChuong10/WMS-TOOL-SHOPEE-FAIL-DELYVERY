@@ -1,10 +1,17 @@
-customtkinter>=6.0.0
+# Core & API Client
 requests>=2.28.0
 pandas>=2.0.0
 openpyxl>=3.1.0
-pillow>=10.0.0
-playwright>=1.40.0
+
+# Web Server (FastAPI & Central Hub Auth)
 fastapi>=0.100.0
 uvicorn>=0.23.0
 pydantic>=2.0.0
+bcrypt>=4.0.0
+PyJWT>=2.8.0
 
+# Desktop Apps (CustomTkinter + PySide6 + Playwright)
+customtkinter>=6.0.0
+PySide6>=6.6.0
+pillow>=10.0.0
+playwright>=1.40.0

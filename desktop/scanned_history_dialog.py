@@ -10,7 +10,7 @@ import customtkinter as ctk
 import pandas as pd
 import time
 from typing import Callable, Optional
-from scanned_history_manager import ScannedHistoryManager
+from core.scanned_history_manager import ScannedHistoryManager
 
 
 class ScannedOrdersHistoryDialog(ctk.CTkToplevel):
