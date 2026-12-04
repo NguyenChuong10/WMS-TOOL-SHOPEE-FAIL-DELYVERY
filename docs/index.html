@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shopee WMS Smart RPA v5.1 — Interactive Preview</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --orange: #ee4d2d;
+      --orange-hover: #d73211;
+      --orange-soft: #fff1ed;
+      --green: #16a34a;
+      --green-dark: #15803d;
+      --green-soft: #dcfce7;
+      --mint-soft: #ecfdf5;
+      --blue: #1d4ed8;
+      --blue-soft: #eff6ff;
+      --red: #dc2626;
+      --red-soft: #fee2e2;
+      --yellow: #713f12;
+      --yellow-soft: #fef08a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13px;
+    }
+    .topbar {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 8px 16px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; }
+    .logo-s {
+      width: 30px; height: 30px; border-radius: 8px;
+      background: var(--orange); color: #fff;
+      display: grid; place-items: center; font-weight: 800; font-size: 15px;
+    }
+    .nav-pills {
+      background: #f1f5f9; border-radius: 10px; padding: 3px;
+      display: flex; gap: 3px;
+    }
+    .nav-btn {
+      border: 0; background: transparent; color: var(--muted);
+      font-weight: 700; font-size: 12px; padding: 6px 12px;
+      border-radius: 8px; cursor: pointer;
+    }
+    .nav-btn.active { background: #fff; color: var(--text); box-shadow: 0 1px 2px rgba(15,23,42,.06); }
+    .nav-btn.active-dmg { background: #fff1f2; color: var(--red); }
+    .ctl-group { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+    select, input[type="text"] {
+      border: 1px solid var(--border); border-radius: 8px; background: #fff;
+      color: var(--text); font-family: inherit; font-weight: 700; padding: 6px 10px;
+      outline: none;
+    }
+    .session-pill {
+      background: var(--mint-soft); border: 1px solid #bbf7d0; color: var(--green);
+      font-weight: 700; font-size: 11px; padding: 5px 12px; border-radius: 999px;
+    }
+    .topbar-right { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+    .btn {
+      border: 1px solid var(--border); background: #fff; color: var(--text);
+      font-weight: 700; font-size: 12px; padding: 7px 12px; border-radius: 8px; cursor: pointer;
+    }
+    .btn:hover { background: #f8fafc; }
+    .btn-orange { background: var(--orange); border-color: var(--orange); color: #fff; }
+    .btn-orange:hover { background: var(--orange-hover); }
+    .btn-mint { background: var(--green-soft); border-color: #bbf7d0; color: var(--green-dark); }
+    .btn-red-outline { background: #fff; border-color: #fecaca; color: var(--red); }
+    .btn-red-outline:hover { background: #fef2f2; }
+    .container { max-width: 1440px; margin: 0 auto; padding: 10px 14px 18px; display: flex; flex-direction: column; gap: 8px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px;
+    }
+    .top-grid { display: grid; grid-template-columns: 1fr 220px; gap: 10px; }
+    .scan-row { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: end; }
+    .lbl-caps { font-size: 10px; font-weight: 700; color: var(--muted); letter-spacing: .04em; margin-bottom: 4px; }
+    .scan-input {
+      width: 100%; height: 44px; border: 2px solid var(--orange) !important;
+      font-size: 16px !important; font-weight: 700; padding: 0 12px; border-radius: 8px;
+    }
+    .box-wrap { display: flex; align-items: center; gap: 6px; }
+    .box-input { width: 112px; height: 44px; background: #f1f5f9 !important; text-align: center; font-size: 14px !important; }
+    .parity-pill {
+      height: 34px; display: inline-flex; align-items: center; padding: 0 12px;
+      border-radius: 999px; font-size: 11px; font-weight: 700;
+      background: var(--green-soft); color: var(--green-dark);
+    }
+    .parity-pill.bad { background: var(--red-soft); color: var(--red); }
+    .toolbar-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+    .toolbar-right { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: #334155; }
+    .demo-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+    .chip {
+      border: 1px dashed #cbd5e1; background: #f8fafc; color: #334155; font-size: 11px; font-weight: 600;
+      padding: 4px 10px; border-radius: 999px; cursor: pointer;
+    }
+    .chip:hover { border-color: var(--orange); color: var(--orange); background: var(--orange-soft); }
+    .img-card { display: flex; flex-direction: column; }
+    .img-box {
+      flex: 1; min-height: 92px; background: #f8fafc; border-radius: 8px;
+      display: grid; place-items: center; color: #94a3b8; font-size: 12px; text-align: center; padding: 8px;
+    }
+    .damage-bar {
+      margin-top: 8px; background: #fff1f2; border: 1px solid #fca5a5; border-radius: 8px;
+      padding: 8px 10px; display: none; gap: 8px; flex-wrap: wrap; align-items: center;
+    }
+    .damage-bar.show { display: flex; }
+    .alert-bar {
+      border-radius: 8px; padding: 11px 14px; font-weight: 700; font-size: 13px;
+      background: var(--blue-soft); color: var(--blue); border: 1px solid #dbeafe;
+      transition: all .15s ease;
+    }
+    .alert-bar.SUCCESS { background: #bbf7d0; color: #166534; border-color: #86efac; }
+    .alert-bar.ERROR { background: var(--red); color: #fff; border-color: #b91c1c; font-size: 15px; }
+    .alert-bar.WARN { background: var(--yellow-soft); color: var(--yellow); border-color: #fde047; font-size: 14px; }
+    .batch-hdr { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .batch-badge {
+      background: var(--orange); color: #fff; font-weight: 700; font-size: 12px;
+      padding: 4px 12px; border-radius: 999px;
+    }
+    .prog-track { width: 210px; height: 8px; background: #f1f5f9; border-radius: 999px; overflow: hidden; }
+    .prog-fill { height: 100%; background: #10b981; width: 0%; transition: width .25s; }
+    .filter-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+    .fpill {
+      border: 1px solid var(--border); border-radius: 999px; padding: 4px 11px;
+      font-size: 11px; font-weight: 700; cursor: pointer; background: #f1f5f9; color: #475569;
+    }
+    .fpill.active { background: var(--orange); border-color: var(--orange); color: #fff; }
+    .fpill.ok { background: var(--green-soft); border-color: #86efac; color: var(--green-dark); }
+    .fpill.fb { background: #dbeafe; border-color: #93c5fd; color: var(--blue); }
+    .fpill.df { background: #fef9c3; border-color: #fde047; color: #a16207; }
+    .fpill.er { background: var(--red-soft); border-color: #fca5a5; color: #b91c1c; }
+    .batch-tabs { display: flex; gap: 4px; margin-top: 10px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+    .btab {
+      border: 0; background: #f1f5f9; color: #475569; font-weight: 700; font-size: 11px;
+      padding: 6px 14px; border-radius: 8px; cursor: pointer;
+    }
+    .btab.active { background: var(--orange); color: #fff; }
+    .tbl-wrap { overflow-x: auto; margin-top: 6px; }
+    table { width: 100%; border-collapse: collapse; min-width: 980px; }
+    th {
+      background: #f8fafc; color: var(--muted); font-size: 11px; font-weight: 700;
+      text-transform: uppercase; padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: left;
+    }
+    td {
+      padding: 10px 8px; border-bottom: 1px solid #f1f5f9; font-size: 13px; font-weight: 600;
+    }
+    tr.row-complete { background: #dcfce7; color: var(--green-dark); }
+    tr.row-selected { background: var(--orange-soft); }
+    tr.row-error { background: #fee2e2; color: #b91c1c; }
+    .clickable-loc { cursor: pointer; text-decoration: underline dotted; }
+    .footer-card { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .stat-pill-ord { background: var(--orange-soft); color: var(--orange); font-weight: 700; padding: 5px 12px; border-radius: 10px; }
+    .stat-pill-sku { background: var(--green-soft); color: var(--green-dark); font-weight: 700; padding: 5px 12px; border-radius: 10px; }
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(15,23,42,.45); display: none; place-items: center; z-index: 50; padding: 16px;
+    }
+    .modal-bg.open { display: grid; }
+    .modal {
+      background: #fff; border-radius: 12px; max-width: 680px; width: 100%; padding: 16px;
+      box-shadow: 0 20px 50px rgba(15,23,42,.25);
+    }
+    .preview-note { text-align: center; color: var(--muted); font-size: 11px; padding: 4px 0 10px; }
+    .hidden { display: none !important; }
+    @media (max-width: 900px) { .top-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><div class="logo-s">S</div><span>WMS Smart RPA <small style="color:#64748b;font-weight:600">v5.1</small></span></div>
+    <div class="nav-pills">
+      <button class="nav-btn" id="navArr" onclick="switchMode('ARRIVING')">Arriving</button>
+      <button class="nav-btn active" id="navGood" onclick="switchMode('GOOD')">QC Good (Rổ Lẻ)</button>
+      <button class="nav-btn" id="navDmg" onclick="switchMode('DAMAGE')">QC Damage (Rổ Chẵn)</button>
+    </div>
+    <div class="ctl-group">
+      <span>Kho</span>
+      <select id="selWh" onchange="onWhChange()">
+        <option value="VNDB">VNDB</option>
+        <option value="VNDL">VNDL</option>
+      </select>
+    </div>
+    <div class="ctl-group hidden" id="grp3pl">
+      <span>3PL</span>
+      <select id="sel3pl">
+        <option value="SPX">SPX</option>
+        <option value="GHN">GHN</option>
+        <option value="WH">WH</option>
+      </select>
+    </div>
+    <div class="session-pill">● Session hợp lệ · 0.3h</div>
+    <div class="topbar-right">
+      <button class="btn" onclick="alert('Chế độ Preview trên Web: trên bản Desktop .exe, nút này mở Chrome để học session Shopee WMS.')">Kết nối và học API</button>
+      <button class="btn btn-mint">Xong</button>
+      <button class="btn" onclick="alert('Phím tắt Desktop v5.1:\n• F1: Nhận đủ đơn này\n• F2: RUN WMS\n• F5: Tạo Lô mới\n• Esc: Quay về ô quét mã')">Cài đặt</button>
+    </div>
+  </header>
+
+  <!-- QC VIEW (GOOD & DAMAGE) -->
+  <main class="container" id="viewQc">
+    <div class="top-grid">
+      <div class="card">
+        <div class="scan-row">
+          <div>
+            <div class="lbl-caps">QUÉT MÃ QC</div>
+            <input id="inpScan" class="scan-input" type="text" placeholder="Quét mã vận đơn hoặc SKU... (thử nhập mã hoặc bấm chip bên dưới)" onkeydown="if(event.key==='Enter') handleScan();" />
+          </div>
+          <div>
+            <div class="lbl-caps" id="lblBoxTitle">MÃ BOX ID</div>
+            <div class="box-wrap">
+              <input id="inpBox" class="box-input" type="text" value="RIB00301" oninput="updateParity()" />
+              <span id="lblParity" class="parity-pill">● Rổ Lẻ OK</span>
+              <button class="btn" id="btnLock" onclick="toggleLock()">Khóa</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="damage-bar" id="dmgBar">
+          <strong style="color:#991b1b">🔴 QC DAMAGE:</strong>
+          <select id="selDmgType"><option>6 - Móp / Biến dạng bao bì</option><option>1 - Vỡ / Bể</option><option>2 - Ướt / Thấm nước</option></select>
+          <select id="selDmgDeg"><option>1 - Nhẹ</option><option>2 - Trung bình</option><option>3 - Nặng</option></select>
+          <input type="text" id="inpRemark" placeholder="Remark hư hỏng..." style="width:180px" />
+          <button class="btn btn-orange" style="padding:5px 10px;font-size:11px" onclick="setAlert('Đã áp cấu hình Damage cho toàn bộ đơn trong Lô!','SUCCESS')">⚡ Áp cả Lô</button>
+        </div>
+
+        <div class="toolbar-row">
+          <button class="btn btn-orange" onclick="demoScan('SPXVN06538614907B')">Dán loạt</button>
+          <button class="btn" onclick="demoScan('SPXVN06804094984B')">Nhập dữ liệu ▾</button>
+          <button class="btn" onclick="openSummary()">Đơn đã quét</button>
+          <button class="btn">SKU Block (1)</button>
+          <button class="btn">Nhật ký</button>
+          <button class="btn btn-red-outline" onclick="clearBatch()">Xóa</button>
+          <div class="toolbar-right">
+            <span>Box phụ</span>
+            <input type="text" id="inpFbBox" value="RIB03309" style="width:88px;padding:4px 8px;font-size:11px" />
+            <label><input type="checkbox" checked /> Tự đẩy</label>
+            <label><input type="checkbox" id="chkAutoFill" checked /> Tự nhận đủ</label>
+          </div>
+        </div>
+
+        <div class="demo-chips">
+          <span style="font-size:11px;color:#64748b;font-weight:700">Thử nhanh (Preview):</span>
+          <button class="chip" onclick="demoScan('SPXVN06483265587B')">+ Quét đơn Khu D</button>
+          <button class="chip" onclick="demoScan('SPXVN06028071200B')">+ Quét đơn Combo Khu C</button>
+          <button class="chip" onclick="testWrongWh()">! Test Lỗi Sai Kho</button>
+          <button class="chip" onclick="testMissingSku()">! Test Lỗi Thiếu Hàng</button>
+        </div>
+      </div>
+
+      <div class="card img-card">
+        <div class="lbl-caps">ẢNH SẢN PHẨM</div>
+        <div class="img-box" id="imgBox">Chưa có ảnh<br><small>(Quét đơn để xem ảnh &amp; phóng to)</small></div>
+      </div>
+    </div>
+
+    <div class="alert-bar" id="alertBar">
+      ⓘ QC HÀNG GOOD – RỔ LẺ: chọn Rổ Lẻ (VD: RIB00123 / RIB00301) rồi quét Mã Vận Đơn và SKU từng món.
+    </div>
+
+    <div class="card">
+      <div class="batch-hdr">
+        <span class="batch-badge" id="lblBatch">Lô 1 · HÀNG GOOD – RỔ LẺ</span>
+        <span id="lblBatchCnt" style="color:#334155;font-weight:600">6 đơn | Tổng tất cả lô: 6 đơn</span>
+        <div class="prog-track"><div class="prog-fill" id="progFill" style="width:83%"></div></div>
+        <span id="lblProg" style="color:#64748b;font-size:12px">⚡ Turbo 3-Wave sẵn sàng</span>
+        <button class="btn btn-red-outline" style="margin-left:auto" onclick="clearBatch()">Xóa và đóng Lô</button>
+      </div>
+
+      <div class="filter-row">
+        <button class="fpill active" onclick="setFilter('all', this)">Tất cả (<span id="cAll">6</span>)</button>
+        <button class="fpill ok" onclick="setFilter('ok', this)">OK (<span id="cOk">5</span>)</button>
+        <button class="fpill fb" onclick="setFilter('fb', this)">Box phụ (0)</button>
+        <button class="fpill df" onclick="setFilter('df', this)">Chờ Box (0)</button>
+        <button class="fpill er" onclick="setFilter('er', this)">Lỗi (<span id="cEr">0</span>)</button>
+        <button class="fpill" onclick="setFilter('pd', this)">Chưa xong (<span id="cPd">1</span>)</button>
+        <div style="margin-left:auto;display:flex;gap:6px">
+          <button class="btn" onclick="runWmsDemo()">Chạy lại đơn lỗi</button>
+          <button class="btn" onclick="setAlert('Đã tách các đơn lỗi sang Lô mới!','SUCCESS')">Tách lỗi → Lô mới</button>
+          <button class="btn btn-orange" onclick="openSummary()">Tóm tắt</button>
+        </div>
+      </div>
+
+      <div class="batch-tabs">
+        <button class="btab active">Lô 1 (6)</button>
+        <button class="btab" onclick="setAlert('Đã tạo Lô mới sẵn sàng scan!','SUCCESS')">+ Lô mới</button>
+      </div>
+
+      <div class="tbl-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>STT</th><th>LM TRACKING</th><th>SKU</th><th>TRẢ</th><th>NHẬN</th>
+              <th>QC</th><th>TRẠNG THÁI WMS</th><th>KHU / VỊ TRÍ</th><th>LỐI</th><th>THAO TÁC</th>
+            </tr>
+          </thead>
+          <tbody id="qcTbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card footer-card">
+      <span class="stat-pill-ord" id="statOrd">Đơn đã scan: 6</span>
+      <span class="stat-pill-sku" id="statSku">SKU nhận: 11</span>
+      <span style="color:#64748b">Data WMS: Live API (Preview)</span>
+      <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
+        <button class="btn btn-mint" onclick="markAllFull()">Nhận đủ đơn này (F1)</button>
+        <button class="btn">Dừng</button>
+        <button class="btn btn-orange" style="padding:8px 18px;font-size:13px" onclick="runWmsDemo()">▶ RUN WMS (QC → RECEIVE)</button>
+        <button class="btn" onclick="exportCsvDemo()">Xuất Excel</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- ARRIVING VIEW -->
+  <main class="container hidden" id="viewArr">
+    <div class="card">
+      <div class="lbl-caps">BẮN MÃ TẠI ĐÂY (ARRIVING)</div>
+      <input id="inpArrScan" class="scan-input" type="text" placeholder="Quét mã vận đơn hoặc bấm IMPORT LIST / UPLOAD FILE bên dưới..." onkeydown="if(event.key==='Enter') addArrDemo();" />
+    </div>
+    <div class="alert-bar" id="arrAlertBar">ⓘ Chọn 3PL (SPX / GHN / WH) rồi quét hoặc Upload danh sách mã vận đơn!</div>
+    <div class="card">
+      <div class="batch-hdr" style="margin-bottom:8px">
+        <strong>DANH SÁCH ĐƠN ARRIVING</strong>
+        <span style="margin-left:auto;color:#2563eb;font-weight:700" id="arrStats">Tổng: 3 | VNDL: 2 | VNDB: 1</span>
+      </div>
+      <div class="tbl-wrap">
+        <table>
+          <thead>
+            <tr><th>STT</th><th>KHO (WH)</th><th>3PL</th><th>LM TRACKING</th><th>TRẠNG THÁI WMS</th><th>THAO TÁC</th></tr>
+          </thead>
+          <tbody id="arrTbody"></tbody>
+        </table>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+        <button class="btn btn-red-outline" onclick="arrRows=[];renderArr();">✕ XÓA TẤT CẢ</button>
+        <button class="btn" style="background:#0284c7;border-color:#0284c7;color:#fff" onclick="exportArrDemo()">↓ XUẤT EXCEL (Tách VNDL / VNDB)</button>
+        <button class="btn" style="background:#16a34a;border-color:#16a34a;color:#fff" onclick="addArrDemo('SPXVN0699999999B')">📋 IMPORT LIST</button>
+        <button class="btn btn-orange" onclick="addArrDemo('SPXVN0688888888B')">↑ UPLOAD FILE</button>
+        <button class="btn" style="margin-left:auto;background:#2563eb;border-color:#2563eb;color:#fff" onclick="runArrDemo()">▶ RUN WMS (ARRIVING)</button>
+      </div>
+    </div>
+  </main>
+
+  <div class="preview-note">
+    Interactive Web Preview — <strong>Shopee WMS Smart RPA v5.1</strong> • Mã nguồn trên GitHub:
+    <a href="https://github.com/NguyenChuong10/WMS-TOOL-SHOPEE-FAIL-DELYVERY" target="_blank" rel="noopener">NguyenChuong10/WMS-TOOL-SHOPEE-FAIL-DELYVERY</a>
+  </div>
+
+  <!-- LOCATION POPUP MODAL -->
+  <div class="modal-bg" id="locModal" onclick="if(event.target===this) this.classList.remove('open')">
+    <div class="modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+        <strong style="font-size:15px" id="locModalTitle">📍 Chi tiết Location On-Hand</strong>
+        <button class="btn" onclick="document.getElementById('locModal').classList.remove('open')">Đóng</button>
+      </div>
+      <table style="min-width:100%">
+        <thead><tr><th>Khu (Zone)</th><th>Lối (Path)</th><th>Location ID</th><th>On-hand</th><th>Available</th><th>Locked</th></tr></thead>
+        <tbody id="locModalBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    let curMode = 'GOOD';
+    let curFilter = 'all';
+    let boxLocked = false;
+    let qcRows = [
+      { tracking: '★ COMBO SPXVN06483265587B', sku: '27622876477_188129099578 (Băng keo đóng hàng)', ret: 4, rcv: 4, qc: 'Đủ ✓', wms: '✓ Đã vào Box RIB00301', state: 'OK', zone: 'Khu D', path: '07, 13', locs: [{z:'D',p:'07',id:'VNDB-D-07-02-1-01',oh:12,av:12,lk:0},{z:'D',p:'13',id:'VNDB-D-13-04-2-01',oh:6,av:6,lk:0}] },
+      { tracking: '★ COMBO SPXVN06028071200B', sku: '8780620163_56535130365 (Bịch Cà Phê Phố)', ret: 1, rcv: 1, qc: 'Đủ ✓', wms: '✓ Đã vào Box RIB00301', state: 'OK', zone: 'Khu C', path: '03', locs: [{z:'C',p:'03',id:'VNDB-C-03-01-1-02',oh:24,av:24,lk:0}] },
+      { tracking: 'SPXVN06642207801B', sku: '9180620103_211313688423 (Sữa Tắm Lifebuoy)', ret: 1, rcv: 1, qc: 'Đủ ✓', wms: '✓ Đã vào Box RIB00301', state: 'OK', zone: 'Khu B', path: '02', locs: [{z:'B',p:'02',id:'VNDB-B-02-11-1-01',oh:9,av:9,lk:0}] },
+      { tracking: 'SPXVN06804094984B', sku: '20645791206_212313941706 (Nước Giặt OMO)', ret: 1, rcv: 1, qc: 'Đủ ✓', wms: '✓ Đã vào Box RIB00301', state: 'OK', zone: 'Chưa có vị trí', path: '—', locs: [] },
+      { tracking: '★ COMBO SPXVN06172947538B', sku: '7795150904_83610692170 (Viên Treo Toilet)', ret: 3, rcv: 3, qc: 'Đủ ✓', wms: '✓ Đã vào Box RIB00301', state: 'OK', zone: 'Khu A', path: '08, 01', locs: [{z:'A',p:'08',id:'VNDB-A-08-05-1-01',oh:15,av:15,lk:0},{z:'A',p:'01',id:'VNDB-A-01-03-2-01',oh:4,av:4,lk:0}] },
+      { tracking: 'SPXVN06538614907B', sku: '10219914120_139122866707 (Sữa Rửa Mặt)', ret: 1, rcv: 0, qc: 'Chờ kiểm (0/1)', wms: 'Chờ chạy WMS', state: 'PD', zone: 'Khu B', path: '05', locs: [{z:'B',p:'05',id:'VNDB-B-05-02-1-01',oh:8,av:8,lk:0}] }
+    ];
+    let arrRows = [
+      { wh: 'VNDL', carrier: 'SPX', tracking: 'SPXVN06869315701B', status: 'Arrived (OK) ✓' },
+      { wh: 'VNDB', carrier: 'SPX', tracking: 'SPXVN06499874905B', status: 'Arrived (OK) ✓' },
+      { wh: 'VNDL', carrier: 'GHN', tracking: 'GYR88991234VN', status: 'Chờ Arrive' }
+    ];
+
+    function switchMode(m) {
+      curMode = m;
+      document.getElementById('navArr').className = 'nav-btn' + (m==='ARRIVING'?' active':'');
+      document.getElementById('navGood').className = 'nav-btn' + (m==='GOOD'?' active':'');
+      document.getElementById('navDmg').className = 'nav-btn' + (m==='DAMAGE'?' active-dmg':'');
+      document.getElementById('viewArr').classList.toggle('hidden', m!=='ARRIVING');
+      document.getElementById('viewQc').classList.toggle('hidden', m==='ARRIVING');
+      document.getElementById('grp3pl').classList.toggle('hidden', m!=='ARRIVING');
+      if (m === 'DAMAGE') {
+        document.getElementById('dmgBar').classList.add('show');
+        document.getElementById('inpBox').value = 'RIB00302';
+        document.getElementById('lblBoxTitle').textContent = 'RỔ CHẴN (DMG)';
+        document.getElementById('lblBatch').textContent = 'Lô D1 · HÀNG DAMAGE – RỔ CHẴN';
+        setAlert('QC HÀNG DAMAGE – RỔ CHẴN: chọn Rổ Chẵn (VD: RIB00302) rồi quét đơn hư hỏng.', 'INFO');
+      } else if (m === 'GOOD') {
+        document.getElementById('dmgBar').classList.remove('show');
+        document.getElementById('inpBox').value = 'RIB00301';
+        document.getElementById('lblBoxTitle').textContent = 'MÃ BOX ID';
+        document.getElementById('lblBatch').textContent = 'Lô 1 · HÀNG GOOD – RỔ LẺ';
+        setAlert('QC HÀNG GOOD – RỔ LẺ: chọn Rổ Lẻ (VD: RIB00123 / RIB00301) rồi quét Mã Vận Đơn và SKU từng món.', 'INFO');
+      }
+      updateParity();
+      renderQc();
+      renderArr();
+    }
+
+    function updateParity() {
+      const v = document.getElementById('inpBox').value.trim();
+      const digits = v.match(/\d+/);
+      const pill = document.getElementById('lblParity');
+      if (!digits) { pill.textContent = 'Chưa có Box'; pill.className = 'parity-pill bad'; return; }
+      const n = parseInt(digits[0], 10);
+      const isOdd = n % 2 === 1;
+      if (curMode === 'GOOD') {
+        pill.textContent = isOdd ? '● Rổ Lẻ OK' : '❌ Sai: Phải Rổ Lẻ!';
+        pill.className = 'parity-pill' + (isOdd ? '' : ' bad');
+      } else {
+        pill.textContent = !isOdd ? '● Rổ Chẵn OK' : '❌ Sai: Phải Rổ Chẵn!';
+        pill.className = 'parity-pill' + (!isOdd ? '' : ' bad');
+      }
+    }
+
+    function toggleLock() {
+      boxLocked = !boxLocked;
+      document.getElementById('inpBox').disabled = boxLocked;
+      document.getElementById('btnLock').textContent = boxLocked ? '🔒 Đã khóa' : 'Khóa';
+    }
+
+    function onWhChange() {
+      const wh = document.getElementById('selWh').value;
+      setAlert(`Đã chuyển sang kho ${wh} (VNDL: khu A1, XS, B, C | VNDB: khu A, B, C, D).`, 'INFO');
+    }
+
+    function setAlert(txt, lvl='INFO') {
+      const el = document.getElementById('alertBar');
+      const icons = { INFO:'ⓘ', SUCCESS:'✓', ERROR:'❌ LỖI:', WARN:'⚠️ CẢNH BÁO:' };
+      el.className = 'alert-bar ' + lvl;
+      el.textContent = `  ${icons[lvl] || 'ⓘ'}  ${txt}`;
+    }
+
+    function renderQc() {
+      const tb = document.getElementById('qcTbody');
+      const filtered = qcRows.filter(r => curFilter === 'all' || (curFilter === 'ok' && r.state === 'OK') || (curFilter === 'er' && r.state === 'ER') || (curFilter === 'pd' && r.state === 'PD'));
+      tb.innerHTML = filtered.map((r, i) => {
+        const cls = r.state === 'OK' ? 'row-complete' : (r.state === 'ER' ? 'row-error' : 'row-selected');
+        return `<tr class="${cls}">
+          <td>${i + 1}</td>
+          <td>${r.tracking}</td>
+          <td>${r.sku}</td>
+          <td>${r.ret}</td>
+          <td>${r.rcv}</td>
+          <td>${r.qc}</td>
+          <td>${r.wms}</td>
+          <td class="clickable-loc" onclick="openLocModal('${r.tracking.replace(/'/g,'')}')">${r.zone}</td>
+          <td class="clickable-loc" onclick="openLocModal('${r.tracking.replace(/'/g,'')}')">${r.path}</td>
+          <td style="cursor:pointer;color:#dc2626" onclick="delQcRow('${r.tracking.replace(/'/g,'')}')">✕ Xóa</td>
+        </tr>`;
+      }).join('');
+      const okN = qcRows.filter(r => r.state === 'OK').length;
+      const erN = qcRows.filter(r => r.state === 'ER').length;
+      const pdN = qcRows.filter(r => r.state === 'PD').length;
+      document.getElementById('cAll').textContent = qcRows.length;
+      document.getElementById('cOk').textContent = okN;
+      document.getElementById('cEr').textContent = erN;
+      document.getElementById('cPd').textContent = pdN;
+      document.getElementById('lblBatchCnt').textContent = `${qcRows.length} đơn | Tổng tất cả lô: ${qcRows.length} đơn`;
+      document.getElementById('statOrd').textContent = `Đơn đã scan: ${qcRows.length}`;
+      document.getElementById('statSku').textContent = `SKU nhận: ${qcRows.reduce((a,b)=>a+b.rcv,0)}`;
+      document.getElementById('progFill').style.width = qcRows.length ? `${Math.round(okN/qcRows.length*100)}%` : '0%';
+    }
+
+    function setFilter(f, btn) {
+      curFilter = f;
+      document.querySelectorAll('.fpill').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      renderQc();
+    }
+
+    function handleScan() {
+      const inp = document.getElementById('inpScan');
+      const v = inp.value.trim();
+      inp.value = '';
+      if (!v) return;
+      demoScan(v);
+    }
+
+    function demoScan(trk) {
+      if (qcRows.some(r => r.tracking.includes(trk))) {
+        setAlert(`MÃ TRÙNG! Đơn ${trk} đã được scan trước đó.`, 'ERROR');
+        return;
+      }
+      const autoFill = document.getElementById('chkAutoFill').checked;
+      const wh = document.getElementById('selWh').value;
+      const zone = wh === 'VNDL' ? 'Khu C' : 'Khu D';
+      const path = wh === 'VNDL' ? '11, 12' : '04';
+      qcRows.unshift({
+        tracking: trk, sku: '5741970598_260197106846 (Sản phẩm mẫu WMS)', ret: 1, rcv: autoFill ? 1 : 0,
+        qc: autoFill ? 'Đủ ✓' : 'Chờ kiểm (0/1)', wms: 'Chờ chạy WMS', state: autoFill ? 'OK' : 'PD',
+        zone, path, locs: [{z: zone.replace('Khu ',''), p: path.split(',')[0], id: `${wh}-${zone.replace('Khu ','')}-04-01-1-01`, oh: 10, av: 10, lk: 0}]
+      });
+      document.getElementById('imgBox').innerHTML = `<strong style="color:#ee4d2d">📦 ${trk}</strong><br><small>Khu: ${zone} · Lối: ${path}</small>`;
+      setAlert(`Đơn ${trk}: ${autoFill ? 'ĐỦ 1/1 MÓN — Sẵn sàng quét đơn mới!' : 'Chờ bắn SKU kiểm số lượng!'} | 📍 ${zone}`, autoFill ? 'SUCCESS' : 'INFO');
+      renderQc();
+    }
+
+    function testWrongWh() {
+      const wh = document.getElementById('selWh').value;
+      const other = wh === 'VNDB' ? 'VNDL' : 'VNDB';
+      setAlert(`Đơn SPXVN0699112233B thuộc KHO ${other}! (Bạn đang chọn kho ${wh})`, 'ERROR');
+    }
+
+    function testMissingSku() {
+      setAlert(`Đơn SPXVN06538614907B CHƯA KIỂM ĐỦ SỐ LƯỢNG (0/1)! Hãy quét đủ SKU hoặc bấm F1.`, 'ERROR');
+    }
+
+    function markAllFull() {
+      qcRows.forEach(r => { if (r.state === 'PD') { r.rcv = r.ret; r.qc = 'Đủ ✓'; r.state = 'OK'; } });
+      setAlert('Đã đánh dấu nhận đủ 100% đơn đang chọn!', 'SUCCESS');
+      renderQc();
+    }
+
+    function runWmsDemo() {
+      const box = document.getElementById('inpBox').value.trim() || 'RIB00301';
+      qcRows.forEach(r => { if (r.rcv >= r.ret) { r.wms = `✓ Đã vào Box ${box}`; r.state = 'OK'; } });
+      document.getElementById('lblProg').textContent = '✓ Hoàn tất 3-Wave (QC → Judge → Receive)';
+      setAlert(`Hoàn tất đẩy ${qcRows.filter(r=>r.state==='OK').length} đơn vào Box [${box}]!`, 'SUCCESS');
+      renderQc();
+    }
+
+    function delQcRow(trk) { qcRows = qcRows.filter(r => r.tracking !== trk); renderQc(); }
+    function clearBatch() { qcRows = []; renderQc(); setAlert('Đã xóa sạch danh sách và lưu cache tức thì!', 'SUCCESS'); }
+
+    function openLocModal(trk) {
+      const row = qcRows.find(r => r.tracking === trk);
+      if (!row) return;
+      document.getElementById('locModalTitle').textContent = `📍 Location On-Hand — ${row.tracking}`;
+      const body = document.getElementById('locModalBody');
+      if (!row.locs.length) {
+        body.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#854d0e;background:#fef9c3">Chưa có vị trí tồn kho On-Hand</td></tr>';
+      } else {
+        body.innerHTML = row.locs.map(l => `<tr><td>${l.z}</td><td>${l.p}</td><td>${l.id}</td><td>${l.oh}</td><td>${l.av}</td><td>${l.lk}</td></tr>`).join('');
+      }
+      document.getElementById('locModal').classList.add('open');
+    }
+
+    function openSummary() {
+      const ok = qcRows.filter(r=>r.state==='OK').length;
+      alert(`TÓM TẮT LÔ HIỆN TẠI:\n• Tổng đơn: ${qcRows.length}\n• Đã vào Box / Đủ: ${ok}\n• Chưa xong: ${qcRows.filter(r=>r.state==='PD').length}\n• Lỗi: ${qcRows.filter(r=>r.state==='ER').length}`);
+    }
+
+    function exportCsvDemo() {
+      const csv = '\uFEFFSTT,Tracking,SKU,Tra,Nhan,QC,TrangThai,Khu,Loi\n' +
+        qcRows.map((r,i)=>`${i+1},"${r.tracking}","${r.sku}",${r.ret},${r.rcv},"${r.qc}","${r.wms}","${r.zone}","${r.path}"`).join('\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv;charset=utf-8'}));
+      a.download = 'Lo_Trinh_Putaway_Preview.csv';
+      a.click();
+    }
+
+    function renderArr() {
+      document.getElementById('arrTbody').innerHTML = arrRows.map((r,i)=>`
+        <tr class="${r.status.includes('OK')?'row-complete':'row-selected'}">
+          <td>${i+1}</td><td>${r.wh}</td><td>${r.carrier}</td><td>${r.tracking}</td><td>${r.status}</td>
+          <td style="cursor:pointer;color:#dc2626" onclick="arrRows.splice(${i},1);renderArr()">✕ Xóa</td>
+        </tr>`).join('');
+      const dl = arrRows.filter(r=>r.wh==='VNDL').length;
+      const db = arrRows.filter(r=>r.wh==='VNDB').length;
+      document.getElementById('arrStats').textContent = `Tổng: ${arrRows.length} | VNDL: ${dl} | VNDB: ${db}`;
+    }
+
+    function addArrDemo(code) {
+      const inp = document.getElementById('inpArrScan');
+      const v = code || inp.value.trim();
+      if (!code) inp.value = '';
+      if (!v) return;
+      arrRows.unshift({ wh: document.getElementById('selWh').value, carrier: document.getElementById('sel3pl').value, tracking: v, status: 'Chờ Arrive' });
+      renderArr();
+    }
+
+    function runArrDemo() {
+      arrRows.forEach(r => r.status = 'Arrived (OK) ✓');
+      renderArr();
+      document.getElementById('arrAlertBar').className = 'alert-bar SUCCESS';
+      document.getElementById('arrAlertBar').textContent = `  ✓  Đã Arrive thành công ${arrRows.length} đơn!`;
+    }
+
+    function exportArrDemo() {
+      const dl = arrRows.filter(r=>r.wh==='VNDL'), db = arrRows.filter(r=>r.wh==='VNDB');
+      const n = Math.max(dl.length, db.length, 1);
+      let csv = '\uFEFFSTT,Don VNDL,Trang thai VNDL,Don VNDB,Trang thai VNDB\n';
+      for (let i=0;i<n;i++) csv += `${i+1},"${dl[i]?.tracking||''}","${dl[i]?.status||''}","${db[i]?.tracking||''}","${db[i]?.status||''}"\n`;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv;charset=utf-8'}));
+      a.download = 'Arriving_Tach_VNDL_VNDB.csv';
+      a.click();
+    }
+
+    renderQc();
+    renderArr();
+  </script>
+</body>
+</html>

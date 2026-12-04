@@ -289,8 +289,8 @@ class ShopeeWMSApp(ArrivingTabMixin, QCTabMixin):
                         background="#ffffff",
                         foreground="#0f172a",
                         fieldbackground="#ffffff",
-                        font=(font_family, 10),
-                        rowheight=36,
+                        font=(font_family, 11, "bold"),
+                        rowheight=42,
                         borderwidth=0,
                         relief="flat")
         style.configure("Treeview.Heading",
@@ -1004,15 +1004,20 @@ class ShopeeWMSApp(ArrivingTabMixin, QCTabMixin):
     # =========================================================================
     def _alert(self, text: str, level: str = "SUCCESS"):
         _map = {
-            "SUCCESS": ("#bbf7d0", "#166534", "✓"),
-            "ERROR":   ("#fee2e2", "#991b1b", "!"),
-            "WARN":    ("#fef9c3", "#854d0e", "!"),
-            "NODATA":  ("#fef9c3", "#854d0e", "⚠️ KHÔNG CÓ DATA"),
-            "COMBO":   ("#ffedd5", "#c2410c", "★ COMBO"),
-            "INFO":    ("#dcfce7", "#166534", "✓"),
+            "SUCCESS": ("#bbf7d0", "#166534", "✓", 12),
+            "ERROR":   ("#dc2626", "#ffffff", "❌ LỖI:", 14),
+            "WARN":    ("#fef08a", "#713f12", "⚠️ CẢNH BÁO:", 13),
+            "NODATA":  ("#fef08a", "#713f12", "⚠️ KHÔNG CÓ DATA:", 13),
+            "COMBO":   ("#ffedd5", "#c2410c", "★ COMBO:", 13),
+            "INFO":    ("#eff6ff", "#1d4ed8", "ⓘ", 12),
         }
-        bg, fg, icon = _map.get(level, _map["INFO"])
-        self.lbl_alert.configure(text=f"  {icon}   {text}", fg_color=bg, text_color=fg)
+        bg, fg, icon, fsize = _map.get(level, _map["INFO"])
+        self.lbl_alert.configure(
+            text=f"  {icon}  {text}",
+            fg_color=bg,
+            text_color=fg,
+            font=("Segoe UI", fsize, "bold"),
+        )
         if level == "ERROR":
             SoundService.beep_error()
         elif level in ("WARN", "NODATA"):
@@ -1022,14 +1027,19 @@ class ShopeeWMSApp(ArrivingTabMixin, QCTabMixin):
 
     def _arriving_alert(self, text: str, level: str = "SUCCESS"):
         _map = {
-            "SUCCESS": ("#bbf7d0", "#166534", "✓"),
-            "ERROR":   ("#fee2e2", "#991b1b", "!"),
-            "WARN":    ("#fef9c3", "#854d0e", "!"),
-            "NODATA":  ("#fef9c3", "#854d0e", "⚠️ KHÔNG CÓ DATA"),
-            "INFO":    ("#dcfce7", "#166534", "✓"),
+            "SUCCESS": ("#bbf7d0", "#166534", "✓", 12),
+            "ERROR":   ("#dc2626", "#ffffff", "❌ LỖI:", 14),
+            "WARN":    ("#fef08a", "#713f12", "⚠️ CẢNH BÁO:", 13),
+            "NODATA":  ("#fef08a", "#713f12", "⚠️ KHÔNG CÓ DATA:", 13),
+            "INFO":    ("#eff6ff", "#1d4ed8", "ⓘ", 12),
         }
-        bg, fg, icon = _map.get(level, _map["INFO"])
-        self.arr_alert.configure(text=f"  {icon}  {text}", fg_color=bg, text_color=fg)
+        bg, fg, icon, fsize = _map.get(level, _map["INFO"])
+        self.arr_alert.configure(
+            text=f"  {icon}  {text}",
+            fg_color=bg,
+            text_color=fg,
+            font=("Segoe UI", fsize, "bold"),
+        )
 
     # =========================================================================
     # LOGGING (Thread-safe qua UI Event Queue)

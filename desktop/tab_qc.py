@@ -85,7 +85,7 @@ class QCTabMixin:
 
         # Row 1: Ô quét mã nổi bật bên trái + Cụm Rổ Chính bên phải
         self.ent_scan = ctk.CTkEntry(
-            card_cfg, font=("Segoe UI", 13, "bold"), height=38, corner_radius=8,
+            card_cfg, font=("Segoe UI", 16, "bold"), height=44, corner_radius=8,
             fg_color="#ffffff", border_width=2, border_color="#ee4d2d",
             placeholder_text="Quét mã vận đơn hoặc SKU...",
         )
@@ -303,9 +303,9 @@ class QCTabMixin:
         self.lbl_alert = ctk.CTkLabel(
             parent,
             text="  ⓘ  QC HÀNG GOOD – RỔ LẺ: chọn Rổ Lẻ (VD: RIB00123 / RIB00301) rồi quét Mã Vận Đơn và SKU từng món.",
-            font=("Segoe UI", 10, "bold"),
+            font=("Segoe UI", 12, "bold"),
             fg_color="#eff6ff", text_color="#1d4ed8",
-            corner_radius=8, anchor="w", height=34, padx=14,
+            corner_radius=8, anchor="w", height=44, padx=14,
         )
         self.lbl_alert.grid(row=1, column=0, sticky="ew", pady=(0, 5))
 
@@ -2292,15 +2292,15 @@ class QCTabMixin:
         font_family = "Segoe UI" if platform.system() == "Windows" else ".AppleSystemUIFont"
 
         # Giao diện bảng sạch sẽ, chữ rõ nét, nền trắng/kem nhạt chuẩn ảnh mẫu Shopee WMS
-        tree.tag_configure("complete", background="#dcfce7", foreground="#15803d", font=(font_family, 10, "bold"))
-        tree.tag_configure("partial",  background="#eff6ff", foreground="#1d4ed8", font=(font_family, 10, "bold"))
-        tree.tag_configure("pending",  background="#ffffff", foreground="#1e293b", font=(font_family, 10))
-        tree.tag_configure("combo",    background="#fff7f4", foreground="#1e293b", font=(font_family, 10))
-        tree.tag_configure("error",    background="#fef2f2", foreground="#b91c1c", font=(font_family, 10, "bold"))
-        tree.tag_configure("nodata",   background="#fefce8", foreground="#854d0e", font=(font_family, 10, "bold"))
-        tree.tag_configure("wms_ok",   background="#dcfce7", foreground="#15803d", font=(font_family, 10, "bold"))
-        tree.tag_configure("fallback", background="#f0f9ff", foreground="#0369a1", font=(font_family, 10, "bold"))
-        tree.tag_configure("deferred", background="#fff7ed", foreground="#c2410c", font=(font_family, 10, "bold"))
+        tree.tag_configure("complete", background="#dcfce7", foreground="#15803d", font=(font_family, 11, "bold"))
+        tree.tag_configure("partial",  background="#eff6ff", foreground="#1d4ed8", font=(font_family, 11, "bold"))
+        tree.tag_configure("pending",  background="#ffffff", foreground="#1e293b", font=(font_family, 11, "bold"))
+        tree.tag_configure("combo",    background="#fff7f4", foreground="#1e293b", font=(font_family, 11, "bold"))
+        tree.tag_configure("error",    background="#fee2e2", foreground="#b91c1c", font=(font_family, 11, "bold"))
+        tree.tag_configure("nodata",   background="#fef08a", foreground="#713f12", font=(font_family, 11, "bold"))
+        tree.tag_configure("wms_ok",   background="#dcfce7", foreground="#15803d", font=(font_family, 11, "bold"))
+        tree.tag_configure("fallback", background="#f0f9ff", foreground="#0369a1", font=(font_family, 11, "bold"))
+        tree.tag_configure("deferred", background="#fff7ed", foreground="#c2410c", font=(font_family, 11, "bold"))
 
         tree.bind("<Button-1>",  self._tree_click)
         tree.bind("<Double-1>",  self._on_tree_double_click)

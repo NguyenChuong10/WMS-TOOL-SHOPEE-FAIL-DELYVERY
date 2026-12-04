@@ -70,8 +70,8 @@ class ArrivingTabMixin:
 
         ctk.CTkLabel(frm_scan, text="⌕  BẮN MÃ TẠI ĐÂY:",
                      font=("Segoe UI", 13, "bold"), text_color="#1e293b").grid(row=0, column=0, sticky="w", padx=(16, 10), pady=10)
-        self.ent_arr_scan = ctk.CTkEntry(frm_scan, font=("Arial", 15, "bold"),
-                                         height=42, corner_radius=6, border_width=1, border_color="#3b82f6",
+        self.ent_arr_scan = ctk.CTkEntry(frm_scan, font=("Segoe UI", 16, "bold"),
+                                         height=44, corner_radius=6, border_width=1, border_color="#3b82f6",
                                          fg_color="#ffffff", text_color="#0f172a")
         self.ent_arr_scan.grid(row=0, column=1, sticky="ew", padx=(0, 16), pady=10)
         self.ent_arr_scan.focus()
@@ -84,9 +84,9 @@ class ArrivingTabMixin:
 
         self.arr_alert = ctk.CTkLabel(frm_alert_row,
                                       text="  [HƯỚNG DẪN] Chọn 3PL bên trên rồi bắt đầu quét mã vận đơn!",
-                                      font=("Segoe UI", 11, "bold"),
+                                      font=("Segoe UI", 12, "bold"),
                                       fg_color="#e0f2fe", text_color="#0369a1",
-                                      corner_radius=8, anchor="w", height=38, padx=14)
+                                      corner_radius=8, anchor="w", height=44, padx=14)
         self.arr_alert.grid(row=0, column=0, sticky="ew", padx=(0, 8))
 
         self.arr_lbl_total = ctk.CTkLabel(frm_alert_row,
@@ -131,10 +131,10 @@ class ArrivingTabMixin:
         self.arr_tree.grid(row=0, column=0, sticky="nsew")
 
         font_family = "Segoe UI" if platform.system() == "Windows" else ".AppleSystemUIFont"
-        self.arr_tree.tag_configure("arr_ok",      background="#16a34a", foreground="#ffffff", font=(font_family, 10, "bold"))
-        self.arr_tree.tag_configure("arr_err",     background="#ef4444", foreground="#ffffff", font=(font_family, 10, "bold"))
-        self.arr_tree.tag_configure("arr_nodata",  background="#facc15", foreground="#422006", font=(font_family, 10, "bold"))
-        self.arr_tree.tag_configure("arr_pending", background="#60a5fa", foreground="#0f172a", font=(font_family, 10, "bold"))
+        self.arr_tree.tag_configure("arr_ok",      background="#16a34a", foreground="#ffffff", font=(font_family, 11, "bold"))
+        self.arr_tree.tag_configure("arr_err",     background="#ef4444", foreground="#ffffff", font=(font_family, 11, "bold"))
+        self.arr_tree.tag_configure("arr_nodata",  background="#facc15", foreground="#422006", font=(font_family, 11, "bold"))
+        self.arr_tree.tag_configure("arr_pending", background="#60a5fa", foreground="#0f172a", font=(font_family, 11, "bold"))
 
         self.arr_tree.bind("<Button-1>", self._arr_tree_click)
         self.arr_tree.bind("<MouseWheel>",
