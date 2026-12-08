@@ -304,7 +304,7 @@
         <table>
           <thead>
             <tr>
-              <th>STT</th><th>LM TRACKING</th><th>SKU</th><th>TRẢ</th><th>NHẬN</th>
+              <th style="width:54px;text-align:center">ẢNH</th><th>STT</th><th>LM TRACKING</th><th>SKU</th><th>TRẢ</th><th>NHẬN</th>
               <th>QC</th><th>TRẠNG THÁI WMS</th><th>KHU / VỊ TRÍ</th><th>LỐI</th><th>THAO TÁC</th>
             </tr>
           </thead>
@@ -380,12 +380,12 @@
     let curFilter = 'all';
     let boxLocked = false;
     let qcRows = [
-      { tracking: '★ COMBO SPXVN06483265587B', sku: '27622876477_188129099578 (Băng keo đóng hàng)', ret: 4, rcv: 4, qc: 'Đủ ✓', wms: '✓ Đã vào Box RIB00301', state: 'OK', zone: 'Khu D', path: '07, 13', locs: [{z:'D',p:'07',id:'VNDB-D-07-02-1-01',oh:12,av:12,lk:0},{z:'D',p:'13',id:'VNDB-D-13-04-2-01',oh:6,av:6,lk:0}] },
-      { tracking: '★ COMBO SPXVN06028071200B', sku: '8780620163_56535130365 (Bịch Cà Phê Phố)', ret: 1, rcv: 1, qc: 'Đủ ✓', wms: '✓ Đã vào Box RIB00301', state: 'OK', zone: 'Khu C', path: '03', locs: [{z:'C',p:'03',id:'VNDB-C-03-01-1-02',oh:24,av:24,lk:0}] },
-      { tracking: 'SPXVN06642207801B', sku: '9180620103_211313688423 (Sữa Tắm Lifebuoy)', ret: 1, rcv: 1, qc: 'Đủ ✓', wms: '✓ Đã vào Box RIB00301', state: 'OK', zone: 'Khu B', path: '02', locs: [{z:'B',p:'02',id:'VNDB-B-02-11-1-01',oh:9,av:9,lk:0}] },
-      { tracking: 'SPXVN06804094984B', sku: '20645791206_212313941706 (Nước Giặt OMO)', ret: 1, rcv: 1, qc: 'Đủ ✓', wms: '✓ Đã vào Box RIB00301', state: 'OK', zone: 'Chưa có vị trí', path: '—', locs: [] },
-      { tracking: '★ COMBO SPXVN06172947538B', sku: '7795150904_83610692170 (Viên Treo Toilet)', ret: 3, rcv: 3, qc: 'Đủ ✓', wms: '✓ Đã vào Box RIB00301', state: 'OK', zone: 'Khu A', path: '08, 01', locs: [{z:'A',p:'08',id:'VNDB-A-08-05-1-01',oh:15,av:15,lk:0},{z:'A',p:'01',id:'VNDB-A-01-03-2-01',oh:4,av:4,lk:0}] },
-      { tracking: 'SPXVN06538614907B', sku: '10219914120_139122866707 (Sữa Rửa Mặt)', ret: 1, rcv: 0, qc: 'Chờ kiểm (0/1)', wms: 'Chờ chạy WMS', state: 'PD', zone: 'Khu B', path: '05', locs: [{z:'B',p:'05',id:'VNDB-B-05-02-1-01',oh:8,av:8,lk:0}] }
+      { icon: '📦', bg: '#fef3c7', tracking: '★ COMBO SPXVN06483265587B', sku: '27622876477_188129099578 (Băng keo đóng hàng)', ret: 4, rcv: 4, qc: 'Đủ ✓', wms: '✓ Đã vào Box RIB00301', state: 'OK', zone: 'Khu D', path: '07, 13', locs: [{z:'D',p:'07',id:'VNDB-D-07-02-1-01',oh:12,av:12,lk:0},{z:'D',p:'13',id:'VNDB-D-13-04-2-01',oh:6,av:6,lk:0}] },
+      { icon: '☕', bg: '#ede9fe', tracking: '★ COMBO SPXVN06028071200B', sku: '8780620163_56535130365 (Bịch Cà Phê Phố)', ret: 1, rcv: 1, qc: 'Đủ ✓', wms: '✓ Đã vào Box RIB00301', state: 'OK', zone: 'Khu C', path: '03', locs: [{z:'C',p:'03',id:'VNDB-C-03-01-1-02',oh:24,av:24,lk:0}] },
+      { icon: '🧴', bg: '#fce7f3', tracking: 'SPXVN06642207801B', sku: '9180620103_211313688423 (Sữa Tắm Lifebuoy)', ret: 1, rcv: 1, qc: 'Đủ ✓', wms: '✓ Đã vào Box RIB00301', state: 'OK', zone: 'Khu B', path: '02', locs: [{z:'B',p:'02',id:'VNDB-B-02-11-1-01',oh:9,av:9,lk:0}] },
+      { icon: '🧼', bg: '#dbeafe', tracking: 'SPXVN06804094984B', sku: '20645791206_212313941706 (Nước Giặt OMO)', ret: 1, rcv: 1, qc: 'Đủ ✓', wms: '✓ Đã vào Box RIB00301', state: 'OK', zone: 'Chưa có vị trí', path: '—', locs: [] },
+      { icon: '🧻', bg: '#dcfce7', tracking: '★ COMBO SPXVN06172947538B', sku: '7795150904_83610692170 (Viên Treo Toilet)', ret: 3, rcv: 3, qc: 'Đủ ✓', wms: '✓ Đã vào Box RIB00301', state: 'OK', zone: 'Khu A', path: '08, 01', locs: [{z:'A',p:'08',id:'VNDB-A-08-05-1-01',oh:15,av:15,lk:0},{z:'A',p:'01',id:'VNDB-A-01-03-2-01',oh:4,av:4,lk:0}] },
+      { icon: '🫧', bg: '#ffedd5', tracking: 'SPXVN06538614907B', sku: '10219914120_139122866707 (Sữa Rửa Mặt)', ret: 1, rcv: 0, qc: 'Chờ kiểm (0/1)', wms: 'Chờ chạy WMS', state: 'PD', zone: 'Khu B', path: '05', locs: [{z:'B',p:'05',id:'VNDB-B-05-02-1-01',oh:8,av:8,lk:0}] }
     ];
     let arrRows = [
       { wh: 'VNDL', carrier: 'SPX', tracking: 'SPXVN06869315701B', status: 'Arrived (OK) ✓' },
@@ -459,6 +459,7 @@
       tb.innerHTML = filtered.map((r, i) => {
         const cls = r.state === 'OK' ? 'row-complete' : (r.state === 'ER' ? 'row-error' : 'row-selected');
         return `<tr class="${cls}">
+          <td style="text-align:center;cursor:pointer" title="Xem ảnh lớn" onclick="previewThumb('${r.tracking.replace(/'/g,'')}')"><div style="width:36px;height:36px;margin:auto;border-radius:6px;background:${r.bg||'#f1f5f9'};border:1px solid #cbd5e1;display:flex;align-items:center;justify-content:center;font-size:18px">${r.icon||'📦'}</div></td>
           <td>${i + 1}</td>
           <td>${r.tracking}</td>
           <td>${r.sku}</td>
@@ -482,6 +483,12 @@
       document.getElementById('statOrd').textContent = `Đơn đã scan: ${qcRows.length}`;
       document.getElementById('statSku').textContent = `SKU nhận: ${qcRows.reduce((a,b)=>a+b.rcv,0)}`;
       document.getElementById('progFill').style.width = qcRows.length ? `${Math.round(okN/qcRows.length*100)}%` : '0%';
+    }
+
+    function previewThumb(trk) {
+      const r = qcRows.find(x => x.tracking.replace(/'/g,'') === trk);
+      if (!r) return;
+      document.getElementById('imgBox').innerHTML = `<div style="font-size:48px;line-height:1.1">${r.icon||'📦'}</div><strong style="color:#ee4d2d">${r.sku}</strong><br><small>Khu: ${r.zone} · Lối: ${r.path}</small>`;
     }
 
     function setFilter(f, btn) {
@@ -509,6 +516,7 @@
       const zone = wh === 'VNDL' ? 'Khu C' : 'Khu D';
       const path = wh === 'VNDL' ? '11, 12' : '04';
       qcRows.unshift({
+        icon: '📦', bg: '#e0f2fe',
         tracking: trk, sku: '5741970598_260197106846 (Sản phẩm mẫu WMS)', ret: 1, rcv: autoFill ? 1 : 0,
         qc: autoFill ? 'Đủ ✓' : 'Chờ kiểm (0/1)', wms: 'Chờ chạy WMS', state: autoFill ? 'OK' : 'PD',
         zone, path, locs: [{z: zone.replace('Khu ',''), p: path.split(',')[0], id: `${wh}-${zone.replace('Khu ','')}-04-01-1-01`, oh: 10, av: 10, lk: 0}]
