@@ -539,6 +539,84 @@ class QCTabMixin:
 
         threading.Thread(target=_worker, daemon=True).start()
 
+    def _get_or_fetch_row_thumb(self, img_url: str, iid: str, tree):
+        """Lấy thumbnail 36x36 cho dòng Treeview từ cache hoặc tải bất đồng bộ."""
+        if not img_url:
+            return ""
+        if not hasattr(self, "_tree_thumb_cache"):
+            self._tree_thumb_cache = {}
+        if img_url in self._tree_thumb_cache:
+            return self._tree_thumb_cache[img_url]
+
+        pil_cache = getattr(self, "_pil_img_cache", None)
+        if pil_cache and img_url in pil_cache:
+            try:
+                from PIL import Image, ImageTk
+                thumb_pil = pil_cache[img_url].copy()
+                thumb_pil.thumbnail((36, 36), Image.Resampling.LANCZOS)
+                photo = ImageTk.PhotoImage(thumb_pil)
+                if len(self._tree_thumb_cache) >= 80:
+                    self._tree_thumb_cache.pop(next(iter(self._tree_thumb_cache)), None)
+                self._tree_thumb_cache[img_url] = photo
+                return photo
+            except Exception:
+                return ""
+
+        if not hasattr(self, "_tree_thumb_pending"):
+            self._tree_thumb_pending = {}
+        already_pending = img_url in self._tree_thumb_pending
+        self._tree_thumb_pending.setdefault(img_url, []).append((tree, iid))
+        if already_pending:
+            return ""
+
+        def _worker():
+            try:
+                import io
+                import requests
+                from PIL import Image, ImageTk
+                resp = requests.get(img_url, timeout=5)
+                if resp.status_code != 200:
+                    self._tree_thumb_pending.pop(img_url, None)
+                    return
+                full_pil = Image.open(io.BytesIO(resp.content)).convert("RGB")
+                thumb_pil = full_pil.copy()
+                thumb_pil.thumbnail((36, 36), Image.Resampling.LANCZOS)
+
+                def _apply_thumb():
+                    try:
+                        if not hasattr(self, "_pil_img_cache"):
+                            self._pil_img_cache = {}
+                        if len(self._pil_img_cache) >= 40:
+                            self._pil_img_cache.pop(next(iter(self._pil_img_cache)), None)
+                        self._pil_img_cache[img_url] = full_pil
+
+                        if not hasattr(self, "_tree_thumb_cache"):
+                            self._tree_thumb_cache = {}
+                        if len(self._tree_thumb_cache) >= 80:
+                            self._tree_thumb_cache.pop(next(iter(self._tree_thumb_cache)), None)
+                        photo = ImageTk.PhotoImage(thumb_pil)
+                        self._tree_thumb_cache[img_url] = photo
+
+                        targets = self._tree_thumb_pending.pop(img_url, [])
+                        for t, r_iid in targets:
+                            try:
+                                if t.winfo_exists() and t.exists(r_iid):
+                                    t.item(r_iid, image=photo)
+                            except Exception:
+                                pass
+                    except Exception:
+                        self._tree_thumb_pending.pop(img_url, None)
+
+                if hasattr(self, "_enqueue_ui_event"):
+                    self._enqueue_ui_event({"type": "callable", "fn": _apply_thumb})
+                else:
+                    self.root.after(0, _apply_thumb)
+            except Exception:
+                self._tree_thumb_pending.pop(img_url, None)
+
+        threading.Thread(target=_worker, daemon=True).start()
+        return ""
+
     def _open_large_sku_image(self):
         """Mở cửa sổ phóng to ảnh sản phẩm (600x600) khi người dùng click vào khung ảnh."""
         img_url = getattr(self, "_current_img_url", "")
@@ -761,7 +839,11 @@ class QCTabMixin:
         iid = self.tree.identify_row(event.y)
         if iid:
             target = next((r for r in self.order_rows if r["iid"] == iid), None)
-            if col in ("#8", "#9"):
+            if col == "#0":
+                if target and target.get("image"):
+                    self._load_sku_image_async(target["image"])
+                self._open_large_sku_image()
+            elif col in ("#8", "#9"):
                 self._show_onhand_locations_dialog(iid)
             elif col == "#6" and target and (int(target.get("sku_quality", 0) or 0) == 1 or getattr(self, "_qc_page_mode", "GOOD") == "DAMAGE"):
                 self._edit_row_damage_info(iid)
@@ -2219,8 +2301,11 @@ class QCTabMixin:
             if not onhand_path and row.get("onhand_locations"):
                 onhand_path = WMSApiClient.format_onhand_path_summary(row["onhand_locations"], state.get("wh_code", ""))
                 row["onhand_path"] = onhand_path
+            img_url = (row.get("image") or "").strip()
+            thumb_img = self._get_or_fetch_row_thumb(img_url, row["iid"], tree) if img_url else ""
             tree.insert(
                 "", tk.END, iid=row["iid"],
+                image=thumb_img,
                 values=(idx + 1, badge_tracking, sku_display,
                         eq, rq, check_display, status, onhand_loc, onhand_path, action_text),
                 tags=(tag,))
@@ -2287,7 +2372,9 @@ class QCTabMixin:
             ("action",      "THAO TÁC",       72, "center"),
         ]
         cols = tuple(c[0] for c in _COL_DEFS)
-        tree = ttk.Treeview(tab_frame, columns=cols, show="headings", selectmode="browse")
+        tree = ttk.Treeview(tab_frame, columns=cols, show="tree headings", selectmode="browse")
+        tree.heading("#0", text="ẢNH")
+        tree.column("#0", width=54, minwidth=54, anchor="center", stretch=False)
         for cid, heading, width, anchor in _COL_DEFS:
             tree.heading(cid, text=heading)
             tree.column(cid, width=width, anchor=anchor, minwidth=width)
