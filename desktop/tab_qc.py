@@ -1492,7 +1492,8 @@ class QCTabMixin:
         is_tracking_prefix = (
             val_up.startswith((
                 "SPX", "VN", "LM", "SHP", "LEX", "JT", "GHN",
-                "RIVN", "RI", "GYY", "GYR", "GY", "S-G", "SIN", "SPL", "SPCR", "TRACK"
+                "RIVN", "RI", "GYY", "GYR", "GY", "GRQ", "GR",
+                "NJ", "NJV", "S-G", "SIN", "SPL", "SPCR", "TRACK"
             ))
             and "_" not in val_up
         )
@@ -1500,8 +1501,17 @@ class QCTabMixin:
         if is_tracking_prefix:
             self._scan_tracking(val)
         elif self.current_tracking:
-            # Khi đang kiểm dở 1 đơn hàng, mọi mã khác bắn vào đều được kiểm tra như mã SKU của đơn đó
-            self._scan_sku(val)
+            # Nếu đơn hiện tại ĐÃ ĐỦ hàng và mã vừa quét là mã chữ+số (không phải barcode thuần số / item_model)
+            # -> đây là mã vận đơn mới, chuyển sang quét đơn mới thay vì gán nhầm thành SKU lạ của đơn cũ!
+            if (
+                not self._order_has_missing(self.current_tracking)
+                and not val.isdigit()
+                and "_" not in val
+            ):
+                self._scan_tracking(val)
+            else:
+                # Khi đang kiểm dở 1 đơn hàng, mọi mã khác bắn vào đều được kiểm tra như mã SKU của đơn đó
+                self._scan_sku(val)
         else:
             self._scan_tracking(val)
 
